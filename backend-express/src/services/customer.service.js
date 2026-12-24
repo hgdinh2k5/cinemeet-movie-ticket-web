@@ -1,0 +1,195 @@
+import Customer from '../models/Customer.js';
+import ProfileCard from '../models/ProfileCard.js';
+import Location from '../models/Location.js';
+import Genre from '../models/Genre.js';
+import { AccountStatus } from '../constants/enums.js';
+import { uploadBufferToCloudinary } from '../config/cloudinary.js';
+import ApiError from '../utils/apiError.util.js';
+
+const toProfileCardResponse = (profile) => {
+  if (!profile) return null;
+
+  const genres = Array.isArray(profile.favoriteGenres) ? profile.favoriteGenres : [];
+  return {
+    id: profile._id.toString(),
+    age: profile.age,
+    bio: profile.bio,
+    cineMeetEnabled: profile.cineMeetEnabled,
+    avatarUrl: profile.avatarUrl,
+    favoriteGenreIds: genres.map((g) => (g._id ? g._id.toString() : g.toString())),
+    favoriteGenres: genres
+      .filter((g) => g && g.name)
+      .map((g) => ({
+        id: g._id.toString(),
+        name: g.name,
+      })),
+  };
+};
+
+const toCustomerResponse = (customer) => ({
+  id: customer._id.toString(),
+  fullName: customer.fullName,
+  profileCard: toProfileCardResponse(customer.profileCard),
+  currentLocation: customer.currentLocation
+    ? {
+        id: customer.currentLocation._id.toString(),
+        address: customer.currentLocation.address,
+        ward: customer.currentLocation.ward,
+        district: customer.currentLocation.district,
+        city: customer.currentLocation.city,
+        country: customer.currentLocation.country,
+      }
+    : null,
+});
+
+export const getCustomerByEmail = async (email) => {
+  const customer = await Customer.findOne({ email })
+    .populate({
+      path: 'profileCard',
+      populate: { path: 'favoriteGenres' },
+    })
+    .populate('currentLocation');
+
+  if (!customer) {
+    throw new ApiError(404, 'Customer not found');
+  }
+  return toCustomerResponse(customer);
+};
+
+export const updateCustomerProfile = async (email, updatedProfile) => {
+  const customer = await Customer.findOne({ email })
+    .populate('profileCard')
+    .populate('currentLocation');
+
+  if (!customer) {
+    throw new ApiError(404, 'Customer not found');
+  }
+
+  if (updatedProfile.fullName != null) {
+    customer.fullName = updatedProfile.fullName;
+  }
+
+  if (updatedProfile.profileCard) {
+    let profile = customer.profileCard;
+    if (!profile) {
+      profile = new ProfileCard({ ownerCustomer: customer._id });
+    }
+
+    profile.age = updatedProfile.profileCard.age != null ? updatedProfile.profileCard.age : 0;
+    if (updatedProfile.profileCard.bio !== undefined) {
+      profile.bio = updatedProfile.profileCard.bio;
+    }
+    if (updatedProfile.profileCard.cineMeetEnabled !== undefined) {
+      const enabled = Boolean(updatedProfile.profileCard.cineMeetEnabled);
+      profile.cineMeetEnabled = enabled;
+      profile.isVisibleToCustomer = enabled;
+    }
+    if (Array.isArray(updatedProfile.profileCard.favoriteGenreIds)) {
+      const uniqueIds = [...new Set(updatedProfile.profileCard.favoriteGenreIds)];
+      const genres = await Genre.find({ _id: { $in: uniqueIds } });
+      if (genres.length !== uniqueIds.length) {
+        throw new ApiError(400, 'Danh sách thể loại yêu thích không hợp lệ');
+      }
+      profile.favoriteGenres = uniqueIds;
+    }
+
+    await profile.save();
+    customer.profileCard = profile._id;
+  }
+
+  if (updatedProfile.currentLocation) {
+    let location = customer.currentLocation;
+    if (!location) {
+      location = new Location();
+    }
+    location.address = updatedProfile.currentLocation.address;
+    location.ward = updatedProfile.currentLocation.ward;
+    location.district = updatedProfile.currentLocation.district;
+    location.city = updatedProfile.currentLocation.city;
+    location.country = updatedProfile.currentLocation.country;
+    await location.save();
+    customer.currentLocation = location._id;
+  }
+
+  await customer.save();
+  return getCustomerByEmail(email);
+};
+
+export const updateAvatar = async (email, file) => {
+  if (!file) {
+    throw new ApiError(400, 'Vui lòng chọn file ảnh đại diện');
+  }
+
+  const customer = await Customer.findOne({ email }).populate('profileCard');
+  if (!customer) {
+    throw new ApiError(404, 'Customer not found');
+  }
+
+  const avatarUrl = await uploadBufferToCloudinary(file.buffer, 'avatars');
+
+  let profile = customer.profileCard;
+  if (!profile) {
+    profile = new ProfileCard({ ownerCustomer: customer._id });
+  }
+  profile.avatarUrl = avatarUrl;
+  await profile.save();
+
+  customer.avatarUrl = avatarUrl;
+  customer.profileCard = profile._id;
+  await customer.save();
+
+  return getCustomerByEmail(email);
+};
+
+// Các hàm dành cho Admin (ManagerCustomerController)
+export const getAllCustomersForAdmin = async () => {
+  const customers = await Customer.find().populate('profileCard').sort({ createdAt: -1 });
+  return customers.map((c) => ({
+    id: c._id.toString(),
+    email: c.email,
+    fullName: c.fullName,
+    phoneNumber: c.phoneNumber,
+    loyaltyPoints: c.loyaltyPoints,
+    status: c.status,
+    createdAt: c.createdAt,
+    avatarUrl: c.profileCard?.avatarUrl || c.avatarUrl || null,
+  }));
+};
+
+export const blockCustomerAccount = async (customerId) => {
+  const customer = await Customer.findByIdAndUpdate(
+    customerId,
+    { status: AccountStatus.LOCKED },
+    { new: true }
+  );
+  if (!customer) throw new ApiError(404, 'Customer not found');
+};
+
+export const unblockCustomerAccount = async (customerId) => {
+  const customer = await Customer.findByIdAndUpdate(
+    customerId,
+    { status: AccountStatus.ACTIVE },
+    { new: true }
+  );
+  if (!customer) throw new ApiError(404, 'Customer not found');
+};
+
+export const getCustomerDetail = async (customerId) => {
+  const customer = await Customer.findById(customerId).populate('profileCard');
+  if (!customer) throw new ApiError(404, 'Customer not found');
+
+  const profile = customer.profileCard;
+  const avatar = profile?.avatarUrl || customer.avatarUrl || null;
+
+  return {
+    id: customer._id.toString(),
+    email: customer.email,
+    fullName: customer.fullName,
+    age: profile ? profile.age : null,
+    bio: profile ? profile.bio : null,
+    loyaltyPoints: customer.loyaltyPoints,
+    status: customer.status,
+    createdAt: customer.createdAt,
+    avatar,
+  };
+};

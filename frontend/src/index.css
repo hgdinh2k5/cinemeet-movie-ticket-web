@@ -1,0 +1,4 @@
+@import "tailwindcss";
+
+/* Chỉ định cho Tailwind v4 biết cần quét toàn bộ file js/jsx/ts/tsx trong thư mục src */
+@source "./src/**/*.{js,ts,jsx,tsx}";

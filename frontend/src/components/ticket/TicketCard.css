@@ -1,0 +1,329 @@
+/* ============================================
+   Ticket Card — User Booking History
+   ============================================ */
+
+.ticket-card {
+  display: flex;
+  gap: 1.25rem;
+  padding: 1.25rem;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 0.875rem;
+  border-left: 4px solid rgba(255, 255, 255, 0.08);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  overflow: hidden;
+}
+
+.ticket-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
+/* Status-based left border */
+.ticket-card[data-status="CONFIRMED"] {
+  border-left-color: #34d399;
+}
+.ticket-card[data-status="PENDING"] {
+  border-left-color: #fbbf24;
+}
+.ticket-card[data-status="CANCELLED"] {
+  border-left-color: #f87171;
+}
+.ticket-card[data-status="USED"] {
+  border-left-color: #60a5fa;
+}
+.ticket-card[data-status="EXPIRED"] {
+  border-left-color: #6b7280;
+}
+
+/* Poster */
+.ticket-poster {
+  width: 100px;
+  height: 145px;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.04);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ticket-poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0.5rem;
+  transition: transform 0.3s ease;
+}
+
+.ticket-card:hover .ticket-poster img {
+  transform: scale(1.05);
+}
+
+.ticket-poster-placeholder {
+  font-size: 2.5rem;
+  opacity: 0.3;
+}
+
+/* Info section */
+.ticket-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+/* Header Meta: Booking ID + Booking Date */
+.ticket-header-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.15rem;
+}
+
+.ticket-booking-id-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: rgba(229, 9, 20, 0.12);
+  border: 1px solid rgba(229, 9, 20, 0.3);
+  padding: 0.2rem 0.55rem;
+  border-radius: 0.4rem;
+  transition: all 0.2s ease;
+}
+
+.ticket-booking-id-badge:hover {
+  background: rgba(229, 9, 20, 0.2);
+  border-color: rgba(229, 9, 20, 0.5);
+}
+
+.booking-id-tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #ff6b6b;
+}
+
+.booking-id-value {
+  font-family: var(--mono, monospace);
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: 0.05em;
+}
+
+.ticket-copy-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0 0.15rem;
+  font-size: 0.85rem;
+  line-height: 1;
+  transition: transform 0.15s ease;
+}
+
+.ticket-copy-btn:hover {
+  transform: scale(1.2);
+}
+
+.ticket-booking-date {
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.ticket-movie-title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--text-light);
+  margin: 0;
+  line-height: 1.3;
+  font-family: var(--font-heading);
+}
+
+.ticket-details-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.ticket-detail-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.ticket-detail-icon {
+  font-size: 0.9rem;
+  width: 20px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.ticket-detail-row strong {
+  color: var(--text-light);
+  font-weight: 600;
+}
+
+/* Seat labels */
+.ticket-seats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  align-items: center;
+}
+
+.ticket-seat-tag {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent-gold);
+  background: rgba(255, 200, 59, 0.1);
+  border: 1px solid rgba(255, 200, 59, 0.15);
+  padding: 0.15rem 0.4rem;
+  border-radius: 0.25rem;
+}
+
+/* Footer (status + price) */
+.ticket-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 0.5rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.ticket-status {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.ticket-status::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+
+.ticket-status.confirmed {
+  color: #34d399;
+  background: rgba(52, 211, 153, 0.1);
+}
+.ticket-status.confirmed::before { background: #34d399; }
+
+.ticket-status.pending {
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.1);
+}
+.ticket-status.pending::before { background: #fbbf24; }
+
+.ticket-status.cancelled {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.1);
+}
+.ticket-status.cancelled::before { background: #f87171; }
+
+.ticket-status.used {
+  color: #60a5fa;
+  background: rgba(96, 165, 250, 0.1);
+}
+.ticket-status.used::before { background: #60a5fa; }
+
+.ticket-status.expired {
+  color: #6b7280;
+  background: rgba(107, 114, 128, 0.1);
+}
+.ticket-status.expired::before { background: #6b7280; }
+
+.ticket-total {
+  font-family: var(--font-heading);
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--text-light);
+}
+
+/* Combos Section */
+.ticket-combos-row {
+  align-items: flex-start;
+  margin-top: 4px;
+}
+
+.ticket-combos-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.ticket-combo-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(255, 255, 255, 0.03);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+}
+
+.combo-name-qty {
+  color: var(--text-light);
+  font-weight: 600;
+}
+
+.combo-status-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.combo-status-badge.received {
+  color: #34d399;
+  background: rgba(52, 211, 153, 0.15);
+}
+
+.combo-status-badge.paid_not_received {
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.15);
+}
+
+.combo-status-badge.cancelled {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.15);
+}
+
+/* ============================================
+   Responsive
+   ============================================ */
+@media (max-width: 600px) {
+  .ticket-card {
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .ticket-poster {
+    width: 100%;
+    height: 180px;
+  }
+
+  .ticket-footer {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+}
+

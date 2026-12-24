@@ -1,0 +1,145 @@
+.login-page {
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: linear-gradient(135deg,#0f172a,#1e293b);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 24px 16px;
+    box-sizing: border-box;
+}
+
+.login-card {
+    width: 420px;
+    max-width: 100%;
+    background: #1e293b;
+    padding: 40px;
+    border-radius: 20px;
+    box-shadow: 0 0 30px rgba(0,0,0,.4);
+}
+
+.login-header {
+    text-align: center;
+    margin-bottom: 30px;
+}
+
+.login-header h1 {
+    color: #ef4444;
+    font-size: 40px;
+    margin-bottom: 10px;
+}
+
+.login-header p {
+    color: #94a3b8;
+}
+
+.input-group {
+    margin-bottom: 20px;
+}
+
+.input-group label {
+    display: block;
+    color: white;
+    margin-bottom: 8px;
+}
+
+.input-group input {
+    width: 100%;
+    padding: 14px;
+    border-radius: 10px;
+    border: 1px solid #475569;
+    background: #0f172a;
+    color: white;
+    box-sizing: border-box;
+}
+
+.input-group input:focus {
+    outline: none;
+    border-color: #ef4444;
+}
+
+.input-group input.input-invalid {
+    border-color: #ef4444;
+    background: rgba(239, 68, 68, 0.1);
+}
+
+.field-error-text {
+    display: block;
+    color: #f87171;
+    font-size: 0.82rem;
+    margin-top: 6px;
+    font-weight: 500;
+}
+
+.remember-row {
+    display: flex;
+    gap: 10px;
+    color: #cbd5e1;
+    margin-bottom: 25px;
+}
+
+.remember-row label {
+    cursor: pointer;
+}
+
+.login-btn {
+    width: 100%;
+    border: none;
+    background: #ef4444;
+    color: white;
+    padding: 15px;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 16px;
+}
+
+.login-btn:hover {
+    background: #dc2626;
+}
+
+.login-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
+.divider {
+    text-align: center;
+    margin: 25px 0;
+    color: #94a3b8;
+}
+
+.social-btn {
+    width: 100%;
+    padding: 14px;
+    margin-bottom: 15px;
+    background: transparent;
+    border: 1px solid #475569;
+    color: white;
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.social-btn:hover {
+    border-color: #f59e0b;
+}
+
+.register-link {
+    margin-top: 25px;
+    text-align: center;
+    color: #94a3b8;
+}
+
+.register-link a {
+    margin-left: 8px;
+    color: #ef4444;
+    text-decoration: none;
+}
+
+.error-box {
+    background: rgba(239,68,68,.2);
+    border: 1px solid #ef4444;
+    color: #ef4444;
+    padding: 12px;
+    border-radius: 10px;
+    margin-bottom: 20px;
+}

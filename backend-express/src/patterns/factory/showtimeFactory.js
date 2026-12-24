@@ -1,0 +1,25 @@
+import Showtime from '../../models/Showtime.js';
+import { ShowtimeStatus } from '../../constants/enums.js';
+
+export class DefaultShowtimeFactory {
+  createShowtime(request, movie, cinemaId, roomId) {
+    const showtime = new Showtime();
+    this.updateShowtime(showtime, request, movie, cinemaId, roomId);
+    return showtime;
+  }
+
+  updateShowtime(showtime, request, movie, cinemaId, roomId) {
+    const startTime = new Date(request.startTime);
+    const endTime = new Date(startTime.getTime() + (movie.duration || 0) * 60000);
+
+    showtime.movie = movie._id;
+    showtime.cinema = cinemaId;
+    showtime.room = roomId;
+    showtime.startTime = startTime;
+    showtime.endTime = endTime;
+    showtime.basePrice = request.basePrice;
+    showtime.status = request.status || ShowtimeStatus.AVAILABLE;
+  }
+}
+
+export const showtimeFactory = new DefaultShowtimeFactory();
