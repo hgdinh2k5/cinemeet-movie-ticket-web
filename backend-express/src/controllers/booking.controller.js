@@ -1,5 +1,6 @@
 import * as bookingService from '../services/booking.service.js';
 
+
 export const getCitiesWithShowtimes = async (req, res, next) => {
   try {
     const { movieId, date } = req.query;
