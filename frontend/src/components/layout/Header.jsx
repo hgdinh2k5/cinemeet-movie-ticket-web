@@ -1,19 +1,33 @@
 import './Header.css'
+import { useEffect, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
+
+const readStoredUser = () => {
+  const token = localStorage.getItem("token");
+  const userStr = localStorage.getItem("user");
+  if (!token || !userStr) return null;
+  try {
+    return JSON.parse(userStr);
+  } catch (e) {
+    return null;
+  }
+};
 
 export default function Header() {
   const navigate = useNavigate();
-  const token = localStorage.getItem("token");
-  const userStr = localStorage.getItem("user");
-  let user = null;
-  if (token && userStr) {
-    try {
-      user = JSON.parse(userStr);
-    } catch (e) {
-      // ignore
-    }
-  }
-  const isLoggedIn = Boolean(token && user);
+  const [user, setUser] = useState(readStoredUser);
+
+  useEffect(() => {
+    const syncUser = () => setUser(readStoredUser());
+    window.addEventListener("storage", syncUser);
+    window.addEventListener("user-updated", syncUser);
+    return () => {
+      window.removeEventListener("storage", syncUser);
+      window.removeEventListener("user-updated", syncUser);
+    };
+  }, []);
+
+  const isLoggedIn = Boolean(localStorage.getItem("token") && user);
   const isAdmin = user?.role === "ADMIN";
 
   const handleLogout = () => {
@@ -54,9 +68,14 @@ export default function Header() {
                     🎧 Hỗ trợ
                   </Link>
                   {(user?.role === "STAFF" || user?.role === "ADMIN") && (
-                    <Link to="/staff/combos" className="nav-link text-[#ef4444] font-bold">
-                      🍿 Giao Combo
-                    </Link>
+                    <>
+                      <Link to="/staff/pos" className="nav-link text-[#ffc83b] font-bold">
+                        🖥️ Quầy POS
+                      </Link>
+                      <Link to="/staff/combos" className="nav-link text-[#ef4444] font-bold">
+                        🍿 Giao Combo
+                      </Link>
+                    </>
                   )}
                   <NavLink
                     to="/cinemeet"

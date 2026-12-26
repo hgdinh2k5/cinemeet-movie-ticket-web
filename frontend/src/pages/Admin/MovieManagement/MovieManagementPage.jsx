@@ -6,6 +6,7 @@ import {
 } from "../../../services/movieAdminService";
 import { getGenres } from "../../../services/genreService";
 import MovieFormModal from "../../../components/movie/MovieFormModal";
+import FilterBar from "../../../components/common/FilterBar";
 import { getApiErrorMessage } from "../../../utils/apiError";
 import {
   DEFAULT_POSTER,
@@ -87,6 +88,15 @@ export default function MovieManagementPage() {
     setTimeout(() => setToast(null), 3000);
   }, []);
 
+  const handleSharedFilterChange = useCallback((shared) => {
+    setSearch(shared.search || "");
+    setSearchInput(shared.search || "");
+    setStatusFilter(shared.status || "ALL");
+    setFilterReleaseFrom(shared.fromDate || "");
+    setFilterReleaseTo(shared.toDate || "");
+    setPage(0);
+  }, []);
+
   const fetchMovies = useCallback(async () => {
     try {
       setLoading(true);
@@ -99,6 +109,8 @@ export default function MovieManagementPage() {
       };
       if (search.trim()) params.keyword = search.trim();
       if (statusFilter !== "ALL") params.status = statusFilter;
+      if (filterReleaseFrom) params.fromDate = filterReleaseFrom;
+      if (filterReleaseTo) params.toDate = filterReleaseTo;
 
       if (showAdvanced) {
         if (filterId.trim()) params.id = filterId.trim();
@@ -235,6 +247,14 @@ export default function MovieManagementPage() {
           <span>＋</span> Thêm phim
         </button>
       </div>
+
+      <FilterBar
+        onFilterChange={handleSharedFilterChange}
+        showStatus
+        statusOptions={STATUS_OPTIONS}
+        showDateRange
+        searchPlaceholder="Tìm theo tên phim..."
+      />
 
       <div className="movie-toolbar">
         <form className="movie-search" onSubmit={handleSearchSubmit}>

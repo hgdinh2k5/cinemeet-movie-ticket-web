@@ -650,6 +650,78 @@
   background: linear-gradient(135deg, #dc2626, #ef4444);
 }
 
+.layout-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.layout-preset-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  padding: 0.75rem;
+  border-radius: 0.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: #e5e7eb;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.2s ease;
+}
+
+.layout-preset-card:hover:not(:disabled) {
+  border-color: rgba(255, 200, 59, 0.6);
+}
+
+.layout-preset-card.active {
+  border-color: #ffc83b;
+  background: rgba(255, 200, 59, 0.12);
+  color: #fff;
+}
+
+.layout-preset-card:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.layout-preset-card small {
+  color: #9ca3af;
+  font-size: 0.75rem;
+}
+
+.layout-preview-box {
+  margin-top: 0.5rem;
+  padding: 0.85rem;
+  border-radius: 0.65rem;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.layout-stats-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.8rem;
+  color: #d1d5db;
+}
+
+.layout-stats-bar span {
+  background: rgba(255, 255, 255, 0.06);
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+}
+
+.seat-chip.aisle,
+.seat-dot.aisle {
+  background: transparent;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  color: transparent;
+  box-shadow: none;
+}
+
 @keyframes roomSlideIn {
   from {
     transform: translateX(100%);

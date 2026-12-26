@@ -2,16 +2,16 @@ import api from '../api/axiosConfig';
 
 const API_URL = '/bookings';
 
-export const getCitiesWithShowtimes = async (movieId, date) => {
+export const getCitiesWithShowtimes = async (movieId, date, fromDate, toDate) => {
     const response = await api.get(`${API_URL}/cities`, {
-        params: { movieId, date }
+        params: { movieId, date, fromDate, toDate }
     });
     return response.data;
 };
 
-export const getCinemasAndShowtimes = async (movieId, city, date) => {
+export const getCinemasAndShowtimes = async (movieId, city, date, fromDate, toDate) => {
     const response = await api.get(`${API_URL}/cinemas`, {
-        params: { movieId, city, date }
+        params: { movieId, city, date, fromDate, toDate }
     });
     return response.data;
 };

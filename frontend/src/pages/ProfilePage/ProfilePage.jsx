@@ -38,6 +38,16 @@ export default function ProfilePage() {
   const handleSave = (updatedData) => {
     setData(updatedData);
     setEditMode(false);
+    const nextName = updatedData?.fullName ?? updatedData?.name;
+    if (nextName) {
+      try {
+        const stored = JSON.parse(localStorage.getItem("user") || "{}");
+        localStorage.setItem("user", JSON.stringify({ ...stored, fullName: nextName }));
+        window.dispatchEvent(new Event("user-updated"));
+      } catch (e) {
+        // ignore
+      }
+    }
   };
 
   const initials = data.fullName?.charAt(0).toUpperCase() || "U";

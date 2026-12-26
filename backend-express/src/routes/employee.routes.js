@@ -11,5 +11,6 @@ router.delete('/:id', employeeController.deleteEmployee);
 router.patch('/:id/lock', employeeController.lockEmployee);
 router.patch('/:id/unlock', employeeController.unlockEmployee);
 router.patch('/:id/password', employeeController.changePassword);
+router.patch('/:id/transfer-branch', employeeController.transferBranch);
 
 export default router;

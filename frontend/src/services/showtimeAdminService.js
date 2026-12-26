@@ -3,6 +3,9 @@ import api from "../api/axiosConfig";
 export const getAdminShowtimes = (params = {}) =>
   api.get("/admin/showtimes", { params });
 
+export const getNextAvailableShowtimeSlot = (params = {}) =>
+  api.get("/admin/showtimes/next-slot", { params });
+
 export const getAdminShowtimeById = (showtimeId) =>
   api.get(`/admin/showtimes/${showtimeId}`);
 

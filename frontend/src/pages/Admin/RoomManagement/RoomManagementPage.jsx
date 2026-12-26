@@ -23,10 +23,88 @@ const STATUS_OPTIONS = [
 ];
 
 const SEAT_TYPE_LABELS = {
-  STANDARD: "Thường",
-  VIP: "VIP",
-  COUPLE: "Ghế đôi",
+  STANDARD: "Ghế Thường",
+  VIP: "Ghế VIP",
+  COUPLE: "Ghế Đôi",
+  AISLE: "Lối đi",
 };
+
+const LAYOUT_PRESETS = [
+  {
+    key: "STANDARD_8X10",
+    label: "Standard 8×10",
+    description: "8 hàng × 10 cột · 1 lối đi giữa",
+    rows: 8,
+    cols: 10,
+    aisleCols: [5],
+    defaultRoomType: "STANDARD_2D",
+    getSeatType: (rowIndex) => {
+      if (rowIndex === 7) return "COUPLE";
+      if (rowIndex === 6) return "VIP";
+      return "STANDARD";
+    },
+  },
+  {
+    key: "VIP_10X12",
+    label: "VIP 10×12",
+    description: "10 hàng × 12 cột · 2 lối đi",
+    rows: 10,
+    cols: 12,
+    aisleCols: [3, 10],
+    defaultRoomType: "PREMIUM_3D",
+    getSeatType: (rowIndex) => {
+      if (rowIndex === 9) return "COUPLE";
+      if (rowIndex >= 3 && rowIndex <= 8) return "VIP";
+      return "STANDARD";
+    },
+  },
+  {
+    key: "IMAX_12X14",
+    label: "IMAX 12×14",
+    description: "12 hàng × 14 cột · Khán phòng lớn",
+    rows: 12,
+    cols: 14,
+    aisleCols: [4, 11],
+    defaultRoomType: "IMAX",
+    getSeatType: (rowIndex) => {
+      if (rowIndex >= 10) return "COUPLE";
+      if (rowIndex >= 3 && rowIndex <= 9) return "VIP";
+      return "STANDARD";
+    },
+  },
+];
+
+function buildPresetSeats(presetKey) {
+  const preset =
+    LAYOUT_PRESETS.find((item) => item.key === presetKey) || LAYOUT_PRESETS[0];
+  const seats = [];
+  for (let rowIndex = 0; rowIndex < preset.rows; rowIndex++) {
+    const row = String.fromCharCode(65 + rowIndex);
+    for (let col = 1; col <= preset.cols; col++) {
+      const isAisle = preset.aisleCols.includes(col) && rowIndex < preset.rows - 1;
+      const type = isAisle ? "AISLE" : preset.getSeatType(rowIndex);
+      seats.push({
+        seatCode: isAisle ? "" : `${row}${col}`,
+        row,
+        col,
+        type,
+      });
+    }
+  }
+  return seats;
+}
+
+function summarizeSeats(seats = []) {
+  return seats.reduce(
+    (acc, seat) => {
+      const type = seat.type || seat.seatType || "STANDARD";
+      acc[type] = (acc[type] || 0) + 1;
+      if (type !== "AISLE") acc.total += 1;
+      return acc;
+    },
+    { total: 0, STANDARD: 0, VIP: 0, COUPLE: 0, AISLE: 0 }
+  );
+}
 
 const ROOM_STATUS_LABELS = {
   ACTIVE: "Đang hoạt động",
@@ -37,15 +115,14 @@ const ROOM_STATUS_LABELS = {
 const emptyForm = {
   cinemaId: "",
   name: "",
-  roomCode: "",
-  seatCount: 80,
+  layoutPreset: "STANDARD_8X10",
   roomType: "STANDARD_2D",
   status: "ACTIVE",
 };
 
 function groupSeatsByRow(seats = []) {
   return seats.reduce((rows, seat) => {
-    const rowLabel = seat.rowLabel || "";
+    const rowLabel = seat.row || seat.rowLabel || "";
     if (!rows[rowLabel]) rows[rowLabel] = [];
     rows[rowLabel].push(seat);
     return rows;
@@ -177,16 +254,50 @@ export default function RoomManagementPage() {
       .map((rowLabel) => ({
         rowLabel,
         seats: grouped[rowLabel].sort(
-          (a, b) => a.columnNumber - b.columnNumber
+          (a, b) => (a.col ?? a.columnNumber) - (b.col ?? b.columnNumber)
         ),
       }));
   }, [selectedRoom]);
+
+  const previewSeats = useMemo(
+    () => buildPresetSeats(form.layoutPreset),
+    [form.layoutPreset]
+  );
+
+  const previewStats = useMemo(
+    () => summarizeSeats(previewSeats),
+    [previewSeats]
+  );
+
+  const previewRows = useMemo(() => {
+    const grouped = groupSeatsByRow(previewSeats);
+    return Object.keys(grouped)
+      .sort(sortRowLabels)
+      .map((rowLabel) => ({
+        rowLabel,
+        seats: grouped[rowLabel].sort((a, b) => a.col - b.col),
+      }));
+  }, [previewSeats]);
+
+  const selectedSeatStats = useMemo(
+    () => summarizeSeats(selectedRoom?.seats),
+    [selectedRoom]
+  );
 
   const handleChange = (event) => {
     const { name, value } = event.target;
     setForm((current) => ({
       ...current,
-      [name]: name === "seatCount" ? Number(value) : value,
+      [name]: value,
+    }));
+  };
+
+  const handleSelectPreset = (preset) => {
+    if (layoutLocked) return;
+    setForm((current) => ({
+      ...current,
+      layoutPreset: preset.key,
+      roomType: preset.defaultRoomType,
     }));
   };
 
@@ -196,9 +307,11 @@ export default function RoomManagementPage() {
 
     try {
       const payload = {
-        ...form,
         cinemaId: form.cinemaId,
-        seatCount: Number(form.seatCount),
+        name: form.name,
+        layoutPreset: form.layoutPreset,
+        roomType: form.roomType,
+        status: form.status,
       };
 
       if (editingRoom) {
@@ -224,8 +337,7 @@ export default function RoomManagementPage() {
     setForm({
       cinemaId: room.cinemaId,
       name: room.name || "",
-      roomCode: room.roomCode || "",
-      seatCount: room.seatCount || 1,
+      layoutPreset: room.layoutPreset || "STANDARD_8X10",
       roomType: room.roomType || "STANDARD_2D",
       status: room.status || "ACTIVE",
     });
@@ -426,23 +538,36 @@ export default function RoomManagementPage() {
               <div className="seat-preview-empty">Chọn một phòng để xem ghế.</div>
             ) : (
               <>
+                <div className="layout-stats-bar">
+                  <span>Thường: <strong>{selectedSeatStats.STANDARD}</strong></span>
+                  <span>VIP: <strong>{selectedSeatStats.VIP}</strong></span>
+                  <span>Ghế đôi: <strong>{selectedSeatStats.COUPLE}</strong></span>
+                  <span>Lối đi: <strong>{selectedSeatStats.AISLE}</strong></span>
+                </div>
                 <div className="screen-label">MÀN HÌNH</div>
                 <div className="seat-map">
                   {selectedRows.map((row) => (
                     <div className="seat-row" key={row.rowLabel}>
                       <span className="seat-row-label">{row.rowLabel}</span>
                       <div className="seat-row-grid">
-                        {row.seats.map((seat) => (
-                          <span
-                            key={`${seat.rowLabel}-${seat.columnNumber}`}
-                            className={`seat-dot ${seat.seatType?.toLowerCase()}`}
-                            title={`${seat.rowLabel}${seat.columnNumber} - ${
-                              SEAT_TYPE_LABELS[seat.seatType] || seat.seatType
-                            }`}
-                          >
-                            {seat.columnNumber}
-                          </span>
-                        ))}
+                        {row.seats.map((seat) => {
+                          const seatType = seat.type || seat.seatType || "STANDARD";
+                          const colNum = seat.col ?? seat.columnNumber;
+                          const code = seat.seatCode || `${row.rowLabel}${colNum}`;
+                          return (
+                            <span
+                              key={`${row.rowLabel}-${colNum}`}
+                              className={`seat-dot ${seatType.toLowerCase()}`}
+                              title={
+                                seatType === "AISLE"
+                                  ? "Lối đi"
+                                  : `${code} - ${SEAT_TYPE_LABELS[seatType] || seatType}`
+                              }
+                            >
+                              {seatType === "AISLE" ? "" : colNum}
+                            </span>
+                          );
+                        })}
                       </div>
                     </div>
                   ))}
@@ -477,7 +602,7 @@ export default function RoomManagementPage() {
 
               {layoutLocked && (
                 <div className="room-form-note">
-                  Phòng đã có lịch chiếu, chỉ có thể sửa tên, mã phòng và trạng thái.
+                  Phòng đã có suất chiếu tương lai, chỉ có thể sửa tên và trạng thái.
                 </div>
               )}
 
@@ -524,27 +649,6 @@ export default function RoomManagementPage() {
                   />
                 </label>
 
-                <div className="room-generated-code">
-                  <span>Mã phòng</span>
-                  <strong>{editingRoom?.roomCode || "Tự động tạo sau khi lưu"}</strong>
-                  <small>Hệ thống tự sinh mã theo tên phòng và rạp, tránh trùng lặp.</small>
-                </div>
-              </div>
-
-              <div className="room-form-grid">
-                <label>
-                  Số ghế *
-                  <input
-                    name="seatCount"
-                    type="number"
-                    min="1"
-                    value={form.seatCount}
-                    onChange={handleChange}
-                    disabled={layoutLocked}
-                    required
-                  />
-                </label>
-
                 <label>
                   Loại phòng
                   <select
@@ -560,6 +664,72 @@ export default function RoomManagementPage() {
                     ))}
                   </select>
                 </label>
+              </div>
+
+              {editingRoom && (
+                <div className="room-generated-code">
+                  <span>Mã phòng</span>
+                  <strong>{editingRoom.roomCode}</strong>
+                </div>
+              )}
+
+              <div className="room-modal-section-title">Chọn mẫu layout cố định *</div>
+              <div className="layout-preset-grid">
+                {LAYOUT_PRESETS.map((preset) => (
+                  <button
+                    key={preset.key}
+                    type="button"
+                    className={`layout-preset-card ${
+                      form.layoutPreset === preset.key ? "active" : ""
+                    }`}
+                    onClick={() => handleSelectPreset(preset)}
+                    disabled={layoutLocked}
+                  >
+                    <strong>{preset.label}</strong>
+                    <small>{preset.description}</small>
+                  </button>
+                ))}
+              </div>
+
+              <div className="layout-preview-box">
+                <div className="layout-stats-bar">
+                  <span>Tổng ghế: <strong>{previewStats.total}</strong></span>
+                  <span>Thường: <strong>{previewStats.STANDARD}</strong></span>
+                  <span>VIP: <strong>{previewStats.VIP}</strong></span>
+                  <span>Ghế đôi: <strong>{previewStats.COUPLE}</strong></span>
+                  <span>Lối đi: <strong>{previewStats.AISLE}</strong></span>
+                </div>
+                <div className="screen-label">MÀN HÌNH CHIẾU</div>
+                <div className="seat-map">
+                  {previewRows.map((row) => (
+                    <div className="seat-row" key={row.rowLabel}>
+                      <span className="seat-row-label">{row.rowLabel}</span>
+                      <div className="seat-row-grid">
+                        {row.seats.map((seat) => (
+                          <span
+                            key={`${seat.row}-${seat.col}`}
+                            className={`seat-dot ${seat.type.toLowerCase()}`}
+                            title={
+                              seat.type === "AISLE"
+                                ? "Lối đi"
+                                : `${seat.seatCode} - ${SEAT_TYPE_LABELS[seat.type]}`
+                            }
+                          >
+                            {seat.type === "AISLE" ? "" : seat.col}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="seat-legend">
+                  {Object.entries(SEAT_TYPE_LABELS).map(([type, label]) => (
+                    <span key={type}>
+                      <i className={`seat-dot ${type.toLowerCase()}`} />
+                      {label}
+                    </span>
+                  ))}
+                </div>
               </div>
 
               <div className="room-modal-actions">

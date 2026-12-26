@@ -7,6 +7,11 @@ import Ticket from '../models/Ticket.js';
 import SeatHold from '../models/SeatHold.js';
 import { CinemaStatus, MovieStatus, RoomStatus, ShowtimeStatus } from '../constants/enums.js';
 import { showtimeFactory } from '../patterns/factory/showtimeFactory.js';
+import {
+  buildDateRangeFilter,
+  formatVietnamDate,
+  formatVietnamTime,
+} from '../utils/dateFilter.util.js';
 import ApiError from '../utils/apiError.util.js';
 
 const ROOM_BUFFER_MINUTES = 15;
@@ -44,25 +49,60 @@ const toResponse = async (showtime) => {
   };
 };
 
-const ensureRoomAvailable = async (roomId, startTime, endTime, currentId = null) => {
-  const bufferedStart = new Date(startTime.getTime() - ROOM_BUFFER_MINUTES * 60000);
-  const bufferedEnd = new Date(endTime.getTime() + ROOM_BUFFER_MINUTES * 60000);
-
+const computeNextAvailableStart = async (roomId, referenceStart, durationMinutes, currentId = null) => {
+  const dateStr = formatVietnamDate(referenceStart);
+  const dayRange = buildDateRangeFilter(dateStr, dateStr);
   const filter = {
     room: roomId,
     status: { $ne: ShowtimeStatus.CANCELLED },
-    startTime: { $lt: bufferedEnd },
-    endTime: { $gt: bufferedStart },
+    endTime: { $gt: dayRange.$gte },
+    startTime: { $lte: dayRange.$lte },
   };
   if (currentId) {
     filter._id = { $ne: currentId };
   }
 
-  const overlapping = await Showtime.exists(filter);
+  const existing = await Showtime.find(filter).sort({ startTime: 1 }).lean();
+  const minStart = new Date(Math.max(new Date(`${dateStr}T08:00:00.000+07:00`).getTime(), Date.now()));
+  let candidate = new Date(Math.max(referenceStart.getTime(), minStart.getTime()));
+  const slotMs = durationMinutes * 60000;
+
+  for (const st of existing) {
+    const stStart = new Date(st.startTime).getTime();
+    const stEnd = new Date(st.endTime).getTime();
+    const candStart = candidate.getTime();
+    const candEnd = candStart + slotMs;
+    if (candStart < stEnd && candEnd > stStart) {
+      candidate = new Date(stEnd);
+    }
+  }
+  return candidate;
+};
+
+const ensureRoomAvailable = async (roomId, startTime, endTime, currentId = null) => {
+  const filter = {
+    room: roomId,
+    status: { $ne: ShowtimeStatus.CANCELLED },
+    startTime: { $lt: endTime },
+    endTime: { $gt: startTime },
+  };
+  if (currentId) {
+    filter._id = { $ne: currentId };
+  }
+
+  const overlapping = await Showtime.findOne(filter).sort({ endTime: -1 }).lean();
   if (overlapping) {
+    const durationMinutes = Math.max(1, Math.round((endTime.getTime() - startTime.getTime()) / 60000));
+    const nextSlot = await computeNextAvailableStart(
+      roomId,
+      new Date(overlapping.endTime),
+      durationMinutes,
+      currentId
+    );
+    const nextTimeText = `${formatVietnamTime(nextSlot)} (${formatVietnamDate(nextSlot)})`;
     throw new ApiError(
       409,
-      'Phòng đã có lịch chiếu trùng hoặc quá sát giờ. Vui lòng chọn khung giờ khác'
+      `Phòng đã có lịch chiếu trùng hoặc trong 15 phút dọn phòng. Giờ trống tiếp theo: ${nextTimeText}`
     );
   }
 };
@@ -93,17 +133,16 @@ const validateReferences = (movie, cinema, room) => {
   }
 };
 
-export const getShowtimes = async ({ movieId, cinemaId, roomId, date, status }) => {
+export const getShowtimes = async ({ movieId, cinemaId, roomId, date, fromDate, toDate, status, search }) => {
   const filter = {};
   if (movieId) filter.movie = movieId;
   if (cinemaId) filter.cinema = cinemaId;
   if (roomId) filter.room = roomId;
-  if (status) filter.status = status;
+  if (status && status !== 'ALL') filter.status = status;
 
-  if (date) {
-    const fromTime = new Date(`${date}T00:00:00`);
-    const toTime = new Date(fromTime.getTime() + 24 * 60 * 60 * 1000);
-    filter.startTime = { $gte: fromTime, $lt: toTime };
+  const dateRange = buildDateRangeFilter(fromDate || date, toDate || date);
+  if (dateRange) {
+    filter.startTime = dateRange;
   }
 
   const showtimes = await Showtime.find(filter)
@@ -112,7 +151,42 @@ export const getShowtimes = async ({ movieId, cinemaId, roomId, date, status }) 
     .populate('room')
     .sort({ startTime: 1 });
 
-  return Promise.all(showtimes.map(toResponse));
+  let results = await Promise.all(showtimes.map(toResponse));
+  if (search && String(search).trim()) {
+    const kw = String(search).trim().toLowerCase();
+    results = results.filter((st) =>
+      [st.movieTitle, st.cinemaName, st.roomName, st.roomCode]
+        .join(' ')
+        .toLowerCase()
+        .includes(kw)
+    );
+  }
+  return results;
+};
+
+export const getNextAvailableSlot = async ({ roomId, date, movieId, duration, excludeId }) => {
+  if (!roomId) throw new ApiError(400, 'Vui lòng chọn phòng chiếu');
+  const targetDate = date && String(date).trim() ? String(date).trim() : formatVietnamDate(new Date());
+  let movieDuration = Number(duration) || 120;
+  if (movieId) {
+    const movie = await Movie.findById(movieId).lean();
+    if (movie?.duration) movieDuration = movie.duration;
+  }
+  const totalMinutes = movieDuration + ROOM_BUFFER_MINUTES;
+  const baseStart = new Date(`${targetDate}T08:00:00.000+07:00`);
+  const suggestedStart = await computeNextAvailableStart(
+    roomId,
+    baseStart,
+    totalMinutes,
+    excludeId || null
+  );
+  const suggestedEnd = new Date(suggestedStart.getTime() + totalMinutes * 60000);
+
+  return {
+    suggestedStartTime: suggestedStart.toISOString(),
+    suggestedEndTime: suggestedEnd.toISOString(),
+    bufferMinutes: ROOM_BUFFER_MINUTES,
+  };
 };
 
 export const getShowtimeById = async (id) => {
@@ -146,7 +220,7 @@ export const createShowtime = async (request) => {
     throw new ApiError(400, 'Phòng chiếu không thuộc rạp đã chọn');
   }
 
-  const endTime = new Date(startTime.getTime() + movie.duration * 60000);
+  const endTime = new Date(startTime.getTime() + (movie.duration + ROOM_BUFFER_MINUTES) * 60000);
   await ensureRoomAvailable(room._id, startTime, endTime, null);
 
   const showtime = showtimeFactory.createShowtime(request, movie, cinema._id, room._id);
@@ -194,7 +268,7 @@ export const updateShowtime = async (id, request) => {
     validateReferences(movie, cinema, room);
   }
 
-  const endTime = new Date(newStart.getTime() + movie.duration * 60000);
+  const endTime = new Date(newStart.getTime() + (movie.duration + ROOM_BUFFER_MINUTES) * 60000);
   if (!locked || showtime.startTime.getTime() !== newStart.getTime()) {
     await ensureRoomAvailable(room._id, newStart, endTime, id);
   }
