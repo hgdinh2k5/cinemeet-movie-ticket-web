@@ -3,8 +3,8 @@ import * as bookingService from '../services/booking.service.js';
 
 export const getCitiesWithShowtimes = async (req, res, next) => {
   try {
-    const { movieId, date } = req.query;
-    res.json(await bookingService.getCitiesWithShowtimes(movieId, date));
+    const { movieId, date, fromDate, toDate } = req.query;
+    res.json(await bookingService.getCitiesWithShowtimes(movieId, date, fromDate, toDate));
   } catch (error) {
     next(error);
   }
@@ -12,8 +12,8 @@ export const getCitiesWithShowtimes = async (req, res, next) => {
 
 export const getCinemasAndShowtimes = async (req, res, next) => {
   try {
-    const { movieId, city, date } = req.query;
-    res.json(await bookingService.getCinemasAndShowtimes(movieId, city, date));
+    const { movieId, city, date, fromDate, toDate } = req.query;
+    res.json(await bookingService.getCinemasAndShowtimes(movieId, city, date, fromDate, toDate));
   } catch (error) {
     next(error);
   }

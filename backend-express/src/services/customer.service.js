@@ -1,9 +1,11 @@
 import Customer from '../models/Customer.js';
+import User from '../models/User.js';
 import ProfileCard from '../models/ProfileCard.js';
 import Location from '../models/Location.js';
 import Genre from '../models/Genre.js';
 import { AccountStatus } from '../constants/enums.js';
 import { uploadBufferToCloudinary } from '../config/cloudinary.js';
+import { buildDateRangeFilter } from '../utils/dateFilter.util.js';
 import ApiError from '../utils/apiError.util.js';
 
 const toProfileCardResponse = (profile) => {
@@ -65,8 +67,11 @@ export const updateCustomerProfile = async (email, updatedProfile) => {
     throw new ApiError(404, 'Customer not found');
   }
 
-  if (updatedProfile.fullName != null) {
-    customer.fullName = updatedProfile.fullName;
+  const nextFullName =
+    updatedProfile.fullName != null ? updatedProfile.fullName : updatedProfile.name;
+  if (nextFullName != null) {
+    customer.fullName = nextFullName;
+    await User.updateOne({ _id: customer._id }, { $set: { fullName: nextFullName } });
   }
 
   if (updatedProfile.profileCard) {
@@ -142,8 +147,21 @@ export const updateAvatar = async (email, file) => {
 };
 
 // Các hàm dành cho Admin (ManagerCustomerController)
-export const getAllCustomersForAdmin = async () => {
-  const customers = await Customer.find().populate('profileCard').sort({ createdAt: -1 });
+export const getAllCustomersForAdmin = async (query = {}) => {
+  const filter = {};
+  if (query.status && query.status !== 'ALL') {
+    filter.status = query.status;
+  }
+  const dateRange = buildDateRangeFilter(query.fromDate, query.toDate);
+  if (dateRange) {
+    filter.createdAt = dateRange;
+  }
+  if (query.search && String(query.search).trim()) {
+    const regex = new RegExp(String(query.search).trim(), 'i');
+    filter.$or = [{ fullName: regex }, { email: regex }, { phoneNumber: regex }];
+  }
+
+  const customers = await Customer.find(filter).populate('profileCard').sort({ createdAt: -1 });
   return customers.map((c) => ({
     id: c._id.toString(),
     email: c.email,

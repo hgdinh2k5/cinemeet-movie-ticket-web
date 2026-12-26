@@ -19,22 +19,21 @@ import {
 } from '../constants/enums.js';
 import * as voucherService from './voucher.service.js';
 import * as vnPayService from './vnpay.service.js';
+import { buildDateRangeFilter } from '../utils/dateFilter.util.js';
 import ApiError from '../utils/apiError.util.js';
 
 const getCinemaCity = (cinema) => cinema?.city?.trim() || cinema?.area?.trim() || 'TP.HCM';
 
-const getShowtimeDayFilter = (movieId, dateStr) => {
-  if (!mongoose.Types.ObjectId.isValid(movieId) || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr || '')) {
+const getShowtimeDayFilter = (movieId, dateStr, fromDate, toDate) => {
+  if (!mongoose.Types.ObjectId.isValid(movieId)) {
     return null;
   }
-  const start = new Date(`${dateStr}T00:00:00+07:00`);
-  if (Number.isNaN(start.getTime()) || new Date(start.getTime() + 7 * 3600000).toISOString().slice(0, 10) !== dateStr) {
-    return null;
-  }
+  const range = buildDateRangeFilter(fromDate || dateStr, toDate || dateStr);
+  if (!range) return null;
   return {
     movie: new mongoose.Types.ObjectId(movieId),
     status: ShowtimeStatus.AVAILABLE,
-    startTime: { $gte: start, $lt: new Date(start.getTime() + 24 * 3600000) },
+    startTime: range,
   };
 };
 
@@ -57,8 +56,8 @@ const toShowtimeResponse = (showtime) => ({
   locked: false,
 });
 
-export const getCitiesWithShowtimes = async (movieId, dateStr) => {
-  const filter = getShowtimeDayFilter(movieId, dateStr);
+export const getCitiesWithShowtimes = async (movieId, dateStr, fromDate, toDate) => {
+  const filter = getShowtimeDayFilter(movieId, dateStr, fromDate, toDate);
   if (!filter) return [];
   const showtimes = await Showtime.find(filter).populate('cinema').lean();
 
@@ -69,8 +68,8 @@ export const getCitiesWithShowtimes = async (movieId, dateStr) => {
   return Array.from(citiesSet);
 };
 
-export const getCinemasAndShowtimes = async (movieId, city, dateStr) => {
-  const filter = getShowtimeDayFilter(movieId, dateStr);
+export const getCinemasAndShowtimes = async (movieId, city, dateStr, fromDate, toDate) => {
+  const filter = getShowtimeDayFilter(movieId, dateStr, fromDate, toDate);
   if (!filter || !city?.trim()) return [];
   const showtimes = await Showtime.find(filter)
     .populate('movie')

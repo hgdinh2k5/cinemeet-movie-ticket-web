@@ -2,7 +2,7 @@ import * as customerService from '../services/customer.service.js';
 
 export const getAllCustomersForAdmin = async (req, res, next) => {
   try {
-    res.json(await customerService.getAllCustomersForAdmin());
+    res.json(await customerService.getAllCustomersForAdmin(req.query));
   } catch (error) {
     next(error);
   }

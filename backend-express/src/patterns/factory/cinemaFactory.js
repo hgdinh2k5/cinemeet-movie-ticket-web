@@ -6,7 +6,7 @@ export class DefaultCinemaFactory {
     return new Cinema({
       name: request.name,
       phoneNumber: request.phoneNumber,
-      area: request.area,
+      city: request.city,
       address: request.address,
       status: request.status || CinemaStatus.ACTIVE,
     });

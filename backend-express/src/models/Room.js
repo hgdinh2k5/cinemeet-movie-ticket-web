@@ -12,10 +12,39 @@ const roomSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    layoutPreset: {
+      type: String,
+      enum: ['STANDARD_8X10', 'VIP_10X12', 'IMAX_12X14'],
+      default: 'STANDARD_8X10',
+    },
     seatCount: {
       type: Number,
       default: 0,
     },
+    seats: [
+      {
+        _id: false,
+        seatCode: {
+          type: String,
+          trim: true,
+          default: '',
+        },
+        row: {
+          type: String,
+          required: true,
+          trim: true,
+        },
+        col: {
+          type: Number,
+          required: true,
+        },
+        type: {
+          type: String,
+          enum: ['STANDARD', 'VIP', 'COUPLE', 'AISLE'],
+          required: true,
+        },
+      },
+    ],
     roomType: {
       type: String,
       enum: Object.values(RoomType),

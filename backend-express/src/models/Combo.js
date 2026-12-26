@@ -17,6 +17,16 @@ const comboSchema = new mongoose.Schema(
     imageUrl: {
       type: String,
     },
+    category: {
+      type: String,
+      enum: ['COMBO', 'POPCORN', 'DRINK'],
+      default: 'COMBO',
+    },
+    size: {
+      type: String,
+      enum: ['S', 'M', 'L'],
+      default: 'M',
+    },
     isActive: {
       type: Boolean,
       default: true,

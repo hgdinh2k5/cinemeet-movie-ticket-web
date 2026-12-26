@@ -10,6 +10,7 @@ const staffSchema = new mongoose.Schema({
   workingCinema: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Cinema',
+    required: true,
   },
 });
 
