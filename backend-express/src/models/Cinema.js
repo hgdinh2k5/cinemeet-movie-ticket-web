@@ -22,6 +22,10 @@ const cinemaSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    mapUrl: {
+      type: String,
+      trim: true,
+    },
     status: {
       type: String,
       enum: Object.values(CinemaStatus),

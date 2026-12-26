@@ -6,10 +6,12 @@ import {
   deleteEmployee,
   getEmployees,
   lockEmployee,
+  transferEmployeeBranch,
   unlockEmployee,
   updateEmployee,
 } from "../../../services/employeeAdminService";
 import { getAdminCinemas } from "../../../services/cinemaAdminService";
+import FilterBar from "../../../components/common/FilterBar";
 import { getApiErrorMessage } from "../../../utils/apiError";
 import "./EmployeeManagementPage.css";
 
@@ -142,6 +144,7 @@ export default function EmployeeManagementPage() {
   const [search, setSearch] = useState("");
   const [searchType, setSearchType] = useState("all");
   const [roleFilter, setRoleFilter] = useState("ALL");
+  const [cinemaFilter, setCinemaFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [sortBy, setSortBy] = useState("createdAt");
   const [sortDirection, setSortDirection] = useState("desc");
@@ -149,6 +152,8 @@ export default function EmployeeManagementPage() {
   const [toast, setToast] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [transferModalOpen, setTransferModalOpen] = useState(false);
+  const [transferCinemaId, setTransferCinemaId] = useState("");
   const [editingEmployee, setEditingEmployee] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [formErrors, setFormErrors] = useState({});
@@ -172,8 +177,17 @@ export default function EmployeeManagementPage() {
     ...(search.trim() && searchType === "email" && { email: search.trim() }),
     ...(search.trim() && searchType === "phoneNumber" && { phoneNumber: search.trim() }),
     ...(roleFilter !== "ALL" && { role: roleFilter }),
+    ...(cinemaFilter !== "ALL" && { cinemaId: cinemaFilter }),
     ...(statusFilter !== "ALL" && { status: statusFilter }),
   };
+
+  const handleSharedFilterChange = useCallback((shared) => {
+    setSearch(shared.search || "");
+    setSearchInput(shared.search || "");
+    setCinemaFilter(shared.cinemaId || "ALL");
+    setStatusFilter(shared.status || "ALL");
+    setPage(0);
+  }, []);
 
   const employeesQuery = useQuery({
     queryKey: ["employees", queryParams],
@@ -300,7 +314,7 @@ export default function EmployeeManagementPage() {
         role: form.role,
         position: form.role === "STAFF" ? form.position.trim() || null : null,
         cinemaId:
-          form.role === "STAFF" && form.cinemaId ? Number(form.cinemaId) : null,
+          form.role === "STAFF" && form.cinemaId ? form.cinemaId : null,
       };
 
       if (editingEmployee) {
@@ -401,6 +415,20 @@ export default function EmployeeManagementPage() {
           + Thêm nhân viên
         </button>
       </div>
+
+      <FilterBar
+        onFilterChange={handleSharedFilterChange}
+        cinemas={cinemas}
+        showCinema
+        statusOptions={[
+          { value: "ALL", label: "Tất cả trạng thái" },
+          { value: "ACTIVE", label: "Đang hoạt động" },
+          { value: "LOCKED", label: "Đã khóa" },
+        ]}
+        showStatus
+        showDateRange={false}
+        searchPlaceholder="Tìm theo tên, email hoặc số điện thoại..."
+      />
 
       <div className="employee-toolbar">
         <form className="employee-search" onSubmit={handleSearchSubmit}>
@@ -509,11 +537,13 @@ export default function EmployeeManagementPage() {
           <table className="employee-table">
             <thead>
               <tr>
+                <th>STT</th>
                 <th>Avatar</th>
                 <th>Họ tên</th>
                 <th>Email</th>
                 <th>Số điện thoại</th>
                 <th>Vai trò</th>
+                <th>Chi nhánh</th>
                 <th>Trạng thái</th>
                 <th>Ngày tạo</th>
                 <th>Thao tác</th>
@@ -522,13 +552,14 @@ export default function EmployeeManagementPage() {
             <tbody>
               {employees.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="employee-empty">
+                  <td colSpan={10} className="employee-empty">
                     Không có dữ liệu
                   </td>
                 </tr>
               ) : (
-                employees.map((emp) => (
+                employees.map((emp, index) => (
                   <tr key={emp.id} className={actionLoadingId === emp.id ? "row-loading" : ""}>
+                    <td>{page * PAGE_SIZE + index + 1}</td>
                     <td>
                       <div className="employee-avatar-cell">
                         <EmployeeAvatar employee={emp} />
@@ -542,6 +573,7 @@ export default function EmployeeManagementPage() {
                         {emp.role === "ADMIN" ? "Admin" : "Nhân viên"}
                       </span>
                     </td>
+                    <td>{emp.cinemaName || "—"}</td>
                     <td>
                       <span className={`status-badge status-${emp.status?.toLowerCase()}`}>
                         {STATUS_LABELS[emp.status] || emp.status}
@@ -557,6 +589,20 @@ export default function EmployeeManagementPage() {
                       >
                         Sửa
                       </button>
+                      {emp.role === "STAFF" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingEmployee(emp);
+                            setTransferCinemaId(emp.cinemaId ? String(emp.cinemaId) : cinemas[0]?.id || "");
+                            setTransferModalOpen(true);
+                          }}
+                          disabled={actionLoadingId === emp.id}
+                          title="Chuyển chi nhánh"
+                        >
+                          Chuyển CN
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => openPasswordModal(emp)}
@@ -754,6 +800,55 @@ export default function EmployeeManagementPage() {
                 </button>
                 <button type="submit" disabled={submitting}>
                   {submitting ? "Đang lưu..." : "Cập nhật"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {transferModalOpen && (
+        <div className="employee-modal-overlay" onClick={() => setTransferModalOpen(false)}>
+          <div className="employee-modal" onClick={(e) => e.stopPropagation()}>
+            <h2>Chuyển chi nhánh — {editingEmployee?.fullName}</h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!transferCinemaId || !editingEmployee) return;
+                setSubmitting(true);
+                try {
+                  const res = await transferEmployeeBranch(editingEmployee.id, transferCinemaId);
+                  patchEmployeeInCache(editingEmployee.id, () => res.data);
+                  showToast("Đã chuyển chi nhánh thành công");
+                  setTransferModalOpen(false);
+                } catch (err) {
+                  showToast(getApiErrorMessage(err, "Không thể chuyển chi nhánh"), "error");
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+            >
+              <label>
+                Chi nhánh mới *
+                <select
+                  value={transferCinemaId}
+                  onChange={(e) => setTransferCinemaId(e.target.value)}
+                  required
+                >
+                  <option value="">-- Chọn chi nhánh --</option>
+                  {cinemas.map((cinema) => (
+                    <option key={cinema.id} value={cinema.id}>
+                      {cinema.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="employee-modal-actions">
+                <button type="button" onClick={() => setTransferModalOpen(false)}>
+                  Hủy
+                </button>
+                <button type="submit" disabled={submitting}>
+                  {submitting ? "Đang chuyển..." : "Xác nhận chuyển"}
                 </button>
               </div>
             </form>

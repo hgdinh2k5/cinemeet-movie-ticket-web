@@ -191,6 +191,16 @@ export default function EditProfilePage({ data, onSave, onCancel }) {
       }
 
       // Sync the final backend data (e.g. Cloudinary image URLs) back to the parent state
+      const nextName = finalData?.fullName ?? finalData?.name ?? form.fullName;
+      if (nextName) {
+        try {
+          const stored = JSON.parse(localStorage.getItem("user") || "{}");
+          localStorage.setItem("user", JSON.stringify({ ...stored, fullName: nextName }));
+          window.dispatchEvent(new Event("user-updated"));
+        } catch (e) {
+          // ignore
+        }
+      }
       if (onSave) onSave(finalData);
       console.log("Profile updated successfully");
     } catch (error) {

@@ -193,6 +193,35 @@
   border-color: var(--accent-red);
 }
 
+.btn-upload-image {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.65rem 0.9rem;
+  background: rgba(255, 200, 59, 0.1);
+  border: 1px solid rgba(255, 200, 59, 0.35);
+  border-radius: 0.5rem;
+  color: #ffc83b;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.btn-upload-image:hover:not(.disabled) {
+  background: rgba(255, 200, 59, 0.2);
+  border-color: #ffc83b;
+  color: #fff;
+}
+
+.btn-upload-image.disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 .movie-form-preview {
   display: flex;
   flex-direction: column;

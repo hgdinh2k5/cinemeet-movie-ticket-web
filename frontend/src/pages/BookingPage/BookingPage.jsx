@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Header from '../../components/layout/Header';
 import Footer from '../../components/layout/Footer';
+import FilterBar from '../../components/common/FilterBar';
 import { getCitiesWithShowtimes, getCinemasAndShowtimes, getShowtimeSeats, checkout } from '../../services/bookingService';
 import { getMovieById, getNowShowing, getHomeMovies } from '../../services/movieService';
 import { getApplicableVouchers } from '../../services/voucherService';
@@ -31,6 +32,7 @@ export default function BookingPage() {
   // --- Step 1 States ---
   const [dates, setDates] = useState([]);
   const [selectedDate, setSelectedDate] = useState('');
+  const [showtimeFilter, setShowtimeFilter] = useState({ search: '', fromDate: '', toDate: '' });
   const [cities, setCities] = useState([]);
   const [selectedCity, setSelectedCity] = useState('');
   const [cinemas, setCinemas] = useState([]);
@@ -139,10 +141,20 @@ export default function BookingPage() {
     }
   }, [step]);
 
+  const handleShowtimeFilterChange = useCallback((shared) => {
+    setShowtimeFilter({
+      search: shared.search || '',
+      fromDate: shared.fromDate || '',
+      toDate: shared.toDate || '',
+    });
+  }, []);
+
   // 6. Fetch Cities when Date changes
   useEffect(() => {
-    if (selectedMovieId && selectedDate) {
-      getCitiesWithShowtimes(selectedMovieId, selectedDate)
+    const effectiveFrom = showtimeFilter.fromDate || selectedDate;
+    const effectiveTo = showtimeFilter.toDate || selectedDate;
+    if (selectedMovieId && (effectiveFrom || effectiveTo)) {
+      getCitiesWithShowtimes(selectedMovieId, selectedDate, effectiveFrom, effectiveTo)
         .then(res => {
           setCities(res || []);
           if (res && res.length > 0) setSelectedCity(res[0]);
@@ -153,18 +165,20 @@ export default function BookingPage() {
         })
         .catch(console.error);
     }
-  }, [selectedMovieId, selectedDate]);
+  }, [selectedMovieId, selectedDate, showtimeFilter.fromDate, showtimeFilter.toDate]);
 
   // 7. Fetch Cinemas when City changes
   useEffect(() => {
-    if (selectedMovieId && selectedDate && selectedCity) {
-      getCinemasAndShowtimes(selectedMovieId, selectedCity, selectedDate)
+    const effectiveFrom = showtimeFilter.fromDate || selectedDate;
+    const effectiveTo = showtimeFilter.toDate || selectedDate;
+    if (selectedMovieId && (effectiveFrom || effectiveTo) && selectedCity) {
+      getCinemasAndShowtimes(selectedMovieId, selectedCity, selectedDate, effectiveFrom, effectiveTo)
         .then(setCinemas)
         .catch(console.error);
     } else {
       setCinemas([]);
     }
-  }, [selectedMovieId, selectedDate, selectedCity]);
+  }, [selectedMovieId, selectedDate, selectedCity, showtimeFilter.fromDate, showtimeFilter.toDate]);
 
   // Handle choosing a movie to book
   const handleSelectMovie = (id) => {
@@ -517,7 +531,13 @@ export default function BookingPage() {
                   </button>
                   <h3>Chọn Ngày & Rạp</h3>
                 </div>
-                
+
+                <FilterBar
+                  onFilterChange={handleShowtimeFilterChange}
+                  showDateRange
+                  searchPlaceholder="Tìm nhanh tên rạp..."
+                />
+
                 <div className="date-selector">
                   {dates.map(dateStr => {
                     const d = new Date(dateStr);
@@ -556,9 +576,19 @@ export default function BookingPage() {
 
                 {cinemas.length > 0 && (
                   <div className="cinema-list">
-                    {cinemas.map(c => (
+                    {cinemas
+                      .filter(c =>
+                        !showtimeFilter.search ||
+                        c.cinema.name.toLowerCase().includes(showtimeFilter.search.toLowerCase())
+                      )
+                      .map(c => (
                       <div key={c.cinema.id} className="cinema-item">
                         <h4>{c.cinema.name}</h4>
+                        {(c.cinema.address || c.cinema.city || c.cinema.area) && (
+                          <p className="cinema-address">
+                            📍 {[c.cinema.address, c.cinema.city || c.cinema.area].filter(Boolean).join(', ')}
+                          </p>
+                        )}
                         <div className="showtime-grid">
                           {c.showtimes.map(st => {
                             const timeStr = new Date(st.startTime).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
