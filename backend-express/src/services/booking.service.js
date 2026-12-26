@@ -9,6 +9,7 @@ import Combo from '../models/Combo.js';
 import Voucher from '../models/Voucher.js';
 import Payment from '../models/Payment.js';
 import Customer from '../models/Customer.js';
+import User from '../models/User.js';
 import {
   BookingStatus,
   ComboFulfillmentStatus,
@@ -146,10 +147,14 @@ export const getShowtimeSeats = async (showtimeId) => {
 
 export const checkout = async (request, req) => {
   let customer = null;
-  if (request.customerId) {
-    customer = await Customer.findById(request.customerId);
+  if (req?.user?.email) {
+    customer = await User.findOne({ email: req.user.email });
+  }
+  if (!customer && request.customerId) {
+    customer = (await Customer.findById(request.customerId)) || (await User.findById(request.customerId));
     if (!customer) throw new ApiError(404, 'Không tìm thấy khách hàng');
-  } else {
+  }
+  if (!customer) {
     customer = await Customer.findOne();
     if (!customer) {
       customer = await Customer.create({
@@ -208,7 +213,9 @@ export const checkout = async (request, req) => {
           combo: combo._id,
           quantity,
           unitPrice,
+          price: unitPrice,
           totalPrice,
+          fulfillmentStatus: ComboFulfillmentStatus.PENDING_PAYMENT,
         });
       }
     }

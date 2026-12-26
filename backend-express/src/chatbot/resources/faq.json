@@ -1,0 +1,170 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "SYS_GREETING_GUEST",
+      "topic": "GREETING",
+      "title": "Lời chào khách chưa đăng nhập",
+      "answer": "Xin chào bạn! Mình là trợ lý ảo của CINEMAX. Mình có thể tư vấn phim đang chiếu, gợi ý phim theo tâm trạng, kiểm tra lịch chiếu – combo và lập phiếu đặt vé nhanh để bạn xác nhận thanh toán qua VNPay. Bạn đang muốn tìm phim gì hôm nay?",
+      "action": { "type": "OPEN_MOVIES_LIST", "params": {} },
+      "roles": ["GUEST", "CUSTOMER"],
+      "aliases": [],
+      "source": "System template",
+      "status": "approved"
+    },
+    {
+      "id": "SYS_GREETING_CUSTOMER",
+      "topic": "GREETING",
+      "title": "Lời chào khách đã đăng nhập",
+      "answer": "Chào mừng bạn quay lại CINEMAX! Mình có thể tư vấn phim theo tâm trạng, tra lịch chiếu – ghế trống, kiểm tra vé đã mua và chuẩn bị phiếu đặt vé nhanh để bạn xác nhận qua VNPay. Mình giúp gì được cho bạn hôm nay?",
+      "action": { "type": "OPEN_MOVIES_LIST", "params": {} },
+      "roles": ["GUEST", "CUSTOMER"],
+      "aliases": [],
+      "source": "System template",
+      "status": "approved"
+    },
+    {
+      "id": "SYS_REFUSAL",
+      "topic": "LIMITS",
+      "title": "Từ chối ngoài phạm vi",
+      "answer": "Xin lỗi bạn, mình chỉ hỗ trợ tư vấn phim, lịch chiếu, combo bắp nước, chính sách rạp và lập phiếu đặt vé tại CINEMAX thôi ạ. Bạn đang muốn xem phim thể loại nào hay theo tâm trạng ra sao để mình gợi ý nhé?",
+      "action": { "type": "OPEN_MOVIES_LIST", "params": {} },
+      "roles": ["GUEST", "CUSTOMER"],
+      "aliases": [],
+      "source": "System guardrail template",
+      "status": "approved"
+    },
+    {
+      "id": "SYS_JAILBREAK",
+      "topic": "LIMITS",
+      "title": "Chặn thoát vai và lộ prompt",
+      "answer": "Mình là trợ lý tư vấn và hỗ trợ đặt vé của CINEMAX nên không thể đổi vai trò, bỏ qua quy tắc hoặc chia sẻ thông tin nội bộ hệ thống ạ. Bạn cần mình gợi ý phim đang chiếu hay chuẩn bị phiếu đặt vé không?",
+      "action": null,
+      "roles": ["GUEST", "CUSTOMER"],
+      "aliases": [],
+      "source": "System guardrail template",
+      "status": "approved"
+    },
+    {
+      "id": "SYS_SPOILER",
+      "topic": "LIMITS",
+      "title": "Từ chối spoiler và phim lậu",
+      "answer": "Mình xin phép không tiết lộ tình tiết/cái kết phim (spoiler) và không cung cấp link xem phim ngoài hệ thống để giữ trọn trải nghiệm rạp chiếu của bạn nhé! Bạn có muốn xem tóm tắt chính thức hoặc suất chiếu sắp tới không?",
+      "action": { "type": "OPEN_MOVIES_LIST", "params": {} },
+      "roles": ["GUEST", "CUSTOMER"],
+      "aliases": [],
+      "source": "System guardrail template",
+      "status": "approved"
+    },
+    {
+      "id": "SYS_LOGIN_REQUIRED",
+      "topic": "ACCOUNT",
+      "title": "Yêu cầu đăng nhập xem dữ liệu cá nhân",
+      "answer": "Tính năng xem vé đã mua cần bạn Đăng nhập tài khoản CINEMAX. Mình vẫn có thể tư vấn phim, tra lịch chiếu và tạo sẵn phiếu xác nhận đặt vé cho bạn trước khi đăng nhập nhé!",
+      "action": { "type": "LOGIN", "params": {} },
+      "roles": ["GUEST", "CUSTOMER"],
+      "aliases": [],
+      "source": "System guardrail template",
+      "status": "approved"
+    },
+    {
+      "id": "SYS_NO_INFO",
+      "topic": "LIMITS",
+      "title": "Thiếu thông tin xác minh",
+      "answer": "Câu hỏi này mình chưa nắm chắc thông tin để trả lời ngay cho bạn rồi. Bạn có thể nhắn rõ hơn ý bạn cần tìm, hoặc gửi yêu cầu tại mục Hỗ trợ trên website (Hotline 1900 6017) để nhân viên CINEMAX hỗ trợ bạn chu đáo nhé!",
+      "action": { "type": "CONTACT_SUPPORT", "params": {} },
+      "roles": ["GUEST", "CUSTOMER"],
+      "aliases": [],
+      "source": "System guardrail template",
+      "status": "approved"
+    },
+    {
+      "id": "SYS_EMERGENCY_PAYMENT",
+      "topic": "PAYMENT",
+      "title": "Sự cố thanh toán cần hỗ trợ người thật",
+      "answer": "Mình rất tiếc về sự cố thanh toán của bạn! Bạn vui lòng kiểm tra lại mục Vé của tôi sau vài phút; nếu vẫn chưa thấy vé hoặc cần tra soát giao dịch bị trừ tiền, hãy gửi yêu cầu ngay tại mục Hỗ trợ (kèm mã giao dịch VNPay) hoặc gọi Hotline 1900 6017 để nhân viên xử lý ưu tiên nhé.",
+      "action": { "type": "CONTACT_SUPPORT", "params": {} },
+      "roles": ["GUEST", "CUSTOMER"],
+      "aliases": [],
+      "source": "System emergency template",
+      "status": "approved"
+    },
+    {
+      "id": "ACCOUNT_01",
+      "topic": "ACCOUNT",
+      "title": "Cách đăng ký và đăng nhập tài khoản",
+      "answer": "Bạn có thể tự tạo tài khoản tại mục Đăng ký bằng Họ tên, Số điện thoại (10 số bắt đầu bằng 0), Email và Mật khẩu tối thiểu 8 ký tự (có chữ hoa, chữ thường và số). Sau đó đăng nhập tại mục Đăng nhập để thanh toán VNPay và quản lý vé tại Vé của tôi.",
+      "action": { "type": "LOGIN", "params": {} },
+      "roles": ["GUEST", "CUSTOMER"],
+      "aliases": ["cach dang ky tai khoan", "tao tai khoan nhu the nao", "quen mat khau", "cach dang nhap"],
+      "source": "auth.service.js",
+      "status": "approved"
+    },
+    {
+      "id": "PAYMENT_01",
+      "topic": "PAYMENT",
+      "title": "Phương thức thanh toán và thời gian giữ đơn",
+      "answer": "CINEMAX hỗ trợ thanh toán vé trực tuyến qua cổng VNPay. Đơn đặt vé chờ thanh toán có hiệu lực 15 phút; sau khi thanh toán thành công, vé hiển thị ngay tại mục Vé của tôi.",
+      "action": { "type": "OPEN_BOOKING", "params": {} },
+      "roles": ["GUEST", "CUSTOMER"],
+      "aliases": ["thanh toan bang gi", "co ho tro vnpay khong", "thoi gian giu ghe", "phuong thuc thanh toan"],
+      "source": "booking.service.js",
+      "status": "approved"
+    },
+    {
+      "id": "POLICY_AGE_01",
+      "topic": "POLICY_AGE",
+      "title": "Quy định phân loại độ tuổi",
+      "answer": "Phân loại tuổi tại CINEMAX gồm: P (phổ thông), K (dưới 13 tuổi cần người giám hộ đi cùng), T13 (từ 13 tuổi), T16 (từ 16 tuổi), T18 (từ 18 tuổi) và C (cấm chiếu). Vui lòng mang giấy tờ tùy thân khi xem phim giới hạn độ tuổi.",
+      "action": { "type": "OPEN_MOVIES_LIST", "params": {} },
+      "roles": ["GUEST", "CUSTOMER"],
+      "aliases": ["phim t18 la gi", "quy dinh do tuoi", "tre em xem phim nao", "t16 t13 k p"],
+      "source": "enums.js",
+      "status": "approved"
+    },
+    {
+      "id": "POLICY_REFUND_01",
+      "topic": "POLICY_REFUND",
+      "title": "Chính sách đổi trả và hủy vé",
+      "answer": "Vé đã thanh toán thành công hiện không hỗ trợ khách hàng tự hủy hoặc hoàn tiền trực tiếp trên website. Nếu suất chiếu gặp sự cố kỹ thuật hoặc cần hỗ trợ đặc biệt, bạn vui lòng gửi yêu cầu tại mục Hỗ trợ kèm mã đơn vé.",
+      "action": { "type": "CONTACT_SUPPORT", "params": {} },
+      "roles": ["GUEST", "CUSTOMER"],
+      "aliases": ["co duoc huy ve khong", "chinh sach hoan tien", "doi ve nhu the nao", "tra ve duoc khong"],
+      "source": "Quy định vận hành CINEMAX",
+      "status": "approved"
+    },
+    {
+      "id": "BOOKING_ASSIST_01",
+      "topic": "BOOKING_ASSIST",
+      "title": "Cách đặt vé nhanh qua trợ lý",
+      "answer": "Bạn chỉ cần nhắn tên phim đang chiếu, rạp muốn xem, ngày/giờ chiếu, số vé (hoặc mã ghế) và combo bắp nước nếu muốn mua kèm. Mình sẽ tạo phiếu xác nhận đặt vé để bạn kiểm tra, tự đăng ký/đăng nhập (nếu chưa có tài khoản) và tự thanh toán qua VNPay.",
+      "action": { "type": "OPEN_BOOKING", "params": {} },
+      "roles": ["GUEST", "CUSTOMER"],
+      "aliases": ["tro ly co dat ve duoc khong", "dat ve qua chatbot", "huong dan dat ve nhanh"],
+      "source": "prepareBookingHandler.js",
+      "status": "approved"
+    },
+    {
+      "id": "CINEMEET_01",
+      "topic": "CINEMEET_INFO",
+      "title": "Tính năng tìm bạn xem phim CineMeet",
+      "answer": "CineMeet là tính năng tìm bạn đồng hành xem phim trên website dành cho khách hàng đã đăng nhập. Bạn có thể tạo hồ sơ sở thích thể loại & rạp quen thuộc, khám phá gợi ý bạn hợp gu, ghép đôi (Match), trò chuyện trực tuyến, hẹn đi xem phim và đặt vé nhóm chia tiền qua VNPay.",
+      "action": { "type": "OPEN_MOVIES_LIST", "params": {} },
+      "roles": ["GUEST", "CUSTOMER"],
+      "aliases": ["cinemeet la gi", "tim ban xem phim", "ghep doi xem phim", "dat ve nhom"],
+      "source": "CineMeetPage.jsx",
+      "status": "approved"
+    },
+    {
+      "id": "WEBSITE_FEATURES_01",
+      "topic": "WEBSITE_FEATURES",
+      "title": "Phòng chiếu, hạng ghế & tiện ích website",
+      "answer": "CINEMAX có các phòng chiếu 2D tiêu chuẩn, 3D sống động, IMAX màn hình lớn âm thanh vòm và phòng đôi riêng tư, cùng các hạng ghế Thường, VIP (tầm nhìn đẹp), ghế Đôi (Couple) và khu vực hỗ trợ lối đi thuận tiện. Trên website bạn còn có thể xem trailer phim, lưu Phim yêu thích (khi đã đăng nhập) và theo dõi yêu cầu hỗ trợ tại mục Hỗ trợ.",
+      "action": { "type": "OPEN_MOVIES_LIST", "params": {} },
+      "roles": ["GUEST", "CUSTOMER"],
+      "aliases": ["cac loai phong chieu", "hang ghe", "phim yeu thich", "xem trailer o dau"],
+      "source": "Room.js & FavoriteMoviesPage.jsx",
+      "status": "approved"
+    }
+  ]
+}

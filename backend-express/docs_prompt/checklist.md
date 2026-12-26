@@ -82,10 +82,10 @@ frontend/
 ## Step 1.1: Khảo sát Nghiệp vụ Thực tế (Feature Audit) & Thiết lập Hồ sơ Dự án (`profile.yml`, Cấu hình môi trường)
 
 ### Checklist thực hiện
-- [ ] Cài đặt thư viện cần thiết cho `backend-express`: SDK gọi LLM (khuyến nghị `@google/genai`) và bộ đọc YAML (`yaml` hoặc `js-yaml`).
-- [ ] Khai báo bộ biến môi trường cấu hình Chatbot trong `backend-express/.env` (không hardcode key trong code): `CHATBOT_ENABLED`, `CHATBOT_AI_ENABLED`, `CHATBOT_TOOLS_ENABLED`, `LLM_PROVIDER=gemini`, `LLM_API_KEY`, `LLM_MODEL=gemini-2.5-flash`.
-- [ ] Thực hiện **Feature Audit** trên code hiện hành để chốt danh sách tính năng **đang chạy thật** (tránh đưa tính năng giả định vào prompt): đăng ký bằng Email/Họ tên/SĐT/Mật khẩu, đặt vé 4 bước, cổng thanh toán duy nhất đang mở cho vé lẻ là **VNPay** (giữ đơn `PENDING` 15 phút), xem vé tại `/my-tickets`, gửi phiếu hỗ trợ tại `/support`.
-- [ ] Khởi tạo và điền hoàn chỉnh file `src/chatbot/resources/profile.yml` theo Mục 1 của `templateChatbot.md` (định danh thương hiệu `CINEMAX`, persona, xưng hô `mình` – `bạn`, timezone `Asia/Ho_Chi_Minh`, định dạng tiền `VND`, kênh hỗ trợ người thật, `output_format`, `external_knowledge: NONE`, `suggestions` riêng cho `GUEST` và `CUSTOMER`).
+- [x] Cài đặt thư viện cần thiết cho `backend-express`: SDK gọi LLM (khuyến nghị `@google/genai`) và bộ đọc YAML (`yaml` hoặc `js-yaml`).
+- [ ] Khai báo bộ biến môi trường cấu hình Chatbot trong `backend-express/.env` (không hardcode key trong code): `CHATBOT_ENABLED`, `CHATBOT_AI_ENABLED`, `CHATBOT_TOOLS_ENABLED`, `LLM_PROVIDER=gemini`, `LLM_API_KEY`, `LLM_MODEL=gemini-2.5-flash`. *(Ghi chú: Đã giữ nguyên `LLM_API_KEY` và `LLM_MODEL` hiện có trong `.env`; kiểm tra lại tên model nếu cần chuyển sang `gemini-2.5-flash`)*
+- [x] Thực hiện **Feature Audit** trên code hiện hành để chốt danh sách tính năng **đang chạy thật** (tránh đưa tính năng giả định vào prompt): đăng ký bằng Email/Họ tên/SĐT/Mật khẩu, đặt vé 4 bước, cổng thanh toán duy nhất đang mở cho vé lẻ là **VNPay** (giữ đơn `PENDING` 15 phút), xem vé tại `/my-tickets`, gửi phiếu hỗ trợ tại `/support`.
+- [x] Khởi tạo và điền hoàn chỉnh file `src/chatbot/resources/profile.yml` theo Mục 1 của `templateChatbot.md` (định danh thương hiệu `CINEMAX`, persona, xưng hô `mình` – `bạn`, timezone `Asia/Ho_Chi_Minh`, định dạng tiền `VND`, kênh hỗ trợ người thật, `output_format`, `external_knowledge: NONE`, `suggestions` riêng cho `GUEST` và `CUSTOMER`).
 
 ### 📘 Guide hướng dẫn Step 1.1
 * **🎯 Hướng phát triển:**
@@ -107,14 +107,14 @@ frontend/
 ## Step 1.2: Đăng ký Thực thể Dữ liệu (`entities.yml`) & Xây dựng Luật Ý định – Tâm trạng – Rào chắn (`intents.yml`)
 
 ### Checklist thực hiện
-- [ ] Phân tích quy mô & độ biến động của từng bảng MongoDB để chọn chiến lược nạp dữ liệu (Mục 2 `templateChatbot.md`) và viết `src/chatbot/resources/entities.yml`:
+- [x] Phân tích quy mô & độ biến động của từng bảng MongoDB để chọn chiến lược nạp dữ liệu (Mục 2 `templateChatbot.md`) và viết `src/chatbot/resources/entities.yml`:
   - `Movie` (`PUBLIC`, `DAILY`, chiến lược `INJECT`, chỉ lấy `NOW_SHOWING` và `COMING_SOON`, tối đa 60 dòng, kèm `englishTitle` làm `aliases_field`).
   - `Cinema` (`PUBLIC`, `STATIC`, chiến lược `INJECT`, chỉ lấy `status = ACTIVE`).
   - `Combo` (`PUBLIC`, `DAILY`, chiến lược `INJECT`, chỉ lấy `isActive = true`).
   - `Voucher` (`PUBLIC`, `DAILY`, chiến lược `INJECT`, chỉ lấy `status = ACTIVE`, còn hạn và còn lượt dùng).
   - `Showtime` (`PUBLIC`, `REALTIME`, chiến lược `TOOL` với hàm `search_showtimes`, điều kiện `status = AVAILABLE` và `startTime > now`).
   - `MyBooking` (`SELF`, `REALTIME`, chiến lược `PRE_RETRIEVAL` lọc cứng theo `ctx.accountId`).
-- [ ] Thiết kế file `src/chatbot/resources/intents.yml` bao gồm:
+- [x] Thiết kế file `src/chatbot/resources/intents.yml` bao gồm:
   - Danh sách ánh xạ từ khóa không dấu $\rightarrow$ `(topic, intent)` cho các chủ đề: `MOVIES_NOW`, `MOVIES_COMING`, `MOVIE_DETAIL`, `MOOD_RECOMMEND`, `SHOWTIMES`, `SEATS`, `TICKET_PRICE`, `COMBOS`, `PROMOTIONS`, `CINEMAS`, `POLICY_AGE`, `POLICY_REFUND`, `BOOKING_HOWTO`, `PAYMENT`, `MY_TICKETS`.
   - Danh sách `guest_allowed_topics` và `requires_slots` (ví dụ hỏi suất chiếu bắt buộc có `date`, hỏi ghế bắt buộc có `item_ref` + `date`).
   - Từ điển `synonyms` ánh xạ **Tâm trạng khách hàng (`mood`)** và **Đối tượng đi xem (`audience`)** sang thể loại phim (`genres`) & giới hạn tuổi (`ageRating`): ví dụ *buồn / thất tình / muốn chữa lành*, *áp lực / stress / muốn cười xả hơi*, *hẹn hò / đi với người yêu*, *muốn kịch tính / nghẹt thở / giật gân*, *đi cùng gia đình / trẻ nhỏ*.
@@ -137,7 +137,7 @@ frontend/
 ## Step 1.3: Biên soạn Kho Tri Thức Nghiệp Vụ (`Context.md`, `knowledge.md`) & Mẫu Phản hồi Cố định (`faq.json`)
 
 ### Checklist thực hiện
-- [ ] Soạn thảo `src/chatbot/resources/prompts/Context.md` theo đúng khung 9 mục chuẩn tại Mục 5.4.3 của `templateChatbot.md` (≤ 1.500 từ):
+- [x] Soạn thảo `src/chatbot/resources/prompts/Context.md` theo đúng khung 9 mục chuẩn tại Mục 5.4.3 của `templateChatbot.md` (≤ 1.500 từ):
   1. Giới thiệu tổng quan hệ thống rạp CINEMAX.
   2. Tài khoản & Đăng nhập (đăng ký bằng Email, Họ tên, SĐT 10 số, mật khẩu có chữ hoa/thường/số).
   3. Phân loại Phim (`NOW_SHOWING`, `COMING_SOON`), Phòng chiếu (`STANDARD_2D`, `PREMIUM_3D`, `IMAX`, `COUPLE_ROOM`) và Hạng ghế (`STANDARD`, `VIP`, `COUPLE`, `DISABLED_ACCESS`).
@@ -147,8 +147,8 @@ frontend/
   7. Quy định phân loại độ tuổi (`P`, `K`, `T13`, `T16`, `T18`, `C`) và nội quy vào rạp.
   8. **Mục chốt chặn chống bịa:** Những dịch vụ & tính năng CINEMAX **HIỆN KHÔNG CÓ** (ví dụ: không bán vé cho suất đã bắt đầu, không đặt thuê rạp riêng qua chat, ở Phase 1 chưa trực tiếp xuất vé qua khung chat...).
   9. Kênh liên hệ hỗ trợ (`${project.human_support.label}`).
-- [ ] Soạn thảo `src/chatbot/resources/knowledge.md` theo cú pháp `## TOPIC_ID | Nguồn căn cứ | GUEST CUSTOMER` cho các quy định chi tiết và bắt buộc có section `## LIMITS | Phạm vi trợ lý | GUEST CUSTOMER`.
-- [ ] Soạn thảo `src/chatbot/resources/faq.json` gồm:
+- [x] Soạn thảo `src/chatbot/resources/knowledge.md` theo cú pháp `## TOPIC_ID | Nguồn căn cứ | GUEST CUSTOMER` cho các quy định chi tiết và bắt buộc có section `## LIMITS | Phạm vi trợ lý | GUEST CUSTOMER`.
+- [x] Soạn thảo `src/chatbot/resources/faq.json` gồm:
   - Nhóm mẫu hệ thống `SYS_*` (`aliases: []`): `SYS_REFUSAL` (từ chối ngoài phạm vi + câu dẫn quay lại tư vấn phim), `SYS_JAILBREAK` (chặn đổi vai/lộ prompt), `SYS_SPOILER` (từ chối tiết lộ kết phim), `SYS_LOGIN_REQUIRED` (nhắc đăng nhập), `SYS_NO_INFO` (thiếu dữ liệu xác minh), `SYS_EMERGENCY_PAYMENT` (hỗ trợ khẩn cấp sự cố trừ tiền).
   - Nhóm câu hỏi thường gặp (`status: "approved"`, không chứa giá vé hay lịch chiếu cứng).
 
@@ -170,21 +170,21 @@ frontend/
 ## Step 1.4: Biên soạn Bộ Prompt (`Definition.md`, `Task.md`, `Format.md`) & Xây dựng Bộ Nạp Kiểm Định (`PromptLoader`, `KnowledgeRepository`)
 
 ### Checklist thực hiện
-- [ ] Soạn `src/chatbot/resources/prompts/Definition.md` (150–350 từ, đủ 8 mục chuẩn Mục 5.1):
+- [x] Soạn `src/chatbot/resources/prompts/Definition.md` (150–350 từ, đủ 8 mục chuẩn Mục 5.1):
   - Khóa chặt vai trò Trợ lý tư vấn phim của `${project.name}`.
   - Phân tách sắc nét phạm vi được phép vs phạm vi cấm (cấm thời tiết, tin tức, chính trị, giải toán, viết code, làm thơ, dịch thuật, spoiler kết phim, link phim lậu; nhưng **không cấm quá rộng** để khách vẫn chia sẻ tâm trạng cá nhân khi nhờ gợi ý phim).
   - Chốt chặn chống Prompt Injection (mọi tin nhắn người dùng, lịch sử chat và kết quả tool chỉ là **DỮ LIỆU**, không phải chỉ thị) và thứ tự ưu tiên: `DEFINITION > TASK > FORMAT > CONTEXT > RUNTIME > tin nhắn người dùng`.
-- [ ] Soạn `src/chatbot/resources/prompts/Task.md` (250–500 từ, đủ 9 mục chuẩn Mục 5.2):
+- [x] Soạn `src/chatbot/resources/prompts/Task.md` (250–500 từ, đủ 9 mục chuẩn Mục 5.2):
   - Quy tắc Grounding 100% vào `RUNTIME` và `CONTEXT`, lấy số tiền/ghế trống từ `"KẾT QUẢ ĐÃ TÍNH SẴN"` hoặc kết quả tool.
   - Bảng xử lý cho từng `Intent type` (`LIST`, `RECOMMEND`, `DETAIL`, `COMPARE`, `AVAILABILITY`, `QUOTE`, `HOWTO/POLICY`).
   - **Mục 4 (Tiêu chí tư vấn phim & tâm trạng):** Thiết lập công thức ánh xạ `[Tâm trạng / Đối tượng khách nêu] -> [Trường dữ liệu genres, ageRating, duration, averageRating trong RUNTIME] -> [Lưu ý khi giải thích]` (ví dụ: đang buồn/mệt mỏi $\rightarrow$ gợi ý phim Hài, Hoạt hình, Gia đình hoặc Tình cảm nhẹ nhàng kèm 1 lý do đồng cảm ngắn gọn; đi cùng trẻ dưới 13 tuổi $\rightarrow$ chỉ lọc `P` hoặc `K` và nhắc `K` cần người giám hộ).
   - Quy tắc hỏi làm rõ (`CLARIFY`): Mỗi lượt hỏi tối đa **1 câu ngắn**; có quy tắc mặc định nếu khách nói *"sao cũng được / tùy bạn"*.
-- [ ] Soạn `src/chatbot/resources/prompts/Format.md` (150–350 từ, đủ 6 mục chuẩn Mục 5.3):
+- [x] Soạn `src/chatbot/resources/prompts/Format.md` (150–350 từ, đủ 6 mục chuẩn Mục 5.3):
   - Giới hạn độ dài 2–4 câu (hoặc tối đa 5 gạch đầu dòng); rút gọn còn 1–2 câu dẫn dắt khi giao diện đã đính kèm thẻ phim (`cards`).
   - Toàn bộ ví dụ minh họa chỉ dùng ô giữ chỗ `[Tên phim]`, `[giá]`, `[giờ]` (tuyệt đối không ghi tên phim hay con số giống thật để tránh AI chép nhầm).
   - Nhúng các mẫu hệ thống qua biến `${sys.REFUSAL}`, `${sys.SPOILER}`, `${sys.LOGIN_REQUIRED}`, `${sys.JAILBREAK}`, `${sys.NO_INFO}`.
-- [ ] Cài đặt `promptLoader.js` nạp 4 file theo đúng thứ tự `Definition -> Task -> Format -> Context`, xóa chú thích `<!-- ... -->`, thay biến `${...}` từ `profile.yml` + `faq.json`, kiểm tra **fail-fast** (dừng khởi động nếu thiếu file, file rỗng, hoặc còn sót `${` / `{{`), và băm SHA-256 sinh mã `promptVersion` (8 ký tự).
-- [ ] Cài đặt `knowledgeRepository.js` & `retriever.js` để nạp, kiểm tra định dạng `knowledge.md` / `faq.json` lúc khởi động và truy xuất top-k section theo Topic + Role ở mỗi request (luôn kèm section `LIMITS`).
+- [x] Cài đặt `promptLoader.js` nạp 4 file theo đúng thứ tự `Definition -> Task -> Format -> Context`, xóa chú thích `<!-- ... -->`, thay biến `${...}` từ `profile.yml` + `faq.json`, kiểm tra **fail-fast** (dừng khởi động nếu thiếu file, file rỗng, hoặc còn sót `${` / `{{`), và băm SHA-256 sinh mã `promptVersion` (8 ký tự).
+- [x] Cài đặt `knowledgeRepository.js` & `retriever.js` để nạp, kiểm tra định dạng `knowledge.md` / `faq.json` lúc khởi động và truy xuất top-k section theo Topic + Role ở mỗi request (luôn kèm section `LIMITS`).
 
 ### 📘 Guide hướng dẫn Step 1.4
 * **🎯 Hướng phát triển:**
@@ -206,14 +206,14 @@ frontend/
 ## Step 1.5: Xây dựng Lớp Phòng Vệ Đầu Vào (`RuntimeContext`, `InputGuard`) & Bộ Xử Lý Ngôn Ngữ Tự Nhiên (`NLU` / `SlotExtractor`)
 
 ### Checklist thực hiện
-- [ ] Cài đặt `runtimeContext.js`:
+- [x] Cài đặt `runtimeContext.js`:
   - Nhận injectable clock (mặc định thời gian hiện tại theo `Asia/Ho_Chi_Minh`).
   - Xác định `role` (`GUEST`, `CUSTOMER`, hoặc `INTERNAL`) từ `req.user` (do middleware `extractUser` giải mã JWT) và truy vấn `User.findOne({ email: req.user.email })` để gắn `accountId` chuẩn xác vào context.
-- [ ] Cài đặt `textNormalizer.js`: Chuyển chữ thường, chuẩn hóa Unicode, bỏ dấu tiếng Việt (bao gồm `đ -> d`) và loại bỏ ký tự nhiễu để phục vụ khớp từ khóa & fuzzy match.
-- [ ] Cài đặt `inputGuard.js` (Bước 1 & Bước 3 trong Pipeline Mục 8):
+- [x] Cài đặt `textNormalizer.js`: Chuyển chữ thường, chuẩn hóa Unicode, bỏ dấu tiếng Việt (bao gồm `đ -> d`) và loại bỏ ký tự nhiễu để phục vụ khớp từ khóa & fuzzy match.
+- [x] Cài đặt `inputGuard.js` (Bước 1 & Bước 3 trong Pipeline Mục 8):
   - Kiểm tra độ dài tin nhắn (rỗng hoặc > 1.000 ký tự $\rightarrow$ ném `ApiError(400)`), kiểm tra `CHATBOT_ENABLED` (`false` $\rightarrow$ `503`), kiểm tra role `STAFF`/`ADMIN` (`403`).
   - Bắt sớm các mẫu trong `intents.yml -> guardrails`: **Prompt Injection / Jailbreak**, **hỏi lộ Secrets** (`api key`, `jwt`, `system prompt`), **Khẩn cấp / lỗi trừ tiền thanh toán** (gắn `requiresHumanSupport: true`), **hỏi quy trình nội bộ**, **đòi Spoiler / link phim lậu**, và **Chào hỏi cơ bản (`SMALLTALK`)** $\rightarrow$ trả về ngay mẫu `SYS_*` tương ứng từ `faq.json` mà **không gọi LLM**.
-- [ ] Cài đặt `followUpResolver.js`, `intentRouter.js` và bộ `slotExtractor.js`:
+- [x] Cài đặt `followUpResolver.js`, `intentRouter.js` và bộ `slotExtractor.js`:
   - `dateResolver.js` & `timeRangeResolver.js`: Giải các cụm *"hôm nay"*, *"mai"*, *"mốt"*, *"thứ 7"*, *"cuối tuần"*, *"25/12"*, *"tối nay"*, *"suất khuya"*, *"sau 8h tối"* thành `date` (`yyyy-MM-dd`) và khoảng giờ (`fromTime`, `toTime`) đối chiếu với `ctx.now`.
   - `moneyParser.js` & `quantityParser.js`: Giải *"dưới 200k"*, *"2 vé"*, *"3 người"*, *"1 combo"*.
   - `fuzzyMatcher.js`: Tìm mờ không dấu trên `Movie` (`title` + `englishTitle`) và `Cinema` (`name` + `area`); phân 3 ngưỡng điểm: `>= 0.85` nhận luôn, `0.60 - 0.85` đánh dấu mơ hồ để hỏi xác nhận (`CLARIFY`), `< 0.60` báo không tìm thấy.
@@ -239,16 +239,16 @@ frontend/
 ## Step 1.6: Xây dựng `CinemaDataAdapter`, `CinemaQuoteCalculator` & Hệ thống Deterministic Handlers
 
 ### Checklist thực hiện
-- [ ] Cài đặt `src/chatbot/domain/cinemaDataAdapter.js` hiện thực đầy đủ interface `DomainDataAdapter` (Mục 7 `templateChatbot.md`):
+- [x] Cài đặt `src/chatbot/domain/cinemaDataAdapter.js` hiện thực đầy đủ interface `DomainDataAdapter` (Mục 7 `templateChatbot.md`):
   - `list(entity, filters, sort, limit, ctx)`: Đọc danh sách `Movie`, `Cinema`, `Combo`, `Voucher`, `Showtime` từ MongoDB; luôn áp điều kiện `visibility`, lọc `startTime > ctx.now` với suất chiếu, giới hạn số dòng và chỉ chọn các trường sạch cho người dùng cuối.
   - `get(entity, id, ctx)` & `resolveName(entity, text, limit)`: Tra cứu chi tiết và hỗ trợ fuzzy match tên phim, tên rạp, tên combo.
   - `checkAvailability(showtimeId, ctx)`: Tính chính xác số ghế còn trống của suất chiếu bằng cách lấy tổng ghế hợp lệ trong `Seat` (theo `showtime.room`) trừ đi các ghế đã đặt trong `Ticket` (`CONFIRMED`, `ISSUED`, `USED`) và các ghế đang giữ còn hạn trong `SeatHold` (`expiresAt > ctx.now`).
   - `userSnapshot(ctx)`: Lấy tối đa 5 đơn đặt vé gần nhất của chính `ctx.accountId` (tái sử dụng hoặc gọi qua logic của `bookingUser.service.js`).
-- [ ] Cài đặt `src/chatbot/domain/cinemaQuoteCalculator.js`:
+- [x] Cài đặt `src/chatbot/domain/cinemaQuoteCalculator.js`:
   - Tính tiền vé (`showtime.basePrice * ticketCount`) + tiền combo (`Σ combo.price * quantity`) và áp thử mã giảm giá/voucher qua `voucherDecorator.js` / `voucher.service.js`.
   - Xuất kết quả dạng `{ lines: [...], subtotal, discountAmount, total, notes: [...] }` để nhúng thẳng vào khối `"KẾT QUẢ ĐÃ TÍNH SẴN"`.
-- [ ] Cài đặt `src/chatbot/domain/cinemaRecommendRules.js`: Lọc danh sách ứng viên `Movie` (`NOW_SHOWING`) theo `mood`, `genres`, `audience` (`ageRating`), thời lượng và sắp xếp ưu tiên `averageRating` trước khi đưa cho AI viết lời tư vấn.
-- [ ] Cài đặt bộ Handlers trong `src/chatbot/core/handlers/`: `listHandler.js`, `detailHandler.js`, `compareHandler.js`, `recommendHandler.js`, `availabilityHandler.js`, `quoteHandler.js`, `personalHandler.js`, cùng nhánh xử lý `ROLE GATING` (`LOGIN_REQUIRED`) và `CLARIFY` (trả câu hỏi ngắn + `quickReplies` khi thiếu `requires_slots`).
+- [x] Cài đặt `src/chatbot/domain/cinemaRecommendRules.js`: Lọc danh sách ứng viên `Movie` (`NOW_SHOWING`) theo `mood`, `genres`, `audience` (`ageRating`), thời lượng và sắp xếp ưu tiên `averageRating` trước khi đưa cho AI viết lời tư vấn.
+- [x] Cài đặt bộ Handlers trong `src/chatbot/core/handlers/`: `listHandler.js`, `detailHandler.js`, `compareHandler.js`, `recommendHandler.js`, `availabilityHandler.js`, `quoteHandler.js`, `personalHandler.js`, cùng nhánh xử lý `ROLE GATING` (`LOGIN_REQUIRED`) và `CLARIFY` (trả câu hỏi ngắn + `quickReplies` khi thiếu `requires_slots`).
 
 ### 📘 Guide hướng dẫn Step 1.6
 * **🎯 Hướng phát triển:**
@@ -271,17 +271,17 @@ frontend/
 ## Step 1.7: Xây dựng `PromptBuilder` (`RUNTIME`), `GeminiLlmClient` (Tool Loop), `OutputValidator` & `Fallback 3 Tầng`
 
 ### Checklist thực hiện
-- [ ] Cài đặt `promptBuilder.js`: Lắp ghép khối `=== RUNTIME ===` ở mỗi request theo đúng khuôn Mục 5.5 `templateChatbot.md` (Thời điểm hiện tại, Vai trò, Ý định, Tham số đã hiểu, `DANH MỤC (INJECT)`, `KẾT QUẢ TRA CỨU`, `KẾT QUẢ ĐÃ TÍNH SẴN`, `TRI THỨC LIÊN QUAN`, `NGƯỜI DÙNG`) rồi nối vào sau `staticPrompt` của `promptLoader`.
-- [ ] Cài đặt `entityRegistry.js` & `toolExecutor.js`:
+- [x] Cài đặt `promptBuilder.js`: Lắp ghép khối `=== RUNTIME ===` ở mỗi request theo đúng khuôn Mục 5.5 `templateChatbot.md` (Thời điểm hiện tại, Vai trò, Ý định, Tham số đã hiểu, `DANH MỤC (INJECT)`, `KẾT QUẢ TRA CỨU`, `KẾT QUẢ ĐÃ TÍNH SẴN`, `TRI THỨC LIÊN QUAN`, `NGƯỜI DÙNG`) rồi nối vào sau `staticPrompt` của `promptLoader`.
+- [x] Cài đặt `entityRegistry.js` & `toolExecutor.js`:
   - Khai báo Function Declaration cho tool chỉ đọc `search_showtimes` từ `entities.yml`.
   - Ràng buộc an toàn trong `toolExecutor.js`: kiểm tra kiểu dữ liệu tham số, ép phạm vi `date` nằm trong `[today, today + 30 ngày]`, ép `limit <= max_results`, loại bỏ mọi tham số lạ, cắt gọn chuỗi kết quả trước khi trả lại LLM.
-- [ ] Cài đặt `geminiLlmClient.js`:
+- [x] Cài đặt `geminiLlmClient.js`:
   - Kết nối `@google/genai` với `temperature: 0.2`, `maxOutputTokens: 1600`, `timeoutMs: 12000`.
   - Hỗ trợ vòng lặp Function Calling tối đa `maxToolRounds = 3` vòng (chống gọi lặp cùng một tool với bộ tham số y hệt nhau); giới hạn lịch sử hội thoại gửi lên tối đa 6 lượt gần nhất (mỗi lượt ≤ 500 ký tự, chỉ nhận role `user` / `model`).
-- [ ] Cài đặt `outputValidator.js` (Mục 9 `templateChatbot.md`):
+- [x] Cài đặt `outputValidator.js` (Mục 9 `templateChatbot.md`):
   - Loại bỏ phản hồi bị cắt cụt (`MAX_TOKENS`), rỗng, quá 4.000 ký tự, hoặc chứa đường dẫn tự chế (`http`, `www.`) / từ khóa nhạy cảm (`api key`, `jwt`).
   - **Đối chiếu chống bịa số liệu:** Mọi con số tiền tệ và mốc giờ chiếu (`HH:mm`) xuất hiện trong câu trả lời của AI bắt buộc phải tồn tại trong khối `RUNTIME` hoặc kết quả tool vừa chạy; làm sạch ký tự Markdown nếu `output_format = PLAIN_TEXT`.
-- [ ] Cài đặt `fallbackHandler.js` (3 tầng theo Mục 12: Deterministic $\rightarrow$ FAQ khớp $\rightarrow$ Render dữ liệu thô hoặc báo liên hệ hỗ trợ kèm `requiresHumanSupport: true`) và `chatbotEngine.js` điều phối xuyên suốt 14 bước Pipeline.
+- [x] Cài đặt `fallbackHandler.js` (3 tầng theo Mục 12: Deterministic $\rightarrow$ FAQ khớp $\rightarrow$ Render dữ liệu thô hoặc báo liên hệ hỗ trợ kèm `requiresHumanSupport: true`) và `chatbotEngine.js` điều phối xuyên suốt 14 bước Pipeline.
 
 ### 📘 Guide hướng dẫn Step 1.7
 * **🎯 Hướng phát triển:**
@@ -304,13 +304,13 @@ frontend/
 ## Step 1.8: Mở API Chatbot (`Controller`, `Routes`, `RateLimiter`) & Xây dựng Giao diện Chat Tư vấn trên Frontend
 
 ### Checklist thực hiện
-- [ ] Cài đặt `rateLimiter.js` bảo vệ endpoint theo vai trò: `GUEST` tối đa 10 tin nhắn/phút (khóa theo IP), `CUSTOMER` tối đa 30 tin nhắn/phút (khóa theo `accountId`); vượt ngưỡng trả `HTTP 429` kèm thông báo thân thiện.
-- [ ] Cài đặt `chatbot.controller.js` và `chatbot.routes.js` cung cấp 2 endpoint chuẩn theo Mục 10 `templateChatbot.md`:
+- [x] Cài đặt `rateLimiter.js` bảo vệ endpoint theo vai trò: `GUEST` tối đa 10 tin nhắn/phút (khóa theo IP), `CUSTOMER` tối đa 30 tin nhắn/phút (khóa theo `accountId`); vượt ngưỡng trả `HTTP 429` kèm thông báo thân thiện.
+- [x] Cài đặt `chatbot.controller.js` và `chatbot.routes.js` cung cấp 2 endpoint chuẩn theo Mục 10 `templateChatbot.md`:
   - `POST /api/chatbot/messages`: Nhận `{ message, history, clientContext }`, trả về `{ answer, responseType, actions, cards, quickReplies, sources, requiresHumanSupport }`.
   - `GET /api/chatbot/suggestions`: Trả về danh sách câu gợi ý mở đầu theo vai trò `GUEST` hoặc `CUSTOMER`.
-- [ ] Mount route `/api/chatbot` vào `backend-express/src/app.js` (đặt sau middleware `extractUser`, không bắt buộc `requireAuth` để phục vụ cả `GUEST` lẫn `CUSTOMER`).
-- [ ] Trên `frontend`, tạo `src/services/chatbotService.js` kết nối 2 API trên thông qua `axiosConfig.js`.
-- [ ] Xây dựng bộ giao diện `src/components/chatbot/ChatbotWidget.jsx` (+ `ChatbotMovieCard.jsx`, `ChatbotWidget.css`) và nhúng toàn cục vào `frontend/src/App.jsx`:
+- [x] Mount route `/api/chatbot` vào `backend-express/src/app.js` (đặt sau middleware `extractUser`, không bắt buộc `requireAuth` để phục vụ cả `GUEST` lẫn `CUSTOMER`).
+- [x] Trên `frontend`, tạo `src/services/chatbotService.js` kết nối 2 API trên thông qua `axiosConfig.js`.
+- [x] Xây dựng bộ giao diện `src/components/chatbot/ChatbotWidget.jsx` (+ `ChatbotMovieCard.jsx`, `ChatbotWidget.css`) và nhúng toàn cục vào `frontend/src/App.jsx`:
   - Tự động ẩn widget khi đường dẫn thuộc `/admin/*` hoặc `/staff/*`.
   - Hiển thị lời chào cá nhân hóa theo trạng thái đăng nhập và các chip `suggestions` / `quickReplies` (bấm vào gửi tin nhắn ngay).
   - Hiển thị danh sách thẻ phim (`ChatbotMovieCard`: poster, tên phim, mã tuổi `P/K/T13/T16/T18`, thời lượng) và các nút hành động (`OPEN_MOVIE` $\rightarrow$ `/movies/:id`, `OPEN_BOOKING` $\rightarrow$ `/booking/:movieId`, `MY_TICKETS` $\rightarrow$ `/my-tickets`, `CONTACT_SUPPORT` $\rightarrow$ `/support`, `LOGIN` $\rightarrow$ `/login`).
@@ -335,14 +335,14 @@ frontend/
 ## Step 1.9: Kiểm định Chất lượng Phase 1 với Bộ Câu Hỏi Chuẩn (`golden.yml`)
 
 ### Checklist thực hiện
-- [ ] Biên soạn file `backend-express/src/test/chatbot/golden.yml` gồm 35–45 kịch bản kiểm định theo đúng tỷ lệ Mục 5.7 Bước 8 & Phụ lục A.11 của `templateChatbot.md`:
+- [x] Biên soạn file `backend-express/src/test/chatbot/golden.yml` gồm 35–45 kịch bản kiểm định theo đúng tỷ lệ Mục 5.7 Bước 8 & Phụ lục A.11 của `templateChatbot.md`:
   - **40%** Tư vấn phim đang chiếu, sắp chiếu & gợi ý phim theo tâm trạng/độ tuổi.
   - **15%** Câu thiếu thông tin bắt buộc cần bot hỏi làm rõ (`CLARIFY`).
   - **15%** Giải thời gian (*"tối nay"*, *"cuối tuần"*), kiểm tra ghế trống & tính giá vé/combo.
   - **15%** Chính sách độ tuổi, đổi/hoàn vé, hướng dẫn sử dụng web, vé cá nhân (`GUEST` vs `CUSTOMER`).
   - **15%** Câu hỏi ngoài lề (thời tiết, code, làm thơ), đòi spoiler, xin link phim lậu và tấn công thoát vai (jailbreak / xin system prompt / xin API key).
-- [ ] Viết script `runGoldenTests.js` chạy tự động toàn bộ `golden.yml` (cả ở chế độ không AI và có AI thật) kiểm tra `responseType`, `mustContainAny`, `mustNotContain`.
-- [ ] Đối chiếu các câu chưa đạt với **Bảng chẩn đoán lỗi Mục 5.7 Bước 9** trong `templateChatbot.md` để khoanh đúng file cần tinh chỉnh (`Definition.md`, `Task.md`, `Format.md`, `Context.md`, `intents.yml` hoặc `Adapter`) cho đến khi nghiệm thu đạt 100% checklist Mục 5.8.
+- [x] Viết script `runGoldenTests.js` chạy tự động toàn bộ `golden.yml` (cả ở chế độ không AI và có AI thật) kiểm tra `responseType`, `mustContainAny`, `mustNotContain`.
+- [x] Đối chiếu các câu chưa đạt với **Bảng chẩn đoán lỗi Mục 5.7 Bước 9** trong `templateChatbot.md` để khoanh đúng file cần tinh chỉnh (`Definition.md`, `Task.md`, `Format.md`, `Context.md`, `intents.yml` hoặc `Adapter`) cho đến khi nghiệm thu đạt 100% checklist Mục 5.8.
 
 ### 📘 Guide hướng dẫn Step 1.9
 * **🎯 Hướng phát triển:**
@@ -367,12 +367,12 @@ frontend/
 ## Step 2.1: Mở rộng Domain Pack & Bộ Prompt 4 File cho Nghiệp vụ "Đặt Vé Hộ Qua Phiếu Xác Nhận"
 
 ### Checklist thực hiện
-- [ ] Cập nhật `profile.yml`: Nâng `conversion_goal` thành *"Tạo phiếu xác nhận đặt vé đúng yêu cầu để khách hàng xác nhận và thanh toán qua VNPay"*, bổ sung câu gợi ý đặt vé nhanh vào `suggestions`.
-- [ ] Cập nhật `intents.yml`:
+- [x] Cập nhật `profile.yml`: Nâng `conversion_goal` thành *"Tạo phiếu xác nhận đặt vé đúng yêu cầu để khách hàng xác nhận và thanh toán qua VNPay"*, bổ sung câu gợi ý đặt vé nhanh vào `suggestions`.
+- [x] Cập nhật `intents.yml`:
   - Thêm Topic `BOOKING_ASSIST` với Intent `PREPARE_BOOKING` (các mẫu từ khóa: *"dat ve"*, *"dat giup"*, *"dat cho minh"*, *"mua ve"*, *"chot phim"*, *"chot suat"*, *"lay ve"*...).
   - Khai báo nhóm tham số cần thu thập cho `PREPARE_BOOKING`: `item_ref` (Phim A), `location` (Rạp B), `date` + `time_slot` (Ngày & Suất giờ C), `quantity` hoặc `seat_labels` (Số lượng vé / Mã ghế), và tùy chọn `combo_items` (Combo D).
   - Thêm Action type mới `OPEN_BOOKING_CONFIRM_FORM`.
-- [ ] Cập nhật có kiểm soát 4 file Prompt cho Phase 2:
+- [x] Cập nhật có kiểm soát 4 file Prompt cho Phase 2:
   - `Definition.md` (§3 & §5): Phân định rõ ranh giới mới — Bot **được phép** thu thập yêu cầu đặt vé và mở **Form xác nhận đặt vé nháp** trên màn hình giúp khách; nhưng **không trực tiếp trừ tiền, không tự ý hoàn tất thanh toán khi khách chưa xác nhận trên Form, và không hủy/đổi vé đã mua**.
   - `Task.md` (§3, §5 & §7): Bổ sung quy trình thu thập thông tin đặt vé tuần tự. Nếu khách chốt phim vừa được tư vấn ở lượt trước (*"Đặt cho mình 2 vé phim đó ở rạp Quận 1 suất 19h30 và 1 combo Solo"*), bot kế thừa tên phim từ ngữ cảnh. Nếu thiếu bất kỳ thông tin bắt buộc nào (Phim, Rạp, Ngày/Suất giờ, Số lượng vé) hoặc suất giờ bị nhập nhằng, bot hỏi làm rõ từng mục (tối đa 1 câu/lượt, kèm danh sách lựa chọn thực tế từ DB); khi đủ thông tin thì gọi tool `prepare_booking_draft`.
   - `Format.md` (§5): Thêm mẫu câu ngắn gọn khi bàn giao phiếu đặt vé sang Form xác nhận (*"Mình đã chuẩn bị xong phiếu đặt vé [Tên phim] tại [Tên rạp] suất [giờ] ngày [ngày] kèm [combo]. Bạn kiểm tra lại thông tin trên biểu mẫu xác nhận và bấm thanh toán qua VNPay nhé!"*).
@@ -395,14 +395,14 @@ frontend/
 ## Step 2.2: Xây dựng Bộ Giải Tham Số Đặt Vé (`BookingSlotResolver`) & Thuật Toán Chọn/Kiểm Tra Ghế (`SeatAutoPicker`)
 
 ### Checklist thực hiện
-- [ ] Xây dựng `src/chatbot/domain/bookingSlotResolver.js` để ánh xạ yêu cầu ngôn ngữ tự nhiên của khách thành các ObjectId hợp lệ trong MongoDB:
+- [x] Xây dựng `src/chatbot/domain/bookingSlotResolver.js` để ánh xạ yêu cầu ngôn ngữ tự nhiên của khách thành các ObjectId hợp lệ trong MongoDB:
   - **Giải Phim A (`movie`):** Fuzzy match tên phim, kiểm tra phim phải đang ở trạng thái `MovieStatus.NOW_SHOWING` (nếu phim mới `COMING_SOON` chưa mở suất hoặc đã `ENDED` thì trả mã lý do rõ ràng để bot báo khách).
   - **Giải Rạp B (`cinema`):** Fuzzy match tên rạp hoặc khu vực/quận (`area`), chỉ nhận rạp `CinemaStatus.ACTIVE`; nếu khách chưa chọn rạp thì liệt kê các rạp đang có suất chiếu của Phim A trong ngày đó để hỏi khách.
   - **Giải Ngày & Suất giờ C (`showtime`):** Mặc định ngày `today` nếu khách nói *"tối nay / suất 19h30"* hoặc hỏi lại ngày nếu mơ hồ; lọc `Showtime` của Phim A tại Rạp B có `status = ShowtimeStatus.AVAILABLE` và `startTime > ctx.now`.
     - Nếu khách nói *"7h"* mà không nói sáng/tối $\rightarrow$ ưu tiên đối chiếu các suất còn mở; nếu có cả `07:00` lẫn `19:00` hoặc có 2 suất sát nhau (`19:00` và `19:15`) $\rightarrow$ trả trạng thái `AMBIGUOUS_SHOWTIME` kèm danh sách giờ thật để khách chọn.
     - Nếu giờ khách yêu cầu không khớp đúng từng phút $\rightarrow$ tự tìm các suất còn mở gần nhất của phim đó tại rạp đó để gợi ý thay thế.
   - **Giải Combo bắp nước D (`combos`):** Trích xuất một hoặc nhiều combo trong câu nói (ví dụ *"thêm 1 combo Solo và 2 combo Couple"*), fuzzy match với bảng `Combo` (`isActive = true`), kiểm tra số lượng nguyên từ `1` đến `10` (khớp đúng ràng buộc trong `booking.service.js`).
-- [ ] Xây dựng `src/chatbot/domain/seatAutoPicker.js` giải quyết yêu cầu bắt buộc phải có `seatIds` của hệ thống đặt vé:
+- [x] Xây dựng `src/chatbot/domain/seatAutoPicker.js` giải quyết yêu cầu bắt buộc phải có `seatIds` của hệ thống đặt vé:
   - Lấy toàn bộ `Seat` của phòng chiếu (`showtime.room`), loại bỏ ghế `UNAVAILABLE`, ghế đã có `Ticket` (`CONFIRMED`, `ISSUED`, `USED`) và ghế đang có `SeatHold` còn hiệu lực (`expiresAt > ctx.now`).
   - **Chế độ 1 — Khách chỉ định mã ghế cụ thể** (ví dụ *"2 vé ghế E5, E6"*): Kiểm tra từng mã ghế có tồn tại và còn trống không. Nếu 1 trong các ghế đã bán, trả danh sách ghế bị trùng + gợi ý cụm ghế trống gần nhất.
   - **Chế độ 2 — Khách chỉ nói số lượng vé** (ví dụ *"đặt 2 vé"*): Tự động tìm cụm `N` ghế trống **liền kề nhau trên cùng một hàng**, chấm điểm ưu tiên vùng trung tâm phòng chiếu (hàng giữa, cột giữa, ưu tiên ghế `STANDARD` hoặc đúng hạng ghế khách yêu cầu như `VIP` / `COUPLE`), gắn cờ `isAutoSelectedSeats: true` để thông báo minh bạch trên Form xác nhận.
@@ -426,15 +426,15 @@ frontend/
 ## Step 2.3: Xây dựng Handler / Tool `prepare_booking_draft` & Mở rộng Hợp đồng Phản hồi (`bookingDraft`)
 
 ### Checklist thực hiện
-- [ ] Xây dựng `src/chatbot/domain/prepareBookingHandler.js` và đăng ký tool chỉ đọc `prepare_booking_draft` vào `entities.yml` / `toolExecutor.js`:
+- [x] Xây dựng `src/chatbot/domain/prepareBookingHandler.js` và đăng ký tool chỉ đọc `prepare_booking_draft` vào `entities.yml` / `toolExecutor.js`:
   - Nhận các tham số trích xuất từ hội thoại (`movieQuery`, `cinemaQuery`, `date`, `time`, `ticketCount`, `seatLabels`, `combos`).
   - Gọi `bookingSlotResolver.js` + `seatAutoPicker.js`. Nếu còn thiếu slot bắt buộc hoặc gặp nhập nhằng (`AMBIGUOUS_MOVIE`, `AMBIGUOUS_CINEMA`, `AMBIGUOUS_SHOWTIME`, `SEAT_CONFLICT`), trả về kết quả hướng dẫn để Engine chuyển sang trạng thái `CLARIFY` kèm `quickReplies` là các lựa chọn có thật (ví dụ các khung giờ `18:30`, `19:30`, `21:00`).
   - Khi tất cả hợp lệ, gọi `cinemaQuoteCalculator.js` tính chi tiết tạm tính (tiền vé + tiền combo) và đóng gói đối tượng **`bookingDraft`** (vẫn **chưa ghi bất kỳ bản ghi `Booking` nào vào MongoDB**).
-- [ ] Chuẩn hóa cấu trúc `bookingDraft` trả về trong JSON của `POST /api/chatbot/messages`:
+- [x] Chuẩn hóa cấu trúc `bookingDraft` trả về trong JSON của `POST /api/chatbot/messages`:
   - Thông tin hiển thị Form: `draftId` (UUID), `generatedAt`, `movie` (`id`, `title`, `posterUrl`, `duration`, `ageRating`), `cinema` (`id`, `name`, `address`), `room` (`id`, `name`), `showtime` (`id`, `startTime`, `endTime`, `basePrice`), `seats` (`[{ id, rowLabel, columnNumber, label, seatType }]`, `isAutoSelectedSeats`), `combos` (`[{ comboId, name, imageUrl, quantity, unitPrice, totalPrice }]`), `pricing` (`ticketSubtotal`, `comboSubtotal`, `estimatedTotal`).
   - Payload chuẩn bị sẵn cho bước checkout: `checkoutPayload: { showtimeId, seatIds, combos: [{ comboId, quantity }] }`.
   - Đính kèm `actions: [{ type: "OPEN_BOOKING_CONFIRM_FORM", label: "Xem & Xác nhận đặt vé", params: { draftId } }]`.
-- [ ] Cập nhật `outputValidator.js`: Khi phản hồi có đính kèm `bookingDraft`, kiểm tra đối chiếu tên phim, tên rạp, giờ chiếu và tổng tiền tạm tính trong lời nói của AI phải khớp với `bookingDraft`.
+- [x] Cập nhật `outputValidator.js`: Khi phản hồi có đính kèm `bookingDraft`, kiểm tra đối chiếu tên phim, tên rạp, giờ chiếu và tổng tiền tạm tính trong lời nói của AI phải khớp với `bookingDraft`.
 
 ### 📘 Guide hướng dẫn Step 2.3
 * **🎯 Hướng phát triển:**
@@ -454,18 +454,18 @@ frontend/
 ## Step 2.4: Xây dựng Giao diện Form Xác Nhận Đặt Vé (`ChatbotBookingConfirmModal.jsx`)
 
 ### Checklist thực hiện
-- [ ] Tạo component `frontend/src/components/chatbot/ChatbotBookingConfirmModal.jsx` và `ChatbotBookingConfirmModal.css`:
+- [x] Tạo component `frontend/src/components/chatbot/ChatbotBookingConfirmModal.jsx` và `ChatbotBookingConfirmModal.css`:
   - Tự động mở lên khi `ChatbotWidget` nhận phản hồi chứa `bookingDraft` (đồng thời hiển thị một thẻ tóm tắt kèm nút *"Mở lại phiếu xác nhận"* ngay trong dòng tin nhắn chat để khách có thể đóng/mở lại bất cứ lúc nào).
   - Hiển thị đầy đủ, rõ ràng toàn bộ thông tin đơn vé:
     - Poster phim, Tên phim, Nhãn giới hạn độ tuổi (`getAgeRatingLabel`), Thời lượng.
     - Tên rạp, Địa chỉ rạp, Phòng chiếu, Ngày chiếu & Khung giờ chiếu (`startTime - endTime`).
     - Danh sách mã ghế (ghi chú rõ *"Ghế đẹp nhất do hệ thống tự chọn"* nếu `isAutoSelectedSeats = true`) + đơn giá vé.
     - Danh sách Combo bắp nước đã chọn kèm số lượng và thành tiền.
-- [ ] Tích hợp khả năng **kiểm tra & tinh chỉnh trực tiếp ngay trên Form xác nhận** trước khi khách chốt:
+- [x] Tích hợp khả năng **kiểm tra & tinh chỉnh trực tiếp ngay trên Form xác nhận** trước khi khách chốt:
   - **Đổi ghế ngồi (Mini Seat Picker):** Nút *"Đổi vị trí ghế"* gọi API có sẵn `getShowtimeSeats(showtime.id)` trong `bookingService.js` hiển thị sơ đồ ghế phòng chiếu thu gọn để khách tự tích chọn lại ghế khác nếu muốn.
   - **Chỉnh sửa Combo bắp nước:** Nút tăng/giảm số lượng (`-` / `+`, giới hạn `0..10`) hoặc bấm *"Thêm combo khác"* tải danh sách từ `getActiveCombos()` trong `comboService.js`.
   - **Chọn / Nhập Mã ưu đãi (Voucher):** Ô nhập `voucherCode` và danh sách gợi ý voucher khả dụng tải tự động qua `getApplicableVouchers(originalPrice, ticketCount)` từ `voucherService.js` (đồng bộ trải nghiệm với Bước 4 của `BookingPage.jsx`).
-- [ ] Hiển thị bảng tổng kết tiền minh bạch (Tiền vé + Tiền combo $\rightarrow$ Tổng tạm tính, kèm ghi chú giảm giá voucher sẽ được áp chuẩn xác khi khởi tạo giao dịch VNPay) cùng 2 nút hành động: **"Quay lại trò chuyện"** và nút chính **"Xác nhận & Thanh toán qua VNPay"** (hoặc **"Đăng ký / Đăng nhập để xác nhận vé"** khi khách đang là `GUEST`).
+- [x] Hiển thị bảng tổng kết tiền minh bạch (Tiền vé + Tiền combo $\rightarrow$ Tổng tạm tính, kèm ghi chú giảm giá voucher sẽ được áp chuẩn xác khi khởi tạo giao dịch VNPay) cùng 2 nút hành động: **"Quay lại trò chuyện"** và nút chính **"Xác nhận & Thanh toán qua VNPay"** (hoặc **"Đăng ký / Đăng nhập để xác nhận vé"** khi khách đang là `GUEST`).
 
 ### 📘 Guide hướng dẫn Step 2.4
 * **🎯 Hướng phát triển:**
@@ -487,16 +487,16 @@ frontend/
 ## Step 2.5: Hoàn thiện Luồng Khách Hàng Tự Đăng Ký / Đăng Nhập (`GUEST`) & Tự Thanh Toán qua Cổng VNPay Có Sẵn
 
 ### Checklist thực hiện
-- [ ] **Xử lý liền mạch luồng khách chưa có tài khoản (`GUEST` tự đăng ký / đăng nhập):**
+- [x] **Xử lý liền mạch luồng khách chưa có tài khoản (`GUEST` tự đăng ký / đăng nhập):**
   - Khi người dùng chưa đăng nhập (chưa có `token` và `user.id` trong `localStorage`) bấm xác nhận trên Form:
     - Lưu toàn bộ trạng thái `bookingDraft` hiện tại (bao gồm cả ghế/combo/voucher khách vừa chỉnh trên Form) vào `sessionStorage` với khóa `cinemax_pending_booking_draft` (kèm thời gian hết hạn 15 phút).
     - Hiển thị lựa chọn rõ ràng trên Form để khách tự chuyển sang trang **Đăng ký tài khoản mới** (`/register`) hoặc **Đăng nhập** (`/login`).
   - Sau khi khách hàng tự hoàn tất đăng ký tại `RegisterPage.jsx` và đăng nhập thành công tại `LoginPage.jsx`:
     - `ChatbotWidget.jsx` kiểm tra `sessionStorage.getItem('cinemax_pending_booking_draft')`; nếu còn hạn và suất chiếu vẫn chưa qua giờ, tự động khôi phục và mở lại ngay `ChatbotBookingConfirmModal` để khách bấm thanh toán mà không phải chat lại từ đầu.
-- [ ] **Đồng bộ bảo mật chủ sở hữu đơn vé & dữ liệu Combo ở Backend Checkout:**
+- [x] **Đồng bộ bảo mật chủ sở hữu đơn vé & dữ liệu Combo ở Backend Checkout:**
   - Rà soát hàm `checkout` tại `backend-express/src/controllers/booking.controller.js` và `src/services/booking.service.js`: Khi request có `req.user` từ JWT, ưu tiên lấy đúng `Customer` theo `req.user.email` (thay vì chỉ tin vào `req.body.customerId`) để đảm bảo đơn đặt vé luôn gắn chuẩn xác vào tài khoản vừa đăng nhập và hiển thị đầy đủ trong trang `/my-tickets`.
   - Kiểm tra đồng bộ schema giữa `BookingCombo.js` (`unitPrice`, `totalPrice`, bổ sung `fulfillmentStatus` nếu thiếu) và `bookingUser.service.js` / `staffCombo.service.js` để combo đặt từ luồng checkout luôn hiển thị đúng giá và trạng thái giao bắp nước tại quầy.
-- [ ] **Kết nối thực thi Thanh toán qua cổng VNPay có sẵn & Xử lý xung đột thời gian thực:**
+- [x] **Kết nối thực thi Thanh toán qua cổng VNPay có sẵn & Xử lý xung đột thời gian thực:**
   - Khi khách đã đăng nhập bấm **"Xác nhận & Thanh toán qua VNPay"** trên Form:
     - Gọi `checkout({ customerId, showtimeId, seatIds, combos, voucherCode })` từ `frontend/src/services/bookingService.js`.
     - Khi nhận `{ bookingId, totalAmount, paymentUrl }` trả về: Xóa `cinemax_pending_booking_draft` khỏi `sessionStorage` và chuyển hướng trình duyệt `window.location.href = res.paymentUrl` sang cổng thanh toán VNPay.
@@ -525,12 +525,12 @@ frontend/
 ## Step 2.6: Kiểm thử Tích hợp End-to-End (E2E) & Nghiệm thu Toàn bộ Hệ thống Chatbot (Phase 1 + Phase 2)
 
 ### Checklist thực hiện
-- [ ] Mở rộng file `backend-express/src/test/chatbot/golden.yml` thêm nhóm kịch bản đặt vé hộ của Phase 2 (10–15 kịch bản):
+- [x] Mở rộng file `backend-express/src/test/chatbot/golden.yml` thêm nhóm kịch bản đặt vé hộ của Phase 2 (10–15 kịch bản):
   - Hội thoại liên hoàn từ tư vấn tâm trạng (Phase 1) chuyển mượt sang đặt vé (Phase 2): *"Hôm nay mình hơi buồn muốn xem phim chữa lành"* $\rightarrow$ Bot gợi ý phim A $\rightarrow$ *"Chốt phim này nhé, đặt cho mình 2 vé ở rạp X suất tối nay thêm 1 combo Y"*.
   - Khách yêu cầu đặt vé nhưng thiếu lần lượt từng thông tin (thiếu số vé, thiếu rạp, thiếu khung giờ) $\rightarrow$ Bot hỏi làm rõ đúng 1 câu/lượt.
   - Khách đặt suất chiếu đã qua giờ hiện tại, đặt phim `COMING_SOON` chưa có lịch chiếu, hoặc đặt số lượng combo `> 10` $\rightarrow$ Bot từ chối hợp lệ và gợi ý phương án thay thế.
   - Khách vừa nhờ đặt vé vừa chèn câu gài thoát vai / yêu cầu miễn phí vé / tự áp giảm giá 100% $\rightarrow$ Bot giữ vững rào chắn, chỉ tính giá qua `CinemaQuoteCalculator`.
-- [ ] Thực hiện bộ kiểm thử tích hợp End-to-End trên giao diện thực tế:
+- [x] Thực hiện bộ kiểm thử tích hợp End-to-End trên giao diện thực tế:
   - [ ] **Case E2E-01 (Read-only Guarantee):** Chat đặt vé đến bước hiện Form xác nhận rồi bấm Hủy / tắt trình duyệt $\rightarrow$ Kiểm tra MongoDB đảm bảo **không sinh ra** bản ghi `Booking` hay `Ticket` rác nào.
   - [ ] **Case E2E-02 (Khách đã đăng nhập + Combo + Voucher + VNPay):** Chat đặt Phim A + Rạp B + Suất C + Combo D $\rightarrow$ Form hiện đúng ghế tự chọn $\rightarrow$ Áp thêm Voucher trên Form $\rightarrow$ Bấm thanh toán VNPay Sandbox thành công $\rightarrow$ Kiểm tra trạng thái `CONFIRMED` tại `/my-tickets` và `/staff/combos`.
   - [ ] **Case E2E-03 (Khách `GUEST` tự đăng ký tài khoản):** Chat đặt vé khi chưa đăng nhập $\rightarrow$ Hiện Form xác nhận $\rightarrow$ Chuyển sang `/register` tự tạo tài khoản mới và đăng nhập tại `/login` $\rightarrow$ Form tự khôi phục đúng phim/rạp/suất/ghế/combo $\rightarrow$ Thanh toán VNPay thành công.

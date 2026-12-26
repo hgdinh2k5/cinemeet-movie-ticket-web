@@ -15,6 +15,7 @@ const validateEmail = (email) => {
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const hasPendingBookingDraft = Boolean(sessionStorage.getItem("cinemax_pending_booking_draft"));
   const rememberedEmail = localStorage.getItem("rememberedLoginEmail") || "";
 
   const [formData, setFormData] = useState({
@@ -129,6 +130,11 @@ export default function LoginPage() {
           <p>Đăng nhập vào tài khoản của bạn</p>
         </div>
 
+        {hasPendingBookingDraft && (
+          <div style={{ background: "rgba(255,200,59,0.12)", border: "1px solid rgba(255,200,59,0.4)", color: "#fde68a", padding: "10px 12px", borderRadius: "8px", fontSize: "13px", marginBottom: "14px" }}>
+            🎟️ Đăng nhập xong, phiếu đặt vé từ Trợ lý CINEMAX sẽ tự động mở lại để bạn xác nhận thanh toán qua VNPay!
+          </div>
+        )}
         {error && <div className="error-box">{error}</div>}
 
         <form onSubmit={handleSubmit} noValidate>

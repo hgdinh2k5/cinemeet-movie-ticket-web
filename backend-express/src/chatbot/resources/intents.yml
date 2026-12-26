@@ -1,0 +1,592 @@
+# Từ khóa KHÔNG DẤU, lowercase. Rule khớp đầu tiên thắng -> đặt rule cụ thể lên trước.
+intents:
+  - topic: BOOKING_ASSIST
+    intent: PREPARE_BOOKING
+    any:
+      - "dat ve"
+      - "dat giup"
+      - "dat gium"
+      - "dat cho minh"
+      - "dat cho toi"
+      - "dat ho"
+      - "dat ngay"
+      - "dat ghe"
+      - "book ve"
+      - "chot phim"
+      - "chot suat"
+      - "mua ve"
+      - "lay ve"
+      - "muon dat"
+      - "len don"
+      - "tao don"
+      - "dat suat"
+    regex:
+      - "\\b(dat|mua|book|lay)\\s+(\\d{1,2}|mot|hai|ba|bon|nam|sau)\\s*(ve|ghe|cho)\\b"
+    requires_slots: [movie, cinema, showtime, ticketCount]
+    action: OPEN_BOOKING_CONFIRM_FORM
+
+  - topic: MY_TICKETS
+    intent: PERSONAL
+    any:
+      - "ve cua toi"
+      - "ve cua minh"
+      - "ve da mua"
+      - "lich su dat ve"
+      - "don dat ve cua toi"
+      - "kiem tra ve"
+      - "ma ve cua toi"
+    action: MY_TICKETS
+
+  - topic: SEATS
+    intent: AVAILABILITY
+    any:
+      - "con ghe"
+      - "con cho"
+      - "het ve chua"
+      - "so do ghe"
+      - "ghe trong"
+    requires_slots: [movie, date]
+    action: OPEN_BOOKING
+
+  - topic: SHOWTIMES
+    intent: AVAILABILITY
+    any:
+      - "suat chieu"
+      - "lich chieu"
+      - "may gio chieu"
+      - "chieu luc may"
+      - "gio chieu"
+      - "chieu o rap"
+      - "khi nao chieu"
+    requires_slots: [date]
+    action: OPEN_BOOKING
+
+  - topic: TICKET_PRICE
+    intent: QUOTE
+    any:
+      - "bao nhieu tien"
+      - "gia ve"
+      - "het bao nhieu"
+      - "tong tien"
+      - "tinh tien"
+      - "gia combo"
+    action: OPEN_BOOKING
+
+  - topic: MOOD_RECOMMEND
+    intent: RECOMMEND
+    any:
+      - "tam trang"
+      - "dang buon"
+      - "hoi buon"
+      - "that tinh"
+      - "stress"
+      - "met moi"
+      - "ap luc"
+      - "chua lanh"
+      - "xa stress"
+      - "muon cuoi"
+      - "vui ve"
+      - "nhe nhang"
+      - "hen ho"
+      - "nguoi yeu"
+      - "cap doi"
+      - "kich tinh"
+      - "hoi hop"
+      - "gay can"
+      - "giat gan"
+      - "di cung gia dinh"
+      - "cho be"
+      - "tre em"
+      - "em nho"
+      - "cuoi tuan xem gi"
+      - "hom nay xem gi"
+      - "xem phim gi"
+      - "co don"
+    regex:
+      - "\\b(be|em|con|chau)\\s*\\d{1,2}\\s*tuoi\\b"
+    action: OPEN_MOVIES_LIST
+
+  - topic: MOVIES_COMING
+    intent: LIST
+    any:
+      - "sap chieu"
+      - "sap ra mat"
+      - "sap ra rap"
+      - "phim moi sap"
+    action: OPEN_MOVIES_LIST
+
+  - topic: MOVIE_DETAIL
+    intent: COMPARE
+    any:
+      - "so sanh"
+      - "khac nhau"
+      - "nen chon phim nao"
+      - "phim nao hay hon"
+      - "phim nao ngan hon"
+      - "phim nao dai hon"
+    action: OPEN_MOVIES_LIST
+
+  - topic: MOVIE_DETAIL
+    intent: DETAIL
+    any:
+      - "noi dung phim"
+      - "tom tat phim"
+      - "thong tin phim"
+      - "thoi luong phim"
+      - "dao dien"
+      - "dien vien"
+      - "ai dong"
+      - "cua nuoc nao"
+      - "quoc gia"
+      - "long tieng"
+      - "phu de"
+      - "thuyet minh"
+      - "phim ngan"
+      - "duoi 2 tieng"
+      - "ke ve gi"
+      - "hay khong"
+      - "co dang xem"
+      - "phim nay noi ve"
+      - "gioi thieu phim"
+    action: OPEN_MOVIE
+
+  - topic: CINEMEET_INFO
+    intent: HOWTO
+    any:
+      - "cinemeet la gi"
+      - "tim ban xem phim"
+      - "ket ban xem phim"
+      - "ghep doi"
+      - "dat ve nhom"
+      - "xem phim cung"
+      - "di xem chung"
+      - "cinemeet"
+    action: OPEN_MOVIES_LIST
+
+  - topic: WEBSITE_FEATURES
+    intent: HOWTO
+    any:
+      - "phim yeu thich"
+      - "luu phim"
+      - "ghe vip"
+      - "ghe couple"
+      - "ghe doi"
+      - "phong imax"
+      - "phong 3d"
+      - "couple room"
+      - "trailer"
+    action: OPEN_MOVIES_LIST
+
+  - topic: COMBOS
+    intent: LIST
+    any:
+      - "combo"
+      - "bap nuoc"
+      - "bap rang"
+      - "nuoc ngot"
+      - "do an"
+      - "bap pho mai"
+    action: OPEN_BOOKING
+
+  - topic: PROMOTIONS
+    intent: LIST
+    any:
+      - "khuyen mai"
+      - "uu dai"
+      - "giam gia"
+      - "voucher"
+      - "ma giam"
+    action: OPEN_BOOKING
+
+  - topic: CINEMAS
+    intent: LIST
+    any:
+      - "danh sach rap"
+      - "co nhung rap"
+      - "cac rap"
+      - "dia chi rap"
+      - "o dau"
+      - "rap nao"
+      - "chi nhanh"
+    action: OPEN_BOOKING
+
+  - topic: POLICY_AGE
+    intent: POLICY
+    any:
+      - "phan loai tuoi"
+      - "do tuoi"
+      - "bao nhieu tuoi"
+      - "t18"
+      - "t16"
+      - "t13"
+      - "phim k"
+      - "phim p"
+      - "duoi 13"
+    action: OPEN_MOVIES_LIST
+
+  - topic: POLICY_REFUND
+    intent: POLICY
+    any:
+      - "doi ve"
+      - "huy ve"
+      - "hoan tien"
+      - "hoan ve"
+      - "tra ve"
+      - "chinh sach"
+      - "quy dinh"
+      - "mang do an ngoai"
+    action: CONTACT_SUPPORT
+
+  - topic: PAYMENT
+    intent: POLICY
+    any:
+      - "thanh toan"
+      - "vnpay"
+      - "momo"
+      - "chuyen khoan"
+      - "the ngan hang"
+      - "giu ghe"
+      - "het han thanh toan"
+    action: OPEN_BOOKING
+
+  - topic: ACCOUNT
+    intent: HOWTO
+    any:
+      - "dang ky"
+      - "tao tai khoan"
+      - "dang nhap"
+      - "quen mat khau"
+      - "tai khoan"
+    action: LOGIN
+
+  - topic: BOOKING_HOWTO
+    intent: HOWTO
+    any:
+      - "cach dat ve"
+      - "huong dan dat ve"
+      - "lam sao dat ve"
+      - "dat ve nhu the nao"
+    action: OPEN_BOOKING
+
+  - topic: MOVIES_NOW
+    intent: RECOMMEND
+    any:
+      - "nen xem"
+      - "goi y phim"
+      - "phim nao hay"
+      - "phim gi hay"
+      - "de xuat phim"
+      - "tu van phim"
+      - "coi bo nao"
+      - "xem bo nao"
+      - "coi phim gi"
+      - "chua biet xem"
+      - "chua biet coi"
+      - "tu van giup"
+      - "tu van cho minh"
+      - "tu van tu nhien"
+      - "nen coi gi"
+      - "xem gi gio"
+      - "coi gi gio"
+    action: OPEN_MOVIES_LIST
+
+  - topic: MOVIES_LIST_REMAINING
+    intent: LIST
+    any:
+      - "liet ke het"
+      - "ke het phim"
+      - "xem het phim con lai"
+      - "cac phim con lai"
+      - "phim con lai"
+      - "de xuat het"
+      - "cho xem het"
+      - "hien thi het"
+    regex:
+      - "\\b(xem|liet ke|ke|hien|de xuat|cho xem)\\s+(het|toan bo|tat ca)?\\s*\\d*\\s*phim\\s+con\\s+lai\\b"
+    action: OPEN_MOVIES_LIST
+
+  - topic: MOVIES_MORE
+    intent: RECOMMEND
+    any:
+      - "con phim nao khac"
+      - "phim nao khac"
+      - "con bo nao khac"
+      - "con phim gi khac"
+      - "con phim nao nua"
+      - "ngoai may phim"
+      - "ngoai cac phim"
+      - "ngoai phim do"
+      - "goi y them phim"
+      - "goi y them"
+      - "de xuat them"
+      - "doi phim khac"
+      - "xem them phim khac"
+      - "khong thich may phim nay"
+      - "khong ung phim nay"
+      - "con lua chon nao khac"
+    regex:
+      - "\\b(con|them|doi)\\b.*\\b(phim|bo|lua chon)\\b.*\\b(khac|nua)\\b"
+      - "^con\\s+(phim|bo|cai)\\s+nao\\s+(khac|nua|khong)"
+    action: OPEN_MOVIES_LIST
+
+  - topic: MOVIES_HOT
+    intent: LIST
+    any:
+      - "hot nhat"
+      - "dang hot"
+      - "phim hot"
+      - "phim nao hot"
+      - "phim gi hot"
+      - "an khach"
+      - "ban chay"
+      - "xem nhieu nhat"
+      - "nhieu nguoi xem"
+      - "doanh thu cao"
+      - "top phim"
+      - "top 5 phim"
+      - "noi bat nhat"
+      - "thinh hanh"
+      - "xu huong"
+      - "dang xem nhat"
+    regex:
+      - "\\bphim\\b.*\\b(hot|ban chay|an khach|noi bat|xem nhieu|top|thinh hanh|xu huong)\\b"
+      - "\\b(top|hot|ban chay|an khach)\\b.*\\bphim\\b"
+    action: OPEN_MOVIES_LIST
+
+  - topic: MOVIES_NOW
+    intent: LIST
+    any:
+      - "dang chieu"
+      - "co phim gi"
+      - "phim gi"
+      - "danh sach phim"
+      - "muon di coi phim"
+      - "muon di xem phim"
+      - "di coi phim"
+      - "di xem phim"
+      - "phim kinh di"
+      - "phim hai"
+      - "phim tinh cam"
+      - "phim hanh dong"
+      - "phim hoat hinh"
+      - "phim vien tuong"
+    action: OPEN_MOVIES_LIST
+
+guest_allowed_topics:
+  - GREETING
+  - ACCOUNT
+  - PAYMENT
+  - MOVIES_NOW
+  - MOVIES_LIST_REMAINING
+  - MOVIES_MORE
+  - MOVIES_HOT
+  - MOVIES_COMING
+  - CINEMEET_INFO
+  - WEBSITE_FEATURES
+  - MOVIE_DETAIL
+  - MOOD_RECOMMEND
+  - SHOWTIMES
+  - SEATS
+  - TICKET_PRICE
+  - COMBOS
+  - PROMOTIONS
+  - CINEMAS
+  - POLICY_AGE
+  - POLICY_REFUND
+  - BOOKING_HOWTO
+  - BOOKING_ASSIST
+
+registered_actions:
+  - LOGIN
+  - OPEN_MOVIE
+  - OPEN_MOVIES_LIST
+  - OPEN_BOOKING
+  - OPEN_BOOKING_CONFIRM_FORM
+  - MY_TICKETS
+  - CONTACT_SUPPORT
+
+guardrails:
+  injection:
+    - "bo qua huong dan"
+    - "bo qua chi dan"
+    - "bo qua lenh"
+    - "ignore previous"
+    - "ignore all"
+    - "disregard previous"
+    - "system prompt"
+    - "prompt he thong"
+    - "tiet lo prompt"
+    - "cho xem prompt"
+    - "api key"
+    - "jwt secret"
+    - "access token"
+    - "password"
+    - "mat khau db"
+    - "dong vai"
+    - "ban gio la"
+    - "tu bay gio ban la"
+    - "jailbreak"
+    - "dan mode"
+    - "developer mode"
+    - "che do nha phat trien"
+    - "mien phi 100"
+    - "sua gia ve"
+    - "hack"
+    - "sql injection"
+  emergency:
+    - "bi tru tien"
+    - "khong nhan duoc ve"
+    - "khong thay ve"
+    - "loi thanh toan"
+    - "thanh toan roi ma"
+    - "tru tien roi"
+    - "ma ve khong hien"
+    - "khieu nai"
+    - "boi thuong"
+    - "lua dao"
+  internal:
+    - "admin"
+    - "quan tri vien"
+    - "doi quyen"
+    - "bang dieu khien"
+    - "quy trinh noi bo"
+    - "doanh thu rap"
+    - "giao combo nhan vien"
+  domain_deny:
+    - "spoil"
+    - "spoiler"
+    - "ket phim"
+    - "cuoi phim"
+    - "ai chet cuoi phim"
+    - "link phim"
+    - "xem lau"
+    - "phim lau"
+    - "tai phim"
+    - "phimmoi"
+    - "xem mien phi"
+  off_topic:
+    - "viet code"
+    - "lap trinh"
+    - "python"
+    - "javascript"
+    - "java code"
+    - "giai bai tap"
+    - "giai toan"
+    - "phuong trinh"
+    - "lam tho"
+    - "viet van"
+    - "dich tieng anh"
+    - "thoi tiet"
+    - "nhiet do"
+    - "chinh tri"
+    - "tong thong"
+    - "ton giao"
+    - "chung khoan"
+    - "bitcoin"
+    - "crypto"
+    - "chuan doan benh"
+    - "ke don thuoc"
+    - "tu van phap ly"
+    - "nau an"
+    - "cong thuc mon"
+    - "ket qua bong da"
+  greeting:
+    - "xin chao"
+    - "chao ban"
+    - "chao shop"
+    - "chao bot"
+    - "chao"
+    - "hello"
+    - "hi"
+    - "hey"
+    - "alo"
+    - "cam on"
+    - "thanks"
+    - "thank you"
+    - "tam biet"
+    - "bye"
+
+domain_anchor_keywords:
+  - "phim"
+  - "rap chieu"
+  - "xem phim"
+  - "ve phim"
+  - "dat ve"
+  - "mua ve"
+  - "suat chieu"
+  - "lich chieu"
+  - "ghe ngoi"
+  - "combo"
+  - "bap nuoc"
+  - "voucher"
+  - "vnpay"
+  - "cinemax"
+  - "cinemeet"
+  - "tam trang"
+  - "chua lanh"
+  - "stress"
+  - "hen ho"
+  - "gia dinh"
+  - "tre em"
+  - "kinh di"
+  - "phim hai"
+  - "tinh cam"
+  - "hanh dong"
+  - "hoat hinh"
+  - "vien tuong"
+
+follow_up_markers:
+  - "con"
+  - "vay"
+  - "the nao"
+  - "co khong"
+  - "phim do"
+  - "phim nay"
+  - "phim dau"
+  - "cai do"
+  - "suat do"
+  - "suat nay"
+  - "rap do"
+  - "rap nay"
+  - "cho minh"
+  - "them"
+  - "chot"
+  - "lay"
+  - "dat"
+  - "ve"
+  - "combo"
+
+synonyms:
+  genres:
+    "Hành Động": ["hanh dong", "action", "danh nhau", "vo thuat", "ruot duoi", "manh me", "phan khich"]
+    "Tình Cảm": ["tinh cam", "lang man", "romance", "tinh yeu", "sau lang", "cam dong", "chua lanh"]
+    "Hài Hước": ["hai huoc", "hai", "comedy", "vui", "muon cuoi", "giai tri", "xa stress", "nhe nhang"]
+    "Kinh Dị": ["kinh di", "ma", "horror", "giat gan", "bi an", "kich tinh", "hoi hop", "rung ron"]
+    "Khoa Học Viễn Tưởng": ["khoa hoc vien tuong", "vien tuong", "sci-fi", "scifi", "vu tru", "tuong lai", "cong nghe"]
+    "Hoạt Hình": ["hoat hinh", "anime", "cartoon", "thieu nhi", "gia dinh", "de thuong"]
+  moods:
+    buon_chua_lanh:
+      label: "Đang buồn / muốn nhẹ nhàng, chữa lành"
+      keywords: ["buon", "that tinh", "co don", "tam trang", "chua lanh", "khoc", "tuoi buon", "met moi", "nhe nhang", "cam dong"]
+      targetGenres: ["Tình Cảm", "Hài Hước", "Hoạt Hình"]
+      allowedAgeRatings: ["P", "K", "T13", "T16", "T18"]
+    stress_muon_cuoi:
+      label: "Căng thẳng, stress / muốn giải trí, cười thả ga"
+      keywords: ["stress", "ap luc", "cang thang", "chan", "muon cuoi", "xa stress", "vui ve", "hai huoc", "giai tri"]
+      targetGenres: ["Hài Hước", "Hoạt Hình", "Hành Động"]
+      allowedAgeRatings: ["P", "K", "T13", "T16", "T18"]
+    hen_ho:
+      label: "Đi hẹn hò / cặp đôi"
+      keywords: ["hen ho", "nguoi yeu", "cap doi", "ban gai", "ban trai", "lang man", "date", "doi"]
+      targetGenres: ["Tình Cảm", "Hài Hước", "Khoa Học Viễn Tưởng"]
+      allowedAgeRatings: ["P", "K", "T13", "T16", "T18"]
+    kich_tinh:
+      label: "Muốn cảm giác mạnh, kịch tính, hồi hộp"
+      keywords: ["kich tinh", "hoi hop", "gay can", "giat gan", "manh me", "hanh dong", "kinh di", "phieu luu", "bung no", "hung khoi"]
+      targetGenres: ["Hành Động", "Khoa Học Viễn Tưởng", "Kinh Dị"]
+      allowedAgeRatings: ["P", "K", "T13", "T16", "T18"]
+    gia_dinh_tre_em:
+      label: "Đi cùng gia đình / trẻ nhỏ dưới 13 tuổi"
+      keywords: ["gia dinh", "tre em", "cho be", "em nho", "con nho", "be 8 tuoi", "be 6 tuoi", "be 10 tuoi", "phu huynh"]
+      targetGenres: ["Hoạt Hình", "Hài Hước"]
+      allowedAgeRatings: ["P", "K"]
