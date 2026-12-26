@@ -5,6 +5,7 @@ import {
   getAdminMovieById,
 } from "../../services/movieAdminService";
 import { getGenres } from "../../services/genreService";
+import { uploadImage } from "../../services/uploadService";
 import TagInput from "../common/TagInput";
 import MultiSelect from "../common/MultiSelect";
 import { getApiErrorMessage } from "../../utils/apiError";
@@ -49,6 +50,7 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
   const [loadingGenres, setLoadingGenres] = useState(true);
   const [loadingMovie, setLoadingMovie] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [uploadingField, setUploadingField] = useState(null);
   const [errors, setErrors] = useState({});
 
   useEffect(() => {
@@ -117,6 +119,30 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
 
   const handleClearTrailer = () => {
     setForm((prev) => ({ ...prev, trailerUrl: "" }));
+  };
+
+  const handleImageUpload = async (fieldName, e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingField(fieldName);
+    setErrors((prev) => ({ ...prev, [fieldName]: null, submit: null }));
+    try {
+      const res = await uploadImage(file);
+      const url = res.data?.url;
+      if (!url) {
+        throw new Error("Không nhận được URL ảnh từ máy chủ");
+      }
+      setForm((prev) => ({ ...prev, [fieldName]: url }));
+    } catch (err) {
+      setErrors((prev) => ({
+        ...prev,
+        [fieldName]: getApiErrorMessage(err, "Không thể tải ảnh lên"),
+      }));
+    } finally {
+      e.target.value = "";
+      setUploadingField(null);
+    }
   };
 
   const validate = () => {
@@ -261,14 +287,30 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
                   <label className="form-label" htmlFor="posterUrl">
                     Poster URL *
                   </label>
-                  <input
-                    id="posterUrl"
-                    name="posterUrl"
-                    className={`form-input ${errors.posterUrl ? "error" : ""}`}
-                    value={form.posterUrl}
-                    onChange={handleChange}
-                    placeholder="https://..."
-                  />
+                  <div className="trailer-input-row">
+                    <input
+                      id="posterUrl"
+                      name="posterUrl"
+                      className={`form-input ${errors.posterUrl ? "error" : ""}`}
+                      value={form.posterUrl}
+                      onChange={handleChange}
+                      placeholder="https://..."
+                    />
+                    <label
+                      className={`btn-upload-image ${uploadingField || saving ? "disabled" : ""}`}
+                    >
+                      <input
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        disabled={Boolean(uploadingField) || saving}
+                        onChange={(e) => handleImageUpload("posterUrl", e)}
+                      />
+                      {uploadingField === "posterUrl"
+                        ? "Đang tải ảnh lên..."
+                        : "Chọn ảnh từ máy"}
+                    </label>
+                  </div>
                   {errors.posterUrl && (
                     <span className="form-error">{errors.posterUrl}</span>
                   )}
@@ -278,14 +320,33 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
                   <label className="form-label" htmlFor="bannerUrl">
                     Banner URL
                   </label>
-                  <input
-                    id="bannerUrl"
-                    name="bannerUrl"
-                    className="form-input"
-                    value={form.bannerUrl}
-                    onChange={handleChange}
-                    placeholder="https://..."
-                  />
+                  <div className="trailer-input-row">
+                    <input
+                      id="bannerUrl"
+                      name="bannerUrl"
+                      className={`form-input ${errors.bannerUrl ? "error" : ""}`}
+                      value={form.bannerUrl}
+                      onChange={handleChange}
+                      placeholder="https://..."
+                    />
+                    <label
+                      className={`btn-upload-image ${uploadingField || saving ? "disabled" : ""}`}
+                    >
+                      <input
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        disabled={Boolean(uploadingField) || saving}
+                        onChange={(e) => handleImageUpload("bannerUrl", e)}
+                      />
+                      {uploadingField === "bannerUrl"
+                        ? "Đang tải ảnh lên..."
+                        : "Chọn ảnh từ máy"}
+                    </label>
+                  </div>
+                  {errors.bannerUrl && (
+                    <span className="form-error">{errors.bannerUrl}</span>
+                  )}
                 </div>
 
                 <div className="form-group">
@@ -526,8 +587,18 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
               >
                 Hủy
               </button>
-              <button type="submit" className="btn-save" disabled={saving}>
-                {saving ? "Đang lưu..." : isEditing ? "Cập nhật" : "Thêm phim"}
+              <button
+                type="submit"
+                className="btn-save"
+                disabled={saving || Boolean(uploadingField)}
+              >
+                {uploadingField
+                  ? "Đang tải ảnh lên..."
+                  : saving
+                  ? "Đang lưu..."
+                  : isEditing
+                  ? "Cập nhật"
+                  : "Thêm phim"}
               </button>
             </div>
           </form>

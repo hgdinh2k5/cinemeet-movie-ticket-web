@@ -6,8 +6,10 @@ import {
   createAdminShowtime,
   deleteAdminShowtime,
   getAdminShowtimes,
+  getNextAvailableShowtimeSlot,
   updateAdminShowtime,
 } from "../../../services/showtimeAdminService";
+import FilterBar from "../../../components/common/FilterBar";
 import { getApiErrorMessage } from "../../../utils/apiError";
 import "./ShowtimeManagementPage.css";
 
@@ -70,7 +72,10 @@ function toDateInputValue(date = new Date()) {
 
 function toDateTimeInputValue(value) {
   if (!value) return "";
-  return value.slice(0, 16);
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value).slice(0, 16);
+  const shifted = new Date(d.getTime() + 7 * 60 * 60 * 1000);
+  return shifted.toISOString().slice(0, 16);
 }
 
 function formatDateTime(value) {
@@ -98,7 +103,9 @@ export default function ShowtimeManagementPage() {
     movieId: "ALL",
     cinemaId: "ALL",
     roomId: "ALL",
-    date: toDateInputValue(),
+    fromDate: toDateInputValue(),
+    toDate: toDateInputValue(),
+    search: "",
     status: "ALL",
   });
   const [form, setForm] = useState(emptyForm);
@@ -150,7 +157,9 @@ export default function ShowtimeManagementPage() {
       if (filters.movieId !== "ALL") params.movieId = filters.movieId;
       if (filters.cinemaId !== "ALL") params.cinemaId = filters.cinemaId;
       if (filters.roomId !== "ALL") params.roomId = filters.roomId;
-      if (filters.date) params.date = filters.date;
+      if (filters.fromDate) params.fromDate = filters.fromDate;
+      if (filters.toDate) params.toDate = filters.toDate;
+      if (filters.search) params.search = filters.search;
       if (filters.status !== "ALL") params.status = filters.status;
 
       const response = await getAdminShowtimes(params);
@@ -189,9 +198,47 @@ export default function ShowtimeManagementPage() {
   const previewEndTime = useMemo(() => {
     if (!form.startTime || !selectedMovie?.duration) return "";
     const endTime = new Date(form.startTime);
-    endTime.setMinutes(endTime.getMinutes() + selectedMovie.duration);
-    return formatDateTime(endTime.toISOString());
+    endTime.setMinutes(endTime.getMinutes() + selectedMovie.duration + 15);
+    return `${formatDateTime(endTime.toISOString())} (đã +15p dọn phòng)`;
   }, [form.startTime, selectedMovie]);
+
+  const handleSharedFilterChange = useCallback((shared) => {
+    setFilters((current) => ({
+      ...current,
+      search: shared.search || "",
+      cinemaId: shared.cinemaId || "ALL",
+      roomId:
+        current.cinemaId !== (shared.cinemaId || "ALL")
+          ? "ALL"
+          : current.roomId,
+      status: shared.status || "ALL",
+      fromDate: shared.fromDate || "",
+      toDate: shared.toDate || "",
+    }));
+  }, []);
+
+  const suggestNextSlot = useCallback(
+    async (roomId, dateValue, movieId) => {
+      if (!roomId) return;
+      try {
+        const targetDate = dateValue || toDateInputValue();
+        const res = await getNextAvailableShowtimeSlot({
+          roomId,
+          date: targetDate,
+          movieId: movieId || undefined,
+        });
+        if (res.data?.suggestedStartTime) {
+          setForm((current) => ({
+            ...current,
+            startTime: toDateTimeInputValue(res.data.suggestedStartTime),
+          }));
+        }
+      } catch (err) {
+        console.error("Không thể gợi ý giờ trống:", err);
+      }
+    },
+    []
+  );
 
   const stats = useMemo(
     () => ({
@@ -216,11 +263,23 @@ export default function ShowtimeManagementPage() {
     const { name, value } = event.target;
     if (name === "cinemaId") {
       const firstRoom = findFirstRoomForCinema(rooms, value);
+      const nextRoomId = firstRoom?.id || "";
       setForm((current) => ({
         ...current,
         cinemaId: value,
-        roomId: firstRoom?.id || "",
+        roomId: nextRoomId,
       }));
+      if (!editingShowtime && nextRoomId) {
+        const datePart = form.startTime ? form.startTime.slice(0, 10) : filters.fromDate || toDateInputValue();
+        suggestNextSlot(nextRoomId, datePart, form.movieId);
+      }
+      return;
+    }
+
+    if (name === "roomId" && !editingShowtime && value) {
+      setForm((current) => ({ ...current, roomId: value }));
+      const datePart = form.startTime ? form.startTime.slice(0, 10) : filters.fromDate || toDateInputValue();
+      suggestNextSlot(value, datePart, form.movieId);
       return;
     }
 
@@ -232,13 +291,21 @@ export default function ShowtimeManagementPage() {
 
   const openCreateModal = () => {
     setEditingShowtime(null);
-    setForm(buildCreateForm({
+    const nextForm = buildCreateForm({
       movies,
       cinemas,
       rooms,
       preferredCinemaId: filters.cinemaId,
-    }));
+    });
+    setForm(nextForm);
     setModalOpen(true);
+    if (nextForm.roomId) {
+      suggestNextSlot(
+        nextForm.roomId,
+        filters.fromDate || toDateInputValue(),
+        nextForm.movieId
+      );
+    }
   };
 
   const openEditModal = (showtime) => {
@@ -343,15 +410,20 @@ export default function ShowtimeManagementPage() {
         </div>
       </div>
 
+      <FilterBar
+        onFilterChange={handleSharedFilterChange}
+        cinemas={cinemas}
+        showCinema
+        statusOptions={[
+          { value: "ALL", label: "Tất cả trạng thái" },
+          ...STATUS_OPTIONS,
+        ]}
+        showStatus
+        showDateRange
+        searchPlaceholder="Tìm theo tên phim, rạp, phòng..."
+      />
+
       <div className="showtime-toolbar">
-        <select name="cinemaId" value={filters.cinemaId} onChange={handleFilterChange}>
-          <option value="ALL">Tất cả rạp</option>
-          {cinemas.map((cinema) => (
-            <option key={cinema.id} value={cinema.id}>
-              {cinema.name}
-            </option>
-          ))}
-        </select>
         <select name="roomId" value={filters.roomId} onChange={handleFilterChange}>
           <option value="ALL">Tất cả phòng</option>
           {filterRooms.map((room) => (
@@ -365,15 +437,6 @@ export default function ShowtimeManagementPage() {
           {movies.map((movie) => (
             <option key={movie.id} value={movie.id}>
               {movie.title}
-            </option>
-          ))}
-        </select>
-        <input type="date" name="date" value={filters.date} onChange={handleFilterChange} />
-        <select name="status" value={filters.status} onChange={handleFilterChange}>
-          <option value="ALL">Tất cả trạng thái</option>
-          {STATUS_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
             </option>
           ))}
         </select>
@@ -527,14 +590,33 @@ export default function ShowtimeManagementPage() {
               <div className="showtime-form-grid">
                 <label>
                   Giờ bắt đầu *
-                  <input
-                    type="datetime-local"
-                    name="startTime"
-                    value={form.startTime}
-                    onChange={handleFormChange}
-                    disabled={editingShowtime?.locked}
-                    required
-                  />
+                  <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                    <input
+                      type="datetime-local"
+                      name="startTime"
+                      value={form.startTime}
+                      onChange={handleFormChange}
+                      disabled={editingShowtime?.locked}
+                      required
+                      style={{ flex: 1 }}
+                    />
+                    {!editingShowtime?.locked && form.roomId && (
+                      <button
+                        type="button"
+                        className="btn-showtime-cancel"
+                        onClick={() =>
+                          suggestNextSlot(
+                            form.roomId,
+                            form.startTime ? form.startTime.slice(0, 10) : filters.fromDate || toDateInputValue(),
+                            form.movieId
+                          )
+                        }
+                        title="Gợi ý giờ trống tiếp theo"
+                      >
+                        Gợi ý
+                      </button>
+                    )}
+                  </div>
                 </label>
 
                 <label>

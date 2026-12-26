@@ -18,6 +18,7 @@ import {
   getBookingTrend,
   getAllBookings,
 } from "../../services/bookingAdminService";
+import FilterBar from "../../components/common/FilterBar";
 import "./BookingManagementPage.css";
 
 // ============================================
@@ -120,6 +121,17 @@ export default function BookingManagementPage() {
   const [trendData, setTrendData] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [tableStatusFilter, setTableStatusFilter] = useState("ALL");
+  const [sharedFilter, setSharedFilter] = useState({
+    search: "",
+    status: "ALL",
+    fromDate: "",
+    toDate: "",
+  });
+
+  const handleSharedFilterChange = useCallback((next) => {
+    setSharedFilter(next);
+    setTableStatusFilter(next.status || "ALL");
+  }, []);
   const [loading, setLoading] = useState(true);
 
   // Build filter params
@@ -158,11 +170,27 @@ export default function BookingManagementPage() {
     fetchData();
   }, [fetchData]);
 
-  // Filter bookings table by status
-  const filteredBookings =
-    tableStatusFilter === "ALL"
-      ? bookings
-      : bookings.filter((b) => b.status === tableStatusFilter);
+  // Filter bookings table by status, search & date range
+  const filteredBookings = bookings.filter((b) => {
+    const activeStatus = sharedFilter.status !== "ALL" ? sharedFilter.status : tableStatusFilter;
+    if (activeStatus !== "ALL" && b.status !== activeStatus) return false;
+    if (sharedFilter.search) {
+      const kw = sharedFilter.search.toLowerCase();
+      const text = [b.bookingCode, b.customerName, b.movieTitle, b.cinemaName]
+        .join(" ")
+        .toLowerCase();
+      if (!text.includes(kw)) return false;
+    }
+    if (sharedFilter.fromDate || sharedFilter.toDate) {
+      const dateVal = b.createdAt || b.bookingDate;
+      if (dateVal) {
+        const dStr = new Date(dateVal).toISOString().slice(0, 10);
+        if (sharedFilter.fromDate && dStr < sharedFilter.fromDate) return false;
+        if (sharedFilter.toDate && dStr > sharedFilter.toDate) return false;
+      }
+    }
+    return true;
+  });
 
   // ============================================
   // Render
@@ -176,6 +204,21 @@ export default function BookingManagementPage() {
           Quản lý Đặt Vé
         </h1>
       </div>
+
+      {/* Shared Filter Bar */}
+      <FilterBar
+        onFilterChange={handleSharedFilterChange}
+        showStatus
+        statusOptions={[
+          { value: "ALL", label: "Tất cả trạng thái" },
+          { value: "CONFIRMED", label: "Đã xác nhận" },
+          { value: "PENDING", label: "Đang chờ" },
+          { value: "CANCELLED", label: "Đã huỷ" },
+          { value: "EXPIRED", label: "Hết hạn" },
+        ]}
+        showDateRange
+        searchPlaceholder="Tìm theo mã vé, khách hàng, phim..."
+      />
 
       {/* Filter Bar */}
       <div className="booking-filter-bar">

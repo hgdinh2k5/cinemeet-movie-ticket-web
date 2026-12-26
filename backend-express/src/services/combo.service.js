@@ -8,6 +8,8 @@ const mapToResponse = (combo) => ({
   description: combo.description || null,
   price: combo.price,
   imageUrl: combo.imageUrl || null,
+  category: combo.category || 'COMBO',
+  size: combo.size || 'M',
   isActive: combo.isActive,
 });
 
@@ -36,6 +38,8 @@ export const createCombo = async (request) => {
     description: request.description,
     price: request.price,
     imageUrl: request.imageUrl,
+    category: request.category || 'COMBO',
+    size: request.size || 'M',
     isActive: request.isActive !== undefined && request.isActive !== null ? request.isActive : true,
   });
   return mapToResponse(combo);
@@ -49,6 +53,8 @@ export const updateCombo = async (id, request) => {
   combo.description = request.description;
   combo.price = request.price;
   combo.imageUrl = request.imageUrl;
+  if (request.category) combo.category = request.category;
+  if (request.size) combo.size = request.size;
   if (request.isActive !== undefined && request.isActive !== null) {
     combo.isActive = request.isActive;
   }

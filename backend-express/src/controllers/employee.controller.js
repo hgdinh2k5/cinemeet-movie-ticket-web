@@ -71,3 +71,13 @@ export const changePassword = async (req, res, next) => {
     next(error);
   }
 };
+
+export const transferBranch = async (req, res, next) => {
+  try {
+    const cinemaId = req.body?.cinemaId || req.body?.cinema;
+    const result = await employeeService.transferBranch(req.params.id, cinemaId);
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+};

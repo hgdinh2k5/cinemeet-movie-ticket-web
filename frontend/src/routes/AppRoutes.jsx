@@ -18,6 +18,7 @@ const BookingPage = lazy(() => import("../pages/BookingPage/BookingPage"));
 const PaymentResultPage = lazy(() => import("../pages/PaymentResultPage/PaymentResultPage"));
 const MyTicketsPage = lazy(() => import("../pages/MyTicketsPage/MyTicketsPage"));
 const StaffComboPage = lazy(() => import("../pages/Staff/StaffComboPage"));
+const StaffPosPage = lazy(() => import("../pages/Staff/StaffPosPage"));
 const DashboardPage = lazy(
   () => import("../pages/Admin/Dashboard/DashboardPage")
 );
@@ -82,6 +83,7 @@ export default function AppRoutes() {
         <Route path="/cinemeet/payment/result" element={<PaymentResultPage />} />
         <Route path="/my-tickets" element={<ProtectedRoute><MyTicketsPage /></ProtectedRoute>} />
         <Route path="/staff/combos" element={<ProtectedRoute><StaffComboPage /></ProtectedRoute>} />
+        <Route path="/staff/pos" element={<ProtectedRoute><StaffPosPage /></ProtectedRoute>} />
 
         <Route
           path="/cinemeet"

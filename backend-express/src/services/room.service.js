@@ -2,7 +2,8 @@ import Room from '../models/Room.js';
 import Seat from '../models/Seat.js';
 import Cinema from '../models/Cinema.js';
 import Showtime from '../models/Showtime.js';
-import { roomFactory } from '../patterns/factory/roomFactory.js';
+import { ShowtimeStatus } from '../constants/enums.js';
+import { LAYOUT_PRESETS, roomFactory } from '../patterns/factory/roomFactory.js';
 import ApiError from '../utils/apiError.util.js';
 import { RoomStatus } from '../constants/enums.js';
 
@@ -41,22 +42,51 @@ const toSeatResponses = (seats) => {
 };
 
 const toResponse = async (room) => {
-  const [seats, hasShowtimes] = await Promise.all([
+  const [seatDocs, hasFutureShowtimes] = await Promise.all([
     Seat.find({ room: room._id }),
-    Showtime.exists({ room: room._id }),
+    Showtime.exists({
+      room: room._id,
+      startTime: { $gt: new Date() },
+      status: { $ne: ShowtimeStatus.CANCELLED },
+    }),
   ]);
+
+  const layoutSeats =
+    Array.isArray(room.seats) && room.seats.length > 0
+      ? room.seats.map((s) => ({
+          seatCode: s.seatCode,
+          row: s.row,
+          col: s.col,
+          type: s.type,
+          rowLabel: s.row,
+          columnNumber: s.col,
+          seatType: s.type,
+        }))
+      : toSeatResponses(seatDocs).map((s) => ({
+          id: s.id,
+          seatCode: `${s.rowLabel}${s.columnNumber}`,
+          row: s.rowLabel,
+          col: s.columnNumber,
+          type: s.seatType,
+          rowLabel: s.rowLabel,
+          columnNumber: s.columnNumber,
+          seatType: s.seatType,
+          status: s.status,
+        }));
 
   return {
     id: room._id.toString(),
     name: room.name,
     roomCode: room.roomCode,
+    layoutPreset: room.layoutPreset || 'STANDARD_8X10',
     seatCount: room.seatCount,
     roomType: room.roomType,
     status: room.status,
     cinemaId: room.cinema?._id ? room.cinema._id.toString() : room.cinema?.toString() || null,
     cinemaName: room.cinema?.name || '',
-    seats: toSeatResponses(seats),
-    hasShowtimes: Boolean(hasShowtimes),
+    seats: layoutSeats,
+    hasShowtimes: Boolean(hasFutureShowtimes),
+    hasFutureShowtimes: Boolean(hasFutureShowtimes),
   };
 };
 
@@ -94,8 +124,8 @@ const validateRequest = (request) => {
   if (!request) throw new ApiError(400, 'Dữ liệu phòng chiếu là bắt buộc');
   if (!request.cinemaId) throw new ApiError(400, 'Vui lòng chọn rạp chiếu');
   if (!request.name || !request.name.trim()) throw new ApiError(400, 'Tên phòng là bắt buộc');
-  if (!request.seatCount || Number(request.seatCount) <= 0) {
-    throw new ApiError(400, 'Số ghế phải lớn hơn 0');
+  if (request.layoutPreset && !LAYOUT_PRESETS[request.layoutPreset]) {
+    throw new ApiError(400, 'Mẫu layout phòng chiếu không hợp lệ');
   }
 };
 
@@ -116,9 +146,11 @@ export const createRoom = async (request) => {
   const cinema = await Cinema.findById(request.cinemaId);
   if (!cinema) throw new ApiError(404, 'Không tìm thấy rạp chiếu');
 
-  const roomCode = await resolveRoomCodeForCreate(cinema._id, request.name, request.roomCode);
+  const roomCode = await resolveRoomCodeForCreate(cinema._id, request.name, null);
   const { room, seats } = roomFactory.createRoom({
-    ...request, roomCode, status: normalizeStatus(request.status),
+    ...request,
+    roomCode,
+    status: normalizeStatus(request.status),
   }, cinema._id);
 
   await room.save();
@@ -136,46 +168,42 @@ export const updateRoom = async (id, request) => {
   const cinema = await Cinema.findById(request.cinemaId);
   if (!cinema) throw new ApiError(404, 'Không tìm thấy rạp chiếu');
 
+  const requestedPreset = request.layoutPreset || room.layoutPreset || 'STANDARD_8X10';
   const requestedRoomType = request.roomType || room.roomType;
   const requestedStatus = normalizeStatus(request.status || room.status);
-  const hasShowtimes = Boolean(await Showtime.exists({ room: id }));
+  const hasFutureShowtimes = Boolean(
+    await Showtime.exists({
+      room: id,
+      startTime: { $gt: new Date() },
+      status: { $ne: ShowtimeStatus.CANCELLED },
+    })
+  );
   const cinemaChanged = room.cinema.toString() !== cinema._id.toString();
   const layoutChanged =
-    room.seatCount !== Number(request.seatCount) || room.roomType !== requestedRoomType;
+    (room.layoutPreset || 'STANDARD_8X10') !== requestedPreset || room.roomType !== requestedRoomType;
 
-  if (hasShowtimes && (cinemaChanged || layoutChanged)) {
+  if (hasFutureShowtimes && (cinemaChanged || layoutChanged)) {
     throw new ApiError(
       400,
-      'Không thể đổi rạp, loại phòng hoặc số ghế sau khi phòng đã có lịch chiếu'
+      'Không thể đổi rạp hoặc layout ghế khi phòng đã có suất chiếu tương lai'
     );
   }
 
-  const requestedRoomCode =
-    request.roomCode && request.roomCode.trim() ? request.roomCode.trim() : room.roomCode;
-
-  const duplicatedCode = await Room.exists({
-    _id: { $ne: id },
-    cinema: cinema._id,
-    roomCode: new RegExp(`^${escapeRegex(requestedRoomCode)}$`, 'i'),
-  });
-  if (duplicatedCode) {
-    throw new ApiError(409, 'Mã phòng đã tồn tại trong rạp này');
-  }
-
   room.name = request.name.trim();
-  room.roomCode = requestedRoomCode;
   room.status = requestedStatus;
 
-  if (!hasShowtimes) {
+  if (!hasFutureShowtimes) {
     room.cinema = cinema._id;
-    room.seatCount = Number(request.seatCount);
     room.roomType = requestedRoomType;
+    room.layoutPreset = requestedPreset;
 
-    if (layoutChanged || cinemaChanged) {
+    if (layoutChanged || cinemaChanged || !Array.isArray(room.seats) || room.seats.length === 0) {
+      const generated = roomFactory.generateLayout(room._id, requestedPreset);
+      room.seats = generated.layoutSeats;
+      room.seatCount = generated.seatCount;
       await Seat.deleteMany({ room: room._id });
-      const newSeats = roomFactory.createSeats(room._id, room.seatCount, room.roomType);
-      if (newSeats.length > 0) {
-        await Seat.insertMany(newSeats);
+      if (generated.seatDocs.length > 0) {
+        await Seat.insertMany(generated.seatDocs);
       }
     }
   }

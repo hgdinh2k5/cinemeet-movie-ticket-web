@@ -8,6 +8,14 @@ export const getShowtimes = async (req, res, next) => {
   }
 };
 
+export const getNextAvailableSlot = async (req, res, next) => {
+  try {
+    res.json(await showtimeService.getNextAvailableSlot(req.query));
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const getShowtimeById = async (req, res, next) => {
   try {
     res.json(await showtimeService.getShowtimeById(req.params.id));

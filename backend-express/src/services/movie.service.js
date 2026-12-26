@@ -8,6 +8,7 @@ import MovieHistory from '../models/MovieHistory.js';
 import Voucher from '../models/Voucher.js';
 import { AgeRating, MovieStatus, parseMovieStatus } from '../constants/enums.js';
 import { movieSearchContext } from '../patterns/strategy/movieSearchStrategy.js';
+import { buildDateRangeFilter } from '../utils/dateFilter.util.js';
 import ApiError from '../utils/apiError.util.js';
 
 const YOUTUBE_URL_PATTERN =
@@ -144,6 +145,13 @@ export const searchMovies = async (query) => {
   const pageSize = Math.max(1, Number(searchReq.size) || 10);
 
   const mongoFilter = movieSearchContext.buildMongoQuery(searchReq);
+  const releaseRange = buildDateRangeFilter(
+    searchReq.fromDate || searchReq.releaseFrom,
+    searchReq.toDate || searchReq.releaseTo
+  );
+  if (releaseRange) {
+    mongoFilter.releaseDate = releaseRange;
+  }
 
   const [totalElements, movies] = await Promise.all([
     Movie.countDocuments(mongoFilter),

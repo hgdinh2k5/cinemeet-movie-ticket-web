@@ -23,7 +23,7 @@ const STATUS_LABELS = {
 const emptyForm = {
   name: "",
   phoneNumber: "",
-  area: "",
+  city: "",
   address: "",
   status: "ACTIVE",
 };
@@ -66,7 +66,7 @@ export default function AdminCinemaPage() {
     return cinemas.filter((cinema) => {
       const matchesSearch =
         !keyword ||
-        [cinema.name, cinema.area, cinema.address, cinema.phoneNumber, cinema.status]
+        [cinema.name, cinema.city, cinema.address, cinema.phoneNumber, cinema.status]
           .join(" ")
           .toLowerCase()
           .includes(keyword);
@@ -122,7 +122,7 @@ export default function AdminCinemaPage() {
     setForm({
       name: cinema.name || "",
       phoneNumber: cinema.phoneNumber || "",
-      area: cinema.area || "",
+      city: cinema.city || "",
       address: cinema.address || "",
       status: cinema.status || "ACTIVE",
     });
@@ -235,7 +235,8 @@ export default function AdminCinemaPage() {
               <thead>
                 <tr>
                   <th>Tên rạp</th>
-                  <th>Khu vực</th>
+                  <th>Thành phố</th>
+                  <th>Địa chỉ chi tiết</th>
                   <th>Trạng thái</th>
                   <th>Thao tác</th>
                 </tr>
@@ -245,10 +246,10 @@ export default function AdminCinemaPage() {
                   <tr key={cinema.id}>
                     <td>
                       <strong>{cinema.name}</strong>
-                      <small>{cinema.address}</small>
                       <small>{cinema.phoneNumber}</small>
                     </td>
-                    <td>{cinema.area}</td>
+                    <td>{cinema.city}</td>
+                    <td>{cinema.address}</td>
                     <td>
                       <span className={`cinema-status ${cinema.status?.toLowerCase()}`}>
                         {STATUS_LABELS[cinema.status] || cinema.status}
@@ -318,12 +319,12 @@ export default function AdminCinemaPage() {
 
               <div className="cinema-form-grid">
                 <label>
-                  Khu vực *
+                  Thành phố *
                   <input
-                    name="area"
-                    value={form.area}
+                    name="city"
+                    value={form.city}
                     onChange={handleChange}
-                    placeholder="Quận 1"
+                    placeholder="TP. Hồ Chí Minh"
                     required
                   />
                 </label>
@@ -341,12 +342,12 @@ export default function AdminCinemaPage() {
               </div>
 
               <label>
-                Địa chỉ *
+                Địa chỉ chi tiết *
                 <textarea
                   name="address"
                   value={form.address}
                   onChange={handleChange}
-                  placeholder="Đường, phường, quận"
+                  placeholder="Số nhà, đường, phường/xã, quận/huyện"
                   required
                 />
               </label>

@@ -12,11 +12,17 @@ const cinemaSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
-    area: {
+    city: {
       type: String,
+      required: true,
       trim: true,
     },
     address: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    mapUrl: {
       type: String,
       trim: true,
     },

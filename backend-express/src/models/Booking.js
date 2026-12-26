@@ -87,6 +87,36 @@ const bookingSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'GroupBookingSession',
     },
+    receivedByStaff: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    checkedInBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    fnbDeliveredBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    ticketStatus: {
+      type: String,
+      enum: ['UNUSED', 'USED'],
+      default: 'UNUSED',
+    },
+    fnbStatus: {
+      type: String,
+      enum: ['NONE', 'PENDING', 'DELIVERED'],
+      default: 'NONE',
+    },
+    bookingChannel: {
+      type: String,
+      enum: ['ONLINE', 'POS'],
+      default: 'ONLINE',
+    },
     bookingCombos: [bookingComboSchema],
   },
   {

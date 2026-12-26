@@ -9,16 +9,33 @@ import {
 import { uploadImage } from "../../../services/uploadService";
 import "./ComboManagementPage.css";
 
+const CATEGORY_OPTIONS = [
+  { value: "COMBO", label: "Combo" },
+  { value: "POPCORN", label: "Bắp riêng" },
+  { value: "DRINK", label: "Nước riêng" },
+];
+
+const CATEGORY_LABELS = {
+  COMBO: "Combo",
+  POPCORN: "Bắp riêng",
+  DRINK: "Nước riêng",
+};
+
+const SIZE_OPTIONS = ["S", "M", "L"];
+
 export default function ComboManagementPage() {
   const [combos, setCombos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [formData, setFormData] = useState({
     name: "",
     description: "",
     price: 0,
     imageUrl: "",
+    category: "COMBO",
+    size: "M",
     isActive: true,
   });
   const [errorMsg, setErrorMsg] = useState("");
@@ -53,6 +70,8 @@ export default function ComboManagementPage() {
         description: combo.description || "",
         price: combo.price,
         imageUrl: combo.imageUrl || "",
+        category: combo.category || "COMBO",
+        size: combo.size || "M",
         isActive: combo.isActive,
       });
     } else {
@@ -62,6 +81,8 @@ export default function ComboManagementPage() {
         description: "",
         price: 0,
         imageUrl: "",
+        category: "COMBO",
+        size: "M",
         isActive: true,
       });
     }
@@ -153,6 +174,11 @@ export default function ComboManagementPage() {
     }
   };
 
+  const filteredCombos =
+    categoryFilter === "ALL"
+      ? combos
+      : combos.filter((item) => (item.category || "COMBO") === categoryFilter);
+
   if (loading) return <div>Đang tải dữ liệu...</div>;
 
   return (
@@ -163,19 +189,37 @@ export default function ComboManagementPage() {
           Quản lý Combo Bắp Nước
         </h2>
         <button className="btn-create" onClick={() => handleOpenModal()}>
-          <span>＋</span> Thêm mới Combo
+          <span>＋</span> Thêm mới F&amp;B
         </button>
       </div>
 
+      <div style={{ display: "flex", gap: "8px", marginBottom: "16px", flexWrap: "wrap" }}>
+        {[
+          { value: "ALL", label: "Tất cả" },
+          ...CATEGORY_OPTIONS,
+        ].map((tab) => (
+          <button
+            key={tab.value}
+            type="button"
+            onClick={() => setCategoryFilter(tab.value)}
+            className={categoryFilter === tab.value ? "btn-create" : "btn-cancel"}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       <div className="combo-list">
-        {combos.length === 0 ? (
-          <div className="no-data">Không có dữ liệu combo</div>
+        {filteredCombos.length === 0 ? (
+          <div className="no-data">Không có dữ liệu</div>
         ) : (
           <table className="combo-table">
             <thead>
               <tr>
-                <th>ID</th>
-                <th>Tên Combo</th>
+                <th>STT</th>
+                <th>Tên sản phẩm</th>
+                <th>Loại</th>
+                <th>Size</th>
                 <th>Giá</th>
                 <th>Mô tả</th>
                 <th>Trạng thái</th>
@@ -183,10 +227,12 @@ export default function ComboManagementPage() {
               </tr>
             </thead>
             <tbody>
-              {combos.map((combo) => (
+              {filteredCombos.map((combo, index) => (
                 <tr key={combo.id}>
-                  <td>{combo.id}</td>
+                  <td>{index + 1}</td>
                   <td className="font-semibold">{combo.name}</td>
+                  <td>{CATEGORY_LABELS[combo.category] || "Combo"}</td>
+                  <td>{combo.size || "M"}</td>
                   <td className="text-primary font-bold">
                     {combo.price.toLocaleString("vi-VN")} đ
                   </td>
@@ -227,7 +273,7 @@ export default function ComboManagementPage() {
             
             <form onSubmit={handleSubmit}>
               <div className="form-group">
-                <label>Tên Combo (*)</label>
+                <label>Tên sản phẩm (*)</label>
                 <input
                   type="text"
                   name="name"
@@ -235,6 +281,38 @@ export default function ComboManagementPage() {
                   onChange={handleChange}
                   placeholder="Ví dụ: Combo 2 Bắp 1 Nước"
                 />
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                <div className="form-group">
+                  <label>Loại sản phẩm</label>
+                  <select
+                    name="category"
+                    value={formData.category}
+                    onChange={handleChange}
+                  >
+                    {CATEGORY_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label>Kích cỡ (Size)</label>
+                  <select
+                    name="size"
+                    value={formData.size}
+                    onChange={handleChange}
+                  >
+                    {SIZE_OPTIONS.map((sz) => (
+                      <option key={sz} value={sz}>
+                        Size {sz}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="form-group">

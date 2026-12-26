@@ -18,6 +18,8 @@ import comboRoutes from './routes/combo.routes.js';
 import voucherRoutes from './routes/voucher.routes.js';
 import publicVoucherRoutes from './routes/publicVoucher.routes.js';
 import staffComboOrderRoutes from './routes/staffComboOrder.routes.js';
+import posRoutes from './routes/pos.routes.js';
+import * as employeeController from './controllers/employee.controller.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
 import managerCustomerRoutes from './routes/managerCustomer.routes.js';
 import supportRequestRoutes from './routes/supportRequest.routes.js';
@@ -34,6 +36,7 @@ app.use(extractUser);
 
 // Quy tắc phân quyền từ SecurityConfig.java
 app.use('/api/staff', requireRole('STAFF', 'ADMIN'));
+app.patch('/api/staff/:id/transfer-branch', requireRole('ADMIN'), employeeController.transferBranch);
 app.use('/api/admin', requireRole('ADMIN'));
 app.use('/api/customer', requireAuth);
 app.use('/api/customers', requireAuth);
@@ -59,6 +62,7 @@ app.use('/api/combos', comboRoutes);
 app.use('/api/admin/vouchers', voucherRoutes);
 app.use('/api/vouchers', publicVoucherRoutes);
 app.use('/api/staff/combo-orders', staffComboOrderRoutes);
+app.use('/api/staff/pos', posRoutes);
 app.use('/api/admin/dashboard', dashboardRoutes);
 app.use('/api/admin/customers', managerCustomerRoutes);
 app.use('/api/support', supportRequestRoutes);

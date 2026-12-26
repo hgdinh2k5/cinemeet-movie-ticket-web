@@ -1,6 +1,8 @@
 import Showtime from '../../models/Showtime.js';
 import { ShowtimeStatus } from '../../constants/enums.js';
 
+const ROOM_BUFFER_MINUTES = 15;
+
 export class DefaultShowtimeFactory {
   createShowtime(request, movie, cinemaId, roomId) {
     const showtime = new Showtime();
@@ -10,7 +12,9 @@ export class DefaultShowtimeFactory {
 
   updateShowtime(showtime, request, movie, cinemaId, roomId) {
     const startTime = new Date(request.startTime);
-    const endTime = new Date(startTime.getTime() + (movie.duration || 0) * 60000);
+    const endTime = new Date(
+      startTime.getTime() + ((movie.duration || 0) + ROOM_BUFFER_MINUTES) * 60000
+    );
 
     showtime.movie = movie._id;
     showtime.cinema = cinemaId;

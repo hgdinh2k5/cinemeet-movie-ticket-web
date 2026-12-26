@@ -5,7 +5,8 @@ import {
   unblockUser,
 } from "../../../services/userAdminService";
 import UserDetailModal from "../../../components/user/UserDetailModal";
-import "./CustomerManagementPage.css"; 
+import FilterBar from "../../../components/common/FilterBar";
+import "./CustomerManagementPage.css";
 
 
 const STATUS_LABELS = {
@@ -34,6 +35,7 @@ export default function UserManagementPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [dateRange, setDateRange] = useState({ fromDate: "", toDate: "" });
   const [toast, setToast] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
@@ -42,7 +44,12 @@ export default function UserManagementPage() {
   const fetchUsers = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await getAllUsers();
+      const params = {};
+      if (search) params.search = search;
+      if (statusFilter !== "ALL") params.status = statusFilter;
+      if (dateRange.fromDate) params.fromDate = dateRange.fromDate;
+      if (dateRange.toDate) params.toDate = dateRange.toDate;
+      const res = await getAllUsers(params);
       setUsers(res.data || res); // Tùy cấu trúc API trả về
     } catch (err) {
       console.error("Lỗi tải danh sách người dùng:", err);
@@ -50,6 +57,15 @@ export default function UserManagementPage() {
     } finally {
       setLoading(false);
     }
+  }, [search, statusFilter, dateRange]);
+
+  const handleFilterChange = useCallback((shared) => {
+    setSearch(shared.search || "");
+    setStatusFilter(shared.status || "ALL");
+    setDateRange({
+      fromDate: shared.fromDate || "",
+      toDate: shared.toDate || "",
+    });
   }, []);
 
   useEffect(() => {
@@ -130,27 +146,17 @@ export default function UserManagementPage() {
         </h1>
       </div>
 
-      {/* Thanh công cụ Tìm kiếm & Lọc */}
-      <div className="user-toolbar">
-        <div className="user-search">
-          <span className="user-search-icon">🔍</span>
-          <input
-            type="text"
-            placeholder="Tìm theo ID, Email hoặc Tên..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        <select
-          className="user-filter-select"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-        >
-          <option value="ALL">Tất cả trạng thái</option>
-          <option value="ACTIVE">🟢 Đang hoạt động</option>
-          <option value="BLOCKED">🔴 Đang bị khóa</option>
-        </select>
-      </div>
+      <FilterBar
+        onFilterChange={handleFilterChange}
+        showStatus
+        statusOptions={[
+          { value: "ALL", label: "Tất cả trạng thái" },
+          { value: "ACTIVE", label: "🟢 Đang hoạt động" },
+          { value: "LOCKED", label: "🔴 Đang bị khóa" },
+        ]}
+        showDateRange
+        searchPlaceholder="Tìm theo Email hoặc Tên..."
+      />
 
       {/* Nội dung danh sách / Table */}
       {loading ? (
@@ -169,7 +175,7 @@ export default function UserManagementPage() {
           <table className="user-table">
             <thead>
               <tr>
-                <th>ID</th>
+                <th>STT</th>
                 <th>Thông tin tài khoản</th>
                 <th>Trạng thái</th>
                 <th>Ngày tạo</th>
@@ -177,12 +183,10 @@ export default function UserManagementPage() {
               </tr>
             </thead>
             <tbody>
-              {filteredUsers.map((user) => (
+              {filteredUsers.map((user, index) => (
                 <tr key={user.id}>
-                  {/* ID */}
-                  <td>
-                    <span className="user-id-badge">#{user.id}</span>
-                  </td>
+                  {/* STT */}
+                  <td>{index + 1}</td>
 
                   {/* Email & Tên */}
                   <td>

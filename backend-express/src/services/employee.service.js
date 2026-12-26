@@ -53,6 +53,7 @@ export const getEmployees = async ({
   phoneNumber,
   role,
   status,
+  cinemaId,
   page = 0,
   size = 10,
   sortBy = 'createdAt',
@@ -63,7 +64,8 @@ export const getEmployees = async ({
   }
 
   const filter = { role: role ? role : { $in: EMPLOYEE_ROLES } };
-  if (status) filter.status = status;
+  if (status && status !== 'ALL') filter.status = status;
+  if (cinemaId && cinemaId !== 'ALL') filter.workingCinema = cinemaId;
 
   const andConditions = [];
   if (search && search.trim()) {
@@ -196,6 +198,23 @@ export const updateEmployee = async (id, request) => {
     }
   }
 
+  await user.save();
+  return getEmployeeById(id);
+};
+
+export const transferBranch = async (id, cinemaId) => {
+  if (!cinemaId) {
+    throw new ApiError(400, 'Vui lòng chọn chi nhánh mới');
+  }
+  const user = await findEmployeeUser(id);
+  if (user.role !== Role.STAFF) {
+    throw new ApiError(400, 'Chỉ có thể điều chuyển chi nhánh cho nhân viên (STAFF)');
+  }
+  const cinema = await Cinema.findById(cinemaId);
+  if (!cinema) {
+    throw new ApiError(404, 'Rạp chiếu không tồn tại');
+  }
+  user.workingCinema = cinema._id;
   await user.save();
   return getEmployeeById(id);
 };

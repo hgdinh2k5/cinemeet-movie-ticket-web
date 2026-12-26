@@ -6,10 +6,16 @@ const toResponse = (cinema) => ({
   id: cinema._id.toString(),
   name: cinema.name,
   phoneNumber: cinema.phoneNumber || null,
-  area: cinema.area || null,
+  city: cinema.city || cinema.area || null,
   address: cinema.address || null,
   status: cinema.status,
 });
+
+const validateCinemaRequest = (request) => {
+  if (!request?.name?.trim()) throw new ApiError(400, 'Tên rạp là bắt buộc');
+  if (!request?.city?.trim()) throw new ApiError(400, 'Thành phố là bắt buộc');
+  if (!request?.address?.trim()) throw new ApiError(400, 'Địa chỉ chi tiết là bắt buộc');
+};
 
 export const getAllCinemas = async () => {
   const cinemas = await Cinema.find();
@@ -23,19 +29,26 @@ export const getCinemaById = async (id) => {
 };
 
 export const createCinema = async (request) => {
-  const cinema = cinemaFactory.createCinema(request);
+  validateCinemaRequest(request);
+  const cinema = cinemaFactory.createCinema({
+    ...request,
+    name: request.name.trim(),
+    city: request.city.trim(),
+    address: request.address.trim(),
+  });
   await cinema.save();
   return toResponse(cinema);
 };
 
 export const updateCinema = async (id, request) => {
+  validateCinemaRequest(request);
   const cinema = await Cinema.findById(id);
   if (!cinema) throw new ApiError(404, 'Cinema not found');
 
-  cinema.name = request.name;
+  cinema.name = request.name.trim();
   cinema.phoneNumber = request.phoneNumber;
-  cinema.area = request.area;
-  cinema.address = request.address;
+  cinema.city = request.city.trim();
+  cinema.address = request.address.trim();
   if (request.status) cinema.status = request.status;
 
   await cinema.save();

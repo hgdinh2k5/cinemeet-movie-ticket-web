@@ -9,3 +9,5 @@ export const lockEmployee = (id) => api.patch(`/admin/employees/${id}/lock`);
 export const unlockEmployee = (id) => api.patch(`/admin/employees/${id}/unlock`);
 export const changeEmployeePassword = (id, data) =>
   api.patch(`/admin/employees/${id}/password`, data);
+export const transferEmployeeBranch = (id, cinemaId) =>
+  api.patch(`/admin/employees/${id}/transfer-branch`, { cinemaId });
