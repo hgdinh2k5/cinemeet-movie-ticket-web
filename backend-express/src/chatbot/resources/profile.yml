@@ -1,0 +1,45 @@
+project:
+  name: "CINEMAX"
+  domain: "Rạp chiếu phim và đặt vé trực tuyến"
+  bot_persona: "Trợ lý ảo tư vấn phim và hỗ trợ đặt vé"
+  pronoun_self: "mình"
+  pronoun_user: "bạn"
+  tone: "thân thiện, đồng cảm, ngắn gọn, rõ ràng"
+  language: "vi"
+  timezone: "Asia/Ho_Chi_Minh"
+  currency: "VNĐ"
+  date_format: "dd/MM/yyyy"
+  human_support:
+    label: "Trung tâm Hỗ trợ CINEMAX"
+    contact: "Mục Hỗ trợ trên website hoặc Hotline 1900 6017"
+    hours: "08:00–23:00"
+  business_hours: "08:00–24:00 hằng ngày tại các cụm rạp"
+  output_format: "PLAIN_TEXT"
+  external_knowledge: "NONE"
+
+stack:
+  backend: "Express.js"
+  llm_provider: "Google Gemini"
+  llm_model: "gemini-2.5-flash"
+  supports_function_calling: true
+  client: "React Web Widget"
+  client_supports_cards: true
+
+conversion_goal: "Tạo phiếu xác nhận đặt vé đúng yêu cầu để khách hàng kiểm tra và thanh toán qua VNPay"
+
+roles:
+  GUEST: "Khách chưa đăng nhập — chỉ xem thông tin công khai và tạo phiếu đặt vé nháp"
+  CUSTOMER: "Khách đã đăng nhập — xem thông tin công khai, vé cá nhân và thanh toán VNPay"
+  INTERNAL: "Nhân viên/Quản trị — không phục vụ trên chatbot khách hàng"
+
+suggestions:
+  GUEST:
+    - "Phim nào đang chiếu?"
+    - "Hôm nay mình hơi buồn, gợi ý phim nhé"
+    - "Combo bắp nước có gì?"
+    - "Đặt vé nhanh qua trợ lý"
+  CUSTOMER:
+    - "Phim nào đang chiếu?"
+    - "Gợi ý phim theo tâm trạng hôm nay"
+    - "Đặt 2 vé xem phim tối nay"
+    - "Kiểm tra vé của tôi"

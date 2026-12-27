@@ -23,6 +23,10 @@ const bookingComboSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
+    price: {
+      type: Number,
+      min: 0,
+    },
     totalPrice: {
       type: Number,
       required: true,
@@ -35,12 +39,10 @@ const bookingComboSchema = new mongoose.Schema(
     },
     receivedAt: {
       type: Date,
-      default: null,
     },
     receivedByStaff: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      default: null,
     },
   },
   {

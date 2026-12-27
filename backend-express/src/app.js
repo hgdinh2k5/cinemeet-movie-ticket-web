@@ -25,6 +25,7 @@ import managerCustomerRoutes from './routes/managerCustomer.routes.js';
 import supportRequestRoutes from './routes/supportRequest.routes.js';
 import uploadRoutes from './routes/upload.routes.js';
 import cineMeetRoutes from './routes/cineMeet.routes.js';
+import chatbotRoutes from './chatbot/core/api/chatbot.routes.js';
 const app = express();
 
 app.use(cors({ origin: true, credentials: true }));
@@ -67,6 +68,8 @@ app.use('/api/admin/dashboard', dashboardRoutes);
 app.use('/api/admin/customers', managerCustomerRoutes);
 app.use('/api/support', supportRequestRoutes);
 app.use('/api/upload', uploadRoutes);
+app.use('/api/chatbot', chatbotRoutes);
+app.use('/api/v1/chatbot', chatbotRoutes);
 app.use('/api', cineMeetRoutes);
 
 // Route kiểm tra trạng thái server

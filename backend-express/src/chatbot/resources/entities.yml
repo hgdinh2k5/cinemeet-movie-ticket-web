@@ -1,0 +1,139 @@
+entities:
+  - name: Movie
+    label: "Phim"
+    scope: PUBLIC
+    volatility: DAILY
+    strategy: INJECT
+    id_field: id
+    name_field: title
+    aliases_field: englishTitle
+    visibility: "status IN ('NOW_SHOWING','COMING_SOON')"
+    max_rows_in_prompt: 60
+    render: "{title} | {status} | {genres} | {duration} phút | {ageRating} | Đánh giá {averageRating} | Khởi chiếu {releaseDate} | {description}"
+    fields:
+      - { name: title, type: string, filterable: true, sortable: true }
+      - { name: englishTitle, type: string, filterable: true, sortable: false }
+      - { name: status, type: enum, values: [NOW_SHOWING, COMING_SOON, ENDED], filterable: true }
+      - { name: genres, type: list, filterable: true }
+      - { name: ageRating, type: enum, values: [P, K, T13, T16, T18, C], filterable: true }
+      - { name: duration, type: int, sortable: true }
+      - { name: averageRating, type: number, sortable: true }
+      - { name: language, type: string, filterable: true }
+      - { name: releaseDate, type: date, sortable: true }
+      - { name: description, type: string }
+
+  - name: Cinema
+    label: "Rạp chiếu"
+    scope: PUBLIC
+    volatility: STATIC
+    strategy: INJECT
+    id_field: id
+    name_field: name
+    aliases_field: area
+    visibility: "status = 'ACTIVE'"
+    max_rows_in_prompt: 30
+    render: "{name} | Khu vực: {area} | Địa chỉ: {address}"
+    fields:
+      - { name: name, type: string, filterable: true }
+      - { name: area, type: string, filterable: true }
+      - { name: address, type: string, filterable: true }
+      - { name: status, type: enum, values: [ACTIVE, MAINTENANCE, CLOSED], filterable: true }
+
+  - name: Combo
+    label: "Combo bắp nước"
+    scope: PUBLIC
+    volatility: DAILY
+    strategy: INJECT
+    id_field: id
+    name_field: name
+    visibility: "isActive != false"
+    max_rows_in_prompt: 20
+    render: "{name} | {price} VNĐ | {description}"
+    fields:
+      - { name: name, type: string, filterable: true }
+      - { name: price, type: money, filterable: true, sortable: true }
+      - { name: description, type: string }
+
+  - name: Voucher
+    label: "Khuyến mãi / Voucher"
+    scope: PUBLIC
+    volatility: DAILY
+    strategy: INJECT
+    id_field: id
+    name_field: code
+    visibility: "status = 'ACTIVE' AND in date range AND usedCount < usageLimit"
+    max_rows_in_prompt: 15
+    render: "{code} | {name} | {description}"
+    fields:
+      - { name: code, type: string, filterable: true }
+      - { name: name, type: string }
+      - { name: description, type: string }
+      - { name: minimumOrderAmount, type: money }
+
+  - name: Showtime
+    label: "Suất chiếu"
+    scope: PUBLIC
+    volatility: REALTIME
+    strategy: TOOL
+    id_field: id
+    name_field: movieTitle
+    time_field: startTime
+    visibility: "status = 'AVAILABLE' AND startTime > now"
+    max_rows_in_prompt: 10
+    render: "{id} | {movieTitle} | {cinemaName} | {roomName} | {date} {time} | Giá cơ bản {basePrice} VNĐ | còn {availableSeats} ghế"
+    fields:
+      - { name: movieId, type: string, filterable: true }
+      - { name: movieQuery, type: string, filterable: true }
+      - { name: cinemaId, type: string, filterable: true }
+      - { name: cinemaQuery, type: string, filterable: true }
+      - { name: date, type: date, filterable: true }
+      - { name: fromTime, type: string, filterable: true }
+      - { name: toTime, type: string, filterable: true }
+    tool:
+      name: search_showtimes
+      description: "Tìm các suất chiếu CÒN MỞ BÁN (sau thời điểm hiện tại) theo tên phim, rạp, ngày và khung giờ. Chỉ đọc dữ liệu."
+      params:
+        - { name: movieQuery, type: string }
+        - { name: cinemaQuery, type: string }
+        - { name: date, type: string }
+        - { name: fromTime, type: string }
+        - { name: toTime, type: string }
+      required: []
+      max_results: 10
+
+  - name: BookingDraft
+    label: "Phiếu đặt vé nháp"
+    scope: PUBLIC
+    volatility: REALTIME
+    strategy: TOOL
+    id_field: draftId
+    name_field: movieTitle
+    visibility: "read-only draft validation"
+    max_rows_in_prompt: 1
+    tool:
+      name: prepare_booking_draft
+      description: "Kiểm tra tính hợp lệ và tạo PHIẾU ĐẶT VÉ NHÁP (CHƯA ghi DB, CHƯA thanh toán) cho khách kiểm tra trên Form xác nhận trước khi tự thanh toán VNPay. Gọi khi khách muốn đặt vé và đã nêu rõ tên phim, rạp, ngày/giờ, số vé (hoặc mã ghế) và combo tùy chọn."
+      params:
+        - { name: movieQuery, type: string }
+        - { name: cinemaQuery, type: string }
+        - { name: date, type: string }
+        - { name: time, type: string }
+        - { name: ticketCount, type: int }
+        - { name: seatLabels, type: list }
+        - { name: comboItems, type: list }
+      required: [movieQuery]
+      max_results: 1
+
+  - name: MyBooking
+    label: "Vé của tôi"
+    scope: SELF
+    volatility: REALTIME
+    strategy: PRE_RETRIEVAL
+    id_field: bookingId
+    name_field: movieTitle
+    visibility: "customer == ctx.accountId"
+    max_rows_in_prompt: 5
+    render: "{bookingId} | {movieTitle} | {cinemaName} | {showDate} {showtime} | Ghế {seatLabels} | {status} | {totalAmount} VNĐ"
+    fields:
+      - { name: status, type: string }
+      - { name: totalAmount, type: money }
