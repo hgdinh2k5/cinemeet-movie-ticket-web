@@ -59,10 +59,15 @@ export default function ChatbotWidget() {
   const messagesEndRef = useRef(null);
 
   const isHiddenRoute =
-    location.pathname.startsWith('/admin') || location.pathname.startsWith('/staff');
+    location.pathname.startsWith('/admin') ||
+    location.pathname.startsWith('/staff') ||
+    location.pathname.startsWith('/login') ||
+    location.pathname.startsWith('/register');
 
   const user = getStoredUser();
   const isLoggedIn = Boolean(user?.id);
+  const isCustomerLoggedIn = Boolean(user?.id && (!user?.role || user.role === 'CUSTOMER'));
+  const isWidgetHidden = isHiddenRoute || !isCustomerLoggedIn;
 
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState(() => loadInitialChat(isLoggedIn).messages);
@@ -72,6 +77,14 @@ export default function ChatbotWidget() {
   const [isSending, setIsSending] = useState(false);
   const [activeDraft, setActiveDraft] = useState(null);
   const [activeDraftVoucher, setActiveDraftVoucher] = useState('');
+
+  // Close widget & modal cleanly when logged out
+  useEffect(() => {
+    if (!isCustomerLoggedIn) {
+      setIsOpen(false);
+      setActiveDraft(null);
+    }
+  }, [isCustomerLoggedIn]);
 
   // Persist chat session in sessionStorage
   useEffect(() => {
@@ -87,7 +100,7 @@ export default function ChatbotWidget() {
 
   // Fetch role-aware suggestions when widget opens
   useEffect(() => {
-    if (!isOpen || isHiddenRoute) return;
+    if (!isOpen || isWidgetHidden) return;
     getChatbotSuggestions()
       .then((res) => {
         if (Array.isArray(res?.suggestions)) setSuggestions(res.suggestions);
@@ -100,11 +113,11 @@ export default function ChatbotWidget() {
           'Đặt vé nhanh qua trợ lý',
         ]);
       });
-  }, [isOpen, isLoggedIn, isHiddenRoute]);
+  }, [isOpen, isLoggedIn, isWidgetHidden]);
 
   // Auto-restore pending booking draft after Guest completes self-registration / login
   useEffect(() => {
-    if (isHiddenRoute || !isLoggedIn) return;
+    if (isWidgetHidden) return;
     try {
       const raw = sessionStorage.getItem(PENDING_DRAFT_KEY);
       if (!raw) return;
@@ -124,15 +137,15 @@ export default function ChatbotWidget() {
     } catch {
       sessionStorage.removeItem(PENDING_DRAFT_KEY);
     }
-  }, [location.pathname, isLoggedIn, isHiddenRoute]);
+  }, [location.pathname, isLoggedIn, isWidgetHidden]);
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !isWidgetHidden) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [messages, isOpen, isSending]);
+  }, [messages, isOpen, isSending, isWidgetHidden]);
 
-  if (isHiddenRoute) return null;
+  if (isWidgetHidden) return null;
 
   const handleAction = (action, msgBookingDraft = null) => {
     if (!action?.type) return;
@@ -321,7 +334,9 @@ export default function ChatbotWidget() {
                       setActiveDraftVoucher(msg.bookingDraft.voucherCode || '');
                     }}
                   >
-                    🎟️ Xem &amp; Xác nhận phiếu đặt vé ({msg.bookingDraft.movie?.title})
+                    {msg.bookingDraft.requiresSeatSelection
+                      ? `🪑 Mở sơ đồ chọn ghế & Xác nhận đặt vé (${msg.bookingDraft.movie?.title})`
+                      : `🎟️ Xem & Xác nhận phiếu đặt vé (${msg.bookingDraft.movie?.title})`}
                   </button>
                 )}
 

@@ -87,14 +87,12 @@ export const recommendMoviesByMoodAndFilters = (movies = [], slots = {}) => {
     if (!appliedLabel) appliedLabel = slots.mood.label;
   }
 
-  const scored = pool.map((movie) => {
+  const scored = pool.map((movie, rankIndex) => {
     const movieGenres = (movie.genres || []).map((g) => normalizeSimple(g));
-    let score = Number(movie.averageRating) || 0;
     const matchedGenres = [];
 
     for (const g of targetGenres) {
       if (movieGenres.includes(g)) {
-        score += 10;
         matchedGenres.push(g);
       }
     }
@@ -106,10 +104,20 @@ export const recommendMoviesByMoodAndFilters = (movies = [], slots = {}) => {
       reason = `Bộ phim nổi bật thuộc dòng ${movie.genres.join(', ')} đang chiếu tại rạp.`;
     }
 
-    return { movie, score, matchCount: matchedGenres.length, reason };
+    return {
+      movie,
+      rankIndex,
+      score: Number(movie.averageRating) || 0,
+      matchCount: matchedGenres.length,
+      reason,
+    };
   });
 
-  scored.sort((a, b) => b.score - a.score);
+  scored.sort((a, b) => {
+    if (b.matchCount !== a.matchCount) return b.matchCount - a.matchCount;
+    if (a.rankIndex !== b.rankIndex) return a.rankIndex - b.rankIndex;
+    return b.score - a.score;
+  });
 
   const strictMatches = targetGenres.size > 0 ? scored.filter((s) => s.matchCount > 0) : scored;
   const finalSelection = strictMatches.length > 0 ? strictMatches : scored;

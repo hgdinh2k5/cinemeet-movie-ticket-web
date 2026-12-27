@@ -446,23 +446,29 @@ export class CinemaDataAdapter {
   }
 
   /**
-   * Read-only ranking of Top N NOW_SHOWING movies by net confirmed ticket revenue
-   * (excluding combo concessions and excluding PENDING/CANCELLED bookings).
-   * Falls back to newest released NOW_SHOWING movies when no tickets have been sold yet.
+   * Read-only unified ranking of ALL NOW_SHOWING movies:
+   * 1. Confirmed ticket sales revenue descending (excluding PENDING/CANCELLED & combos)
+   * 2. Confirmed ticket count descending
+   * 3. Effective release date descending (or latest upcoming showtime date if no releaseDate),
+   *    e.g., 21/12/2026 prioritized before 20/12/2026
+   * 4. Latest upcoming showtime timestamp descending
+   * 5. createdAt descending
+   * 6. averageRating descending
    */
-  async getTopHotMovies(limit = 5) {
-    const safeLimit = Math.max(1, Math.min(Number(limit) || 5, 10));
+  async getRankedNowShowingMovies(ctx = { now: new Date() }) {
+    const now = ctx?.now ? new Date(ctx.now) : new Date();
     const confirmedStatuses = [TicketStatus.CONFIRMED, TicketStatus.ISSUED, TicketStatus.USED];
 
     let nowShowingMovies = [];
     const statsByMovieId = new Map();
+    const latestShowtimeByMovieId = new Map();
 
     if (this.mockStore) {
       nowShowingMovies = (this.mockStore.movies || [])
         .filter((m) => m.status === MovieStatus.NOW_SHOWING)
         .map(mapMovie);
       if (nowShowingMovies.length === 0) {
-        return { rankingMode: 'EMPTY', hasSalesData: false, soldMoviesCount: 0, movies: [] };
+        return { movies: [], hasSalesData: false, soldMoviesCount: 0 };
       }
 
       const nowIds = new Set(nowShowingMovies.map((m) => m.id));
@@ -472,6 +478,16 @@ export class CinemaDataAdapter {
       const bookingMap = new Map(
         (this.mockStore.bookings || []).map((b) => [String(b.id || b._id || b.bookingId), b])
       );
+
+      for (const st of this.mockStore.showtimes || []) {
+        if (st.status !== ShowtimeStatus.AVAILABLE) continue;
+        const stTs = new Date(st.startTime).getTime();
+        if (!Number.isFinite(stTs) || stTs <= now.getTime()) continue;
+        const movieId = String(st.movieId || st.movie);
+        if (!nowIds.has(movieId)) continue;
+        const prev = latestShowtimeByMovieId.get(movieId) || 0;
+        if (stTs > prev) latestShowtimeByMovieId.set(movieId, stTs);
+      }
 
       // Group confirmed tickets by movie + booking so discountAmount is subtracted once per booking
       const groups = new Map();
@@ -509,48 +525,65 @@ export class CinemaDataAdapter {
         .lean();
       nowShowingMovies = movieDocs.map(mapMovie);
       if (nowShowingMovies.length === 0) {
-        return { rankingMode: 'EMPTY', hasSalesData: false, soldMoviesCount: 0, movies: [] };
+        return { movies: [], hasSalesData: false, soldMoviesCount: 0 };
       }
 
       const movieObjectIds = movieDocs.map((m) => m._id);
-      const aggRows = await Ticket.aggregate([
-        { $match: { status: { $in: confirmedStatuses } } },
-        { $lookup: { from: 'showtimes', localField: 'showtime', foreignField: '_id', as: 'st' } },
-        { $unwind: '$st' },
-        { $match: { 'st.movie': { $in: movieObjectIds } } },
-        { $lookup: { from: 'bookings', localField: 'booking', foreignField: '_id', as: 'b' } },
-        { $unwind: { path: '$b', preserveNullAndEmptyArrays: true } },
-        {
-          $group: {
-            _id: { movie: '$st.movie', booking: '$booking' },
-            ticketCount: { $sum: 1 },
-            basePrice: { $first: '$st.basePrice' },
-            discountAmount: { $first: '$b.discountAmount' },
-          },
-        },
-        {
-          $project: {
-            ticketCount: 1,
-            netTicketRevenue: {
-              $max: [
-                0,
-                {
-                  $subtract: [
-                    { $multiply: ['$ticketCount', { $ifNull: ['$basePrice', 0] }] },
-                    { $ifNull: ['$discountAmount', 0] },
-                  ],
-                },
-              ],
+      const [aggRows, showtimeAgg] = await Promise.all([
+        Ticket.aggregate([
+          { $match: { status: { $in: confirmedStatuses } } },
+          { $lookup: { from: 'showtimes', localField: 'showtime', foreignField: '_id', as: 'st' } },
+          { $unwind: '$st' },
+          { $match: { 'st.movie': { $in: movieObjectIds } } },
+          { $lookup: { from: 'bookings', localField: 'booking', foreignField: '_id', as: 'b' } },
+          { $unwind: { path: '$b', preserveNullAndEmptyArrays: true } },
+          {
+            $group: {
+              _id: { movie: '$st.movie', booking: '$booking' },
+              ticketCount: { $sum: 1 },
+              basePrice: { $first: '$st.basePrice' },
+              discountAmount: { $first: '$b.discountAmount' },
             },
           },
-        },
-        {
-          $group: {
-            _id: '$_id.movie',
-            ticketRevenue: { $sum: '$netTicketRevenue' },
-            ticketsSold: { $sum: '$ticketCount' },
+          {
+            $project: {
+              ticketCount: 1,
+              netTicketRevenue: {
+                $max: [
+                  0,
+                  {
+                    $subtract: [
+                      { $multiply: ['$ticketCount', { $ifNull: ['$basePrice', 0] }] },
+                      { $ifNull: ['$discountAmount', 0] },
+                    ],
+                  },
+                ],
+              },
+            },
           },
-        },
+          {
+            $group: {
+              _id: '$_id.movie',
+              ticketRevenue: { $sum: '$netTicketRevenue' },
+              ticketsSold: { $sum: '$ticketCount' },
+            },
+          },
+        ]),
+        Showtime.aggregate([
+          {
+            $match: {
+              status: ShowtimeStatus.AVAILABLE,
+              startTime: { $gt: now },
+              movie: { $in: movieObjectIds },
+            },
+          },
+          {
+            $group: {
+              _id: '$movie',
+              latestShowtime: { $max: '$startTime' },
+            },
+          },
+        ]),
       ]);
 
       for (const row of aggRows) {
@@ -559,11 +592,28 @@ export class CinemaDataAdapter {
           ticketsSold: Number(row.ticketsSold) || 0,
         });
       }
+      for (const row of showtimeAgg) {
+        if (row.latestShowtime) {
+          latestShowtimeByMovieId.set(row._id.toString(), new Date(row.latestShowtime).getTime());
+        }
+      }
     }
 
-    const compareNewest = (a, b) => {
-      const relDiff = new Date(b.releaseDate || 0).getTime() - new Date(a.releaseDate || 0).getTime();
-      if (relDiff !== 0) return relDiff;
+    const getEffectiveDateTs = (m) => {
+      if (m.releaseDate) {
+        const ts = new Date(m.releaseDate).getTime();
+        if (Number.isFinite(ts)) return ts;
+      }
+      return m.latestShowtimeTs || 0;
+    };
+
+    const compareRanked = (a, b) => {
+      if (b.ticketRevenue !== a.ticketRevenue) return b.ticketRevenue - a.ticketRevenue;
+      if (b.ticketsSold !== a.ticketsSold) return b.ticketsSold - a.ticketsSold;
+      const dateDiff = getEffectiveDateTs(b) - getEffectiveDateTs(a);
+      if (dateDiff !== 0) return dateDiff;
+      const stDiff = (b.latestShowtimeTs || 0) - (a.latestShowtimeTs || 0);
+      if (stDiff !== 0) return stDiff;
       const createdDiff = new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
       if (createdDiff !== 0) return createdDiff;
       return (Number(b.averageRating) || 0) - (Number(a.averageRating) || 0);
@@ -575,43 +625,37 @@ export class CinemaDataAdapter {
         ...m,
         ticketRevenue: stat.ticketRevenue,
         ticketsSold: stat.ticketsSold,
+        latestShowtimeTs: latestShowtimeByMovieId.get(m.id) || 0,
         hasSales: stat.ticketRevenue > 0 || stat.ticketsSold > 0,
       };
     });
 
-    const hasSalesData = enriched.some((m) => m.hasSales);
-
-    if (!hasSalesData) {
-      const topNewest = [...enriched]
-        .sort(compareNewest)
-        .slice(0, safeLimit)
-        .map((m, idx) => ({ ...m, rank: idx + 1 }));
-      return {
-        rankingMode: 'NEWEST_RELEASED',
-        hasSalesData: false,
-        soldMoviesCount: 0,
-        movies: topNewest,
-      };
-    }
-
-    const soldMovies = enriched
-      .filter((m) => m.hasSales)
-      .sort((a, b) => {
-        if (b.ticketRevenue !== a.ticketRevenue) return b.ticketRevenue - a.ticketRevenue;
-        if (b.ticketsSold !== a.ticketsSold) return b.ticketsSold - a.ticketsSold;
-        return compareNewest(a, b);
-      });
-
-    const unsoldMovies = enriched.filter((m) => !m.hasSales).sort(compareNewest);
-    const ranked = [...soldMovies, ...unsoldMovies]
-      .slice(0, safeLimit)
-      .map((m, idx) => ({ ...m, rank: idx + 1 }));
+    const ranked = enriched.sort(compareRanked).map((m, idx) => ({ ...m, rank: idx + 1 }));
+    const soldMoviesCount = ranked.filter((m) => m.hasSales).length;
 
     return {
-      rankingMode: 'TOP_REVENUE',
-      hasSalesData: true,
-      soldMoviesCount: soldMovies.length,
       movies: ranked,
+      hasSalesData: soldMoviesCount > 0,
+      soldMoviesCount,
+    };
+  }
+
+  /**
+   * Read-only ranking of Top N NOW_SHOWING movies by net confirmed ticket revenue
+   * (excluding combo concessions and excluding PENDING/CANCELLED bookings).
+   * Falls back to newest released/scheduled NOW_SHOWING movies when no tickets have been sold yet.
+   */
+  async getTopHotMovies(limit = 5, ctx = { now: new Date() }) {
+    const safeLimit = Math.max(1, Math.min(Number(limit) || 5, 10));
+    const { movies, hasSalesData, soldMoviesCount } = await this.getRankedNowShowingMovies(ctx);
+    if (movies.length === 0) {
+      return { rankingMode: 'EMPTY', hasSalesData: false, soldMoviesCount: 0, movies: [] };
+    }
+    return {
+      rankingMode: hasSalesData ? 'TOP_REVENUE' : 'NEWEST_RELEASED',
+      hasSalesData,
+      soldMoviesCount,
+      movies: movies.slice(0, safeLimit),
     };
   }
 

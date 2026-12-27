@@ -148,11 +148,24 @@ export const getShowtimeSeats = async (showtimeId) => {
 export const checkout = async (request, req) => {
   let customer = null;
   if (req?.user?.email) {
-    customer = await User.findOne({ email: req.user.email });
+    customer = await User.findOne({ email: String(req.user.email).trim().toLowerCase() });
   }
-  if (!customer && request.customerId) {
-    customer = (await Customer.findById(request.customerId)) || (await User.findById(request.customerId));
-    if (!customer) throw new ApiError(404, 'Không tìm thấy khách hàng');
+  const cleanCustomerId = request?.customerId ? String(request.customerId).trim() : '';
+  if (!customer && cleanCustomerId && mongoose.Types.ObjectId.isValid(cleanCustomerId)) {
+    customer =
+      (await Customer.findById(cleanCustomerId)) || (await User.findById(cleanCustomerId));
+  }
+  if (!customer && request?.customerEmail) {
+    customer = await User.findOne({
+      email: String(request.customerEmail).trim().toLowerCase(),
+    });
+  }
+  if (!customer && cleanCustomerId) {
+    console.warn('[Checkout] Invalid or unknown customerId:', cleanCustomerId);
+    throw new ApiError(
+      401,
+      'Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại để thanh toán.'
+    );
   }
   if (!customer) {
     customer = await Customer.findOne();
@@ -165,17 +178,42 @@ export const checkout = async (request, req) => {
     }
   }
 
-  const showtime = await Showtime.findById(request.showtimeId);
+  const cleanShowtimeId = String(request?.showtimeId || '').trim();
+  if (!mongoose.Types.ObjectId.isValid(cleanShowtimeId)) {
+    console.warn('[Checkout] Invalid showtimeId:', request?.showtimeId);
+    throw new ApiError(400, 'Mã suất chiếu không hợp lệ. Vui lòng chọn lại suất chiếu.');
+  }
+
+  const showtime = await Showtime.findById(cleanShowtimeId);
   if (!showtime) throw new ApiError(404, 'Không tìm thấy suất chiếu');
 
-  const requestedSeatIds = (request.seatIds || []).map(String);
+  const rawSeatIds = Array.isArray(request?.seatIds) ? request.seatIds : [];
+  const requestedSeatIds = [
+    ...new Set(
+      rawSeatIds
+        .map((s) => (s && typeof s === 'object' ? String(s.id || s._id || '').trim() : String(s || '').trim()))
+        .filter(Boolean)
+    ),
+  ];
+  if (requestedSeatIds.length === 0) {
+    throw new ApiError(400, 'Vui lòng chọn ít nhất 1 ghế ngồi.');
+  }
+  const invalidSeatIds = requestedSeatIds.filter((id) => !mongoose.Types.ObjectId.isValid(id));
+  if (invalidSeatIds.length > 0) {
+    console.warn('[Checkout] Invalid seatIds:', invalidSeatIds);
+    throw new ApiError(
+      400,
+      'Mã ghế ngồi không hợp lệ. Vui lòng bấm "Làm mới sơ đồ" và chọn lại ghế.'
+    );
+  }
+
   const seats = await Seat.find({ _id: { $in: requestedSeatIds } });
   if (seats.length !== requestedSeatIds.length) {
     throw new ApiError(400, 'Một số ghế không hợp lệ');
   }
 
   const bookedTickets = await Ticket.find({
-    showtime: request.showtimeId,
+    showtime: cleanShowtimeId,
     status: { $in: [TicketStatus.CONFIRMED, TicketStatus.ISSUED, TicketStatus.USED] },
   });
   const alreadyBookedSet = new Set(bookedTickets.map((t) => t.seat.toString()));
@@ -190,10 +228,17 @@ export const checkout = async (request, req) => {
 
   if (Array.isArray(request.combos) && request.combos.length > 0) {
     for (const item of request.combos) {
-      if (item.quantity && item.quantity > 0 && item.comboId) {
-        const combo = await Combo.findById(item.comboId);
+      if (item && Number(item.quantity) > 0) {
+        const cleanComboId = String(item.comboId || item.id || item._id || '').trim();
+        if (!cleanComboId) continue;
+        if (!mongoose.Types.ObjectId.isValid(cleanComboId)) {
+          console.warn('[Checkout] Invalid comboId:', cleanComboId);
+          throw new ApiError(400, 'Mã combo bắp nước không hợp lệ. Vui lòng chọn lại combo.');
+        }
+
+        const combo = await Combo.findById(cleanComboId);
         if (!combo) {
-          throw new ApiError(404, `Không tìm thấy combo ID: ${item.comboId}`);
+          throw new ApiError(404, `Không tìm thấy combo ID: ${cleanComboId}`);
         }
         if (!combo.isActive) {
           throw new ApiError(400, `Combo ${combo.name} hiện đang ngừng bán`);

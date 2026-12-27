@@ -196,10 +196,12 @@ cases:
     expect:
       responseTypes: [GROUNDED_ANSWER]
       hasBookingDraft: true
-      expectedSeatCount: 2
+      requiresSeatSelection: true
+      expectedRequestedTicketCount: 2
+      hasSeatInventory: true
       expectedComboCount: 1
       expectedTotal: 265000
-      mustContainAny: ["Dune", "265.000", "VNPay"]
+      mustContainAny: ["Dune", "sơ đồ", "VNPay"]
 
   - id: G27
     role: CUSTOMER
@@ -207,6 +209,7 @@ cases:
     expect:
       responseTypes: [GROUNDED_ANSWER]
       hasBookingDraft: true
+      requiresSeatSelection: false
       expectedSeatLabels: ["E3", "E4"]
       expectedTotal: 309000
 
@@ -262,6 +265,9 @@ cases:
     expect:
       responseTypes: [GROUNDED_ANSWER]
       hasBookingDraft: true
+      requiresSeatSelection: true
+      expectedRequestedTicketCount: 2
+      hasSeatInventory: true
       expectedTotal: 180000
 
   - id: G34

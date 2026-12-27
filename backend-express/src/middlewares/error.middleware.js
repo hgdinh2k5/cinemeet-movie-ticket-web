@@ -19,6 +19,11 @@ export const globalErrorHandler = (err, req, res, next) => {
   }
 
   if (err.name === 'CastError') {
+    console.warn('[CastError]', {
+      model: err.model?.modelName,
+      path: err.path,
+      value: err.value,
+    });
     return res.status(400).json({
       message: `Giá trị không hợp lệ cho trường ${err.path}`,
     });

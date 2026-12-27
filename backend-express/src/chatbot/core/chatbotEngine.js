@@ -190,7 +190,7 @@ export class ChatbotEngine {
       return this.#finalize({ ...deterministicReply, responseType: 'GROUNDED_ANSWER' }, nextSlots);
     }
 
-    if (['POLICY_AGE', 'POLICY_REFUND', 'PAYMENT', 'ACCOUNT', 'BOOKING_HOWTO', 'CINEMEET_INFO', 'WEBSITE_FEATURES'].includes(route.topic)) {
+    if (['POLICY_AGE', 'POLICY_REFUND', 'PAYMENT', 'ACCOUNT', 'BOOKING_HOWTO', 'CINEMEET_INFO', 'WEBSITE_FEATURES', 'GLOSSARY'].includes(route.topic)) {
       const faq = this.retriever.findBestFaq({
         query: cleanText,
         topic: route.topic,
@@ -210,10 +210,49 @@ export class ChatbotEngine {
     }
 
     if (!deterministicReply) {
+      if (route.topic === 'MOVIES_MORE' || route.topic === 'MOVIES_LIST_REMAINING') {
+        // Safety net: also scan recent model turns in history for already-listed movie titles
+        const modelHistoryText = (Array.isArray(history) ? history : [])
+          .filter((h) => h && (h.role === 'model' || h.role === 'assistant') && typeof h.text === 'string')
+          .slice(-6)
+          .map((h) => normalizeSimple(h.text))
+          .join('\n');
+
+        if (modelHistoryText) {
+          const histExcludeSet = new Set((slots.excludeMovieIds || []).map(String));
+          for (const m of catalog.movies || []) {
+            const normTitle = normalizeSimple(m.title || '');
+            if (!normTitle) continue;
+            if (normTitle === 'mai') {
+              if (
+                /(?:^|[\n•*-]\s*)(?:top\s*\d+\s*:\s*)?mai\b|\bphim mai\b/.test(modelHistoryText)
+              ) {
+                histExcludeSet.add(String(m.id));
+              }
+            } else if (normTitle.length >= 3 && modelHistoryText.includes(normTitle)) {
+              histExcludeSet.add(String(m.id));
+            }
+          }
+          slots.excludeMovieIds = [...histExcludeSet];
+        }
+      }
+
       if (route.topic === 'MOVIES_LIST_REMAINING') {
-        deterministicReply = listRemainingMoviesHandler({ catalog, previousSlots });
+        deterministicReply = await listRemainingMoviesHandler({
+          adapter: this.adapter,
+          ctx,
+          catalog,
+          slots,
+          previousSlots,
+        });
       } else if (route.topic === 'MOVIES_MORE') {
-        deterministicReply = moreMoviesHandler({ catalog, slots, previousSlots });
+        deterministicReply = await moreMoviesHandler({
+          adapter: this.adapter,
+          ctx,
+          catalog,
+          slots,
+          previousSlots,
+        });
         if (deterministicReply?.resetShown) {
           nextSlots.shownMovieIds = [];
           nextSlots.shownMovieTitles = [];
@@ -233,7 +272,7 @@ export class ChatbotEngine {
           };
         }
       } else if (route.topic === 'MOOD_RECOMMEND' || route.intent === 'RECOMMEND') {
-        deterministicReply = recommendHandler({ catalog, slots });
+        deterministicReply = await recommendHandler({ adapter: this.adapter, ctx, catalog, slots });
         if (deterministicReply?.suggestedMovie && !nextSlots.movie) {
           nextSlots.movie = {
             id: deterministicReply.suggestedMovie.id,
@@ -259,18 +298,28 @@ export class ChatbotEngine {
       }
     }
 
-    // Track shown Movie IDs & titles for natural multi-turn follow-ups ("còn phim nào khác không?")
-    if (Array.isArray(deterministicReply?.cards) && deterministicReply.cards.length > 0 && !deterministicReply.resetShown) {
+    // Track ALL shown Movie IDs & titles (not just cards) for non-repeating multi-turn follow-ups
+    if (deterministicReply && !deterministicReply.resetShown) {
       const idSet = new Set(nextSlots.shownMovieIds || []);
       const titleSet = new Set(nextSlots.shownMovieTitles || []);
-      for (const c of deterministicReply.cards) {
+      for (const excludedId of slots.excludeMovieIds || []) {
+        if (route.topic === 'MOVIES_MORE' || route.topic === 'MOVIES_LIST_REMAINING') {
+          idSet.add(String(excludedId));
+        }
+      }
+      if (Array.isArray(deterministicReply.shownMovieIds)) {
+        for (const mid of deterministicReply.shownMovieIds) {
+          if (mid) idSet.add(String(mid));
+        }
+      }
+      for (const c of deterministicReply.cards || []) {
         if (c.entity === 'Movie' && c.id) {
           idSet.add(String(c.id));
           if (c.title) titleSet.add(c.title);
         }
       }
-      nextSlots.shownMovieIds = [...idSet].slice(-20);
-      nextSlots.shownMovieTitles = [...titleSet].slice(-20);
+      nextSlots.shownMovieIds = [...idSet].slice(-100);
+      nextSlots.shownMovieTitles = [...titleSet].slice(-100);
     }
 
     // Persist remaining movies offer for affirmative follow-up ("ok đề xuất đi")
@@ -385,7 +434,7 @@ export class ChatbotEngine {
                   cinema: { id: bookingDraft.cinema.id, name: bookingDraft.cinema.name },
                   date: bookingDraft.showtime.date,
                   timeRange: { exactTime: bookingDraft.showtime.time },
-                  ticketCount: bookingDraft.seats.length,
+                  ticketCount: bookingDraft.requestedTicketCount || bookingDraft.seats.length,
                   combos: bookingDraft.combos.map((c) => ({ comboId: c.comboId, name: c.name, quantity: c.quantity })),
                 }
               : nextSlots

@@ -55,9 +55,13 @@ export const handlePrepareBookingDraft = async ({ adapter, ctx, slots, catalog }
     };
   }
 
+  const effectiveTicketCount = resolved.requiresSeatSelection
+    ? resolved.requestedTicketCount
+    : resolved.seats.length;
+
   const quote = calculateCinemaQuote({
     basePrice: resolved.showtime.basePrice,
-    ticketCount: resolved.seats.length,
+    ticketCount: effectiveTicketCount,
     combos: resolved.combos,
     voucher: resolved.voucher,
   });
@@ -96,6 +100,9 @@ export const handlePrepareBookingDraft = async ({ adapter, ctx, slots, catalog }
       basePrice: resolved.showtime.basePrice,
     },
     seats: resolved.seats,
+    requestedTicketCount: effectiveTicketCount,
+    requiresSeatSelection: Boolean(resolved.requiresSeatSelection),
+    seatInventory: resolved.seatInventory || null,
     isAutoSelectedSeats: resolved.isAutoSelectedSeats,
     isSplitRows: resolved.isSplitRows,
     combos: quote.comboDetails,
@@ -120,21 +127,25 @@ export const handlePrepareBookingDraft = async ({ adapter, ctx, slots, catalog }
   // Attach draft onto context so LLM toolExecutor can return it to ChatbotEngine
   ctx.pendingBookingDraft = bookingDraft;
 
-  const seatSummary = resolved.seats.map((s) => s.label).join(', ');
   const comboSummary =
     quote.comboDetails.length > 0
       ? ` kèm ${quote.comboDetails.map((c) => `${c.quantity} x ${c.name}`).join(', ')}`
       : '';
-
-  const autoNote = resolved.isAutoSelectedSeats
-    ? ' (mình đã chọn sẵn giúp bạn vị trí ghế đẹp còn trống, bạn vẫn có thể đổi lại trên phiếu nhé)'
-    : '';
   const authNote =
     ctx.role === 'GUEST'
       ? ' Nếu chưa có tài khoản, bạn có thể tự đăng ký hoặc đăng nhập ngay từ biểu mẫu để giữ nguyên đơn vé này nhé!'
       : '';
 
-  const answer = `Mình đã chuẩn bị xong phiếu đặt vé phim ${resolved.movie.title} tại ${resolved.cinema.name} (${resolved.showtime.roomName}), suất ${resolved.showtime.time} ngày ${resolved.showtime.displayDate}, ghế ${seatSummary}${autoNote}${comboSummary}. Tạm tính: ${formatVnd(quote.estimatedTotal)}. Bạn kiểm tra lại trên Form xác nhận và bấm thanh toán qua VNPay nhé!${authNote}`;
+  let answer;
+  let actionLabel;
+  if (resolved.requiresSeatSelection) {
+    answer = `Mình đã tiếp nhận yêu cầu đặt ${effectiveTicketCount} vé phim ${resolved.movie.title} tại ${resolved.cinema.name} (${resolved.showtime.roomName}), suất ${resolved.showtime.time} ngày ${resolved.showtime.displayDate}${comboSummary}. Phòng chiếu hiện còn ${resolved.seatInventory?.availableCount ?? 0} ghế trống — mình đã mở sơ đồ chỗ ngồi để bạn tự chọn ${effectiveTicketCount} ghế ưng ý (tạm tính ${formatVnd(quote.estimatedTotal)}), sau đó kiểm tra combo/voucher và bấm thanh toán qua VNPay nhé!${authNote}`;
+    actionLabel = 'Mở sơ đồ ghế & xác nhận đặt vé';
+  } else {
+    const seatSummary = resolved.seats.map((s) => s.label).join(', ');
+    answer = `Mình đã chuẩn bị xong phiếu đặt vé phim ${resolved.movie.title} tại ${resolved.cinema.name} (${resolved.showtime.roomName}), suất ${resolved.showtime.time} ngày ${resolved.showtime.displayDate}, ghế ${seatSummary}${comboSummary}. Tạm tính: ${formatVnd(quote.estimatedTotal)}. Bạn kiểm tra lại trên Form xác nhận và bấm thanh toán qua VNPay nhé!${authNote}`;
+    actionLabel = 'Mở phiếu xác nhận đặt vé';
+  }
 
   return {
     ready: true,
@@ -143,7 +154,7 @@ export const handlePrepareBookingDraft = async ({ adapter, ctx, slots, catalog }
     actions: [
       {
         type: 'OPEN_BOOKING_CONFIRM_FORM',
-        label: 'Mở phiếu xác nhận đặt vé',
+        label: actionLabel,
         params: { draftId },
       },
     ],
@@ -158,7 +169,7 @@ export const handlePrepareBookingDraft = async ({ adapter, ctx, slots, catalog }
       cinema: { id: resolved.cinema.id, name: resolved.cinema.name },
       date: resolved.showtime.date,
       timeRange: { exactTime: resolved.showtime.time, fromTime: null, toTime: null, isAmbiguousHour: false },
-      ticketCount: resolved.seats.length,
+      ticketCount: effectiveTicketCount,
       combos: quote.comboDetails.map((c) => ({ comboId: c.comboId, name: c.name, quantity: c.quantity })),
     },
   };

@@ -63,7 +63,10 @@ export const scoreNameMatch = (queryText, candidateText) => {
   }
   const recallQ = hitQ / qTokens.length;
 
-  const tokenScore = Math.max(recallC * 0.92, recallQ * 0.88);
+  const tokenScore = Math.max(
+    recallC * 0.92,
+    recallC >= 0.5 ? recallQ * 0.86 : recallQ * recallC * 1.1
+  );
   const editScore = stringSimilarity(q, c);
   return Math.max(tokenScore, editScore);
 };

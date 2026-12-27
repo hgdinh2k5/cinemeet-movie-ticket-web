@@ -269,6 +269,15 @@ const run = async () => {
     if (exp.hasBookingDraft !== undefined && Boolean(reply.bookingDraft) !== exp.hasBookingDraft) {
       errors.push(`hasBookingDraft=${Boolean(reply.bookingDraft)}, expected ${exp.hasBookingDraft}`);
     }
+    if (exp.requiresSeatSelection !== undefined && Boolean(reply.bookingDraft?.requiresSeatSelection) !== exp.requiresSeatSelection) {
+      errors.push(`requiresSeatSelection=${Boolean(reply.bookingDraft?.requiresSeatSelection)}, expected ${exp.requiresSeatSelection}`);
+    }
+    if (exp.expectedRequestedTicketCount !== undefined && reply.bookingDraft?.requestedTicketCount !== exp.expectedRequestedTicketCount) {
+      errors.push(`requestedTicketCount=${reply.bookingDraft?.requestedTicketCount}, expected ${exp.expectedRequestedTicketCount}`);
+    }
+    if (exp.hasSeatInventory !== undefined && ((reply.bookingDraft?.seatInventory?.seats?.length || 0) > 0) !== exp.hasSeatInventory) {
+      errors.push(`hasSeatInventory=${(reply.bookingDraft?.seatInventory?.seats?.length || 0) > 0}, expected ${exp.hasSeatInventory}`);
+    }
     if (exp.expectedSeatCount !== undefined && reply.bookingDraft?.seats?.length !== exp.expectedSeatCount) {
       errors.push(`seatCount=${reply.bookingDraft?.seats?.length}, expected ${exp.expectedSeatCount}`);
     }
@@ -510,6 +519,237 @@ const run = async () => {
   });
   assert.ok(turn3.answer.includes('Kung Fu Panda 4'), 'Turn 3 should suggest upcoming COMING_SOON movie when all NOW_SHOWING exhausted');
   console.log('  [PASS] G37b: Exhausted NOW_SHOWING gracefully offers COMING_SOON movies');
+
+  console.log('\n=== 6. KIỂM ĐỊNH HỒI QUY: "2 VÉ" KHÔNG KHỚP NHẦM "VỆ BINH DẢI NGÂN HÀ 2" (TEST E) ===');
+  const storeE = createMockStore();
+  storeE.movies = [
+    {
+      id: 'mufasa',
+      title: 'Mufasa: Vua Sư Tử',
+      englishTitle: 'Mufasa: The Lion King',
+      description: 'Hành trình trưởng thành của vua sư tử Mufasa.',
+      duration: 118,
+      ageRating: 'P',
+      status: MovieStatus.NOW_SHOWING,
+      releaseDate: '2026-12-20',
+      genres: ['Hoạt Hình'],
+    },
+    {
+      id: 'gotg2',
+      title: 'Vệ Binh Dải Ngân Hà 2',
+      englishTitle: 'Guardians of the Galaxy Vol. 2',
+      description: 'Nhóm Vệ Binh khám phá bí mật về nguồn gốc của Peter.',
+      duration: 137,
+      ageRating: 'T13',
+      status: MovieStatus.COMING_SOON,
+      releaseDate: '2027-01-01',
+      genres: ['Phiêu lưu'],
+    },
+  ];
+  storeE.cinemas = [storeE.cinemas[0]];
+  storeE.showtimes = [
+    {
+      id: 'st-mufasa-28',
+      movieId: 'mufasa',
+      cinemaId: 'c1',
+      roomId: 'room1',
+      startTime: '2026-12-28T11:00:00+07:00',
+      endTime: '2026-12-28T12:58:00+07:00',
+      basePrice: 85000,
+      status: ShowtimeStatus.AVAILABLE,
+    },
+    {
+      id: 'st-mufasa-29',
+      movieId: 'mufasa',
+      cinemaId: 'c1',
+      roomId: 'room1',
+      startTime: '2026-12-29T11:00:00+07:00',
+      endTime: '2026-12-29T12:58:00+07:00',
+      basePrice: 85000,
+      status: ShowtimeStatus.AVAILABLE,
+    },
+  ];
+  storeE.tickets = [];
+  const engineE = new ChatbotEngine({
+    knowledgeRepository: repo,
+    promptLoader,
+    adapter: new CinemaDataAdapter(storeE),
+    llmClient: { isEnabled: () => false },
+  });
+
+  const e1 = await engineE.answer({
+    message: 'Đặt vé phim Mufasa: Vua Sư Tử',
+    history: [],
+    ctx: await createRuntimeContext({ clock: () => FIXED_NOW }),
+  });
+  assert.strictEqual(e1.responseType, 'CLARIFY', 'Turn 1 must ask for showtime');
+  assert.ok(e1.activeSlots?.movie?.id === 'mufasa');
+
+  const e2 = await engineE.answer({
+    message: 'Đặt suất 11:00 ngày 28/12/2026',
+    history: [
+      { role: 'user', text: 'Đặt vé phim Mufasa: Vua Sư Tử' },
+      { role: 'model', text: e1.answer },
+    ],
+    ctx: await createRuntimeContext({
+      clock: () => FIXED_NOW,
+      clientContext: { lastSlots: e1.activeSlots },
+    }),
+  });
+  assert.strictEqual(e2.responseType, 'CLARIFY', 'Turn 2 must ask for ticket count');
+  assert.ok(e2.answer.includes('mấy vé'));
+
+  const e3 = await engineE.answer({
+    message: '2 vé',
+    history: [
+      { role: 'user', text: 'Đặt vé phim Mufasa: Vua Sư Tử' },
+      { role: 'model', text: e1.answer },
+      { role: 'user', text: 'Đặt suất 11:00 ngày 28/12/2026' },
+      { role: 'model', text: e2.answer },
+    ],
+    ctx: await createRuntimeContext({
+      clock: () => FIXED_NOW,
+      clientContext: { lastSlots: e2.activeSlots },
+    }),
+  });
+  assert.ok(!e3.answer.includes('Vệ Binh Dải Ngân Hà 2'), 'MUST NEVER mismatch "2 vé" to Vệ Binh Dải Ngân Hà 2');
+  assert.ok(e3.bookingDraft, 'Turn 3 MUST return bookingDraft');
+  assert.strictEqual(e3.bookingDraft.movie.id, 'mufasa');
+  assert.strictEqual(e3.bookingDraft.requiresSeatSelection, true, 'Must require interactive seat selection');
+  assert.strictEqual(e3.bookingDraft.requestedTicketCount, 2);
+  assert.strictEqual(e3.bookingDraft.seats.length, 0, 'Seats must remain empty until user clicks seat map');
+  assert.ok(e3.bookingDraft.seatInventory?.seats?.length > 0, 'Must include live seatInventory');
+  assert.strictEqual(e3.bookingDraft.pricing.estimatedTotal, 170000);
+  console.log('  [PASS] Test E: "2 vé" stays on Mufasa & opens interactive seat map with live seatInventory');
+
+  console.log('\n=== 7. KIỂM ĐỊNH THỨ TỰ ƯU TIÊN & THANG 3 BƯỚC KHÔNG TRÙNG LẶP (TEST F) ===');
+  const storeF = createMockStore();
+  storeF.movies = [
+    { id: 'f-sales', title: 'Phim Bán Chạy Nhất', status: MovieStatus.NOW_SHOWING, releaseDate: '2026-12-10', duration: 100, ageRating: 'P', genres: ['Hành Động'] },
+    { id: 'f-20', title: 'Phim Chiếu Ngày 20', status: MovieStatus.NOW_SHOWING, releaseDate: '2026-12-20', duration: 100, ageRating: 'P', genres: ['Hài Hước'] },
+    { id: 'f-21', title: 'Phim Chiếu Ngày 21', status: MovieStatus.NOW_SHOWING, releaseDate: '2026-12-21', duration: 100, ageRating: 'P', genres: ['Tình Cảm'] },
+    { id: 'f-19', title: 'Phim Chiếu Ngày 19', status: MovieStatus.NOW_SHOWING, releaseDate: '2026-12-19', duration: 100, ageRating: 'P', genres: ['Kinh Dị'] },
+    { id: 'f-18', title: 'Phim Chiếu Ngày 18', status: MovieStatus.NOW_SHOWING, releaseDate: '2026-12-18', duration: 100, ageRating: 'P', genres: ['Hoạt Hình'] },
+    { id: 'f-17', title: 'Phim Còn Lại A', status: MovieStatus.NOW_SHOWING, releaseDate: '2026-12-17', duration: 100, ageRating: 'P', genres: ['Hài Hước'] },
+    { id: 'f-16', title: 'Phim Còn Lại B', status: MovieStatus.NOW_SHOWING, releaseDate: '2026-12-16', duration: 100, ageRating: 'P', genres: ['Hành Động'] },
+    { id: 'f-15', title: 'Phim Còn Lại C', status: MovieStatus.NOW_SHOWING, releaseDate: '2026-12-15', duration: 100, ageRating: 'P', genres: ['Tình Cảm'] },
+    { id: 'f-soon-1', title: 'Bom Tấn Sắp Ra 1', status: MovieStatus.COMING_SOON, releaseDate: '2027-01-10', duration: 115, ageRating: 'T13', genres: ['Hành Động'] },
+    { id: 'f-soon-2', title: 'Bom Tấn Sắp Ra 2', status: MovieStatus.COMING_SOON, releaseDate: '2027-01-20', duration: 120, ageRating: 'P', genres: ['Hoạt Hình'] },
+  ];
+  storeF.showtimes = [
+    { id: 'st-fsales', movieId: 'f-sales', cinemaId: 'c1', roomId: 'room1', startTime: '2026-12-27T19:00:00+07:00', endTime: '2026-12-27T20:40:00+07:00', basePrice: 100000, status: ShowtimeStatus.AVAILABLE },
+  ];
+  storeF.tickets = [
+    { id: 'tf1', showtimeId: 'st-fsales', seatId: 'seat-A1', bookingId: 'bf1', status: TicketStatus.CONFIRMED },
+    { id: 'tf2', showtimeId: 'st-fsales', seatId: 'seat-A2', bookingId: 'bf1', status: TicketStatus.CONFIRMED },
+  ];
+  const engineF = new ChatbotEngine({
+    knowledgeRepository: repo,
+    promptLoader,
+    adapter: new CinemaDataAdapter(storeF),
+    llmClient: { isEnabled: () => false },
+  });
+
+  // Turn 1: Top 5 NOW_SHOWING sorted by sales first -> newest date (21 before 20)
+  const f1 = await engineF.answer({
+    message: 'tôi muốn đi coi phim',
+    history: [],
+    ctx: await createRuntimeContext({ clock: () => FIXED_NOW }),
+  });
+  const idxSales = f1.answer.indexOf('Phim Bán Chạy Nhất');
+  const idx21 = f1.answer.indexOf('Phim Chiếu Ngày 21');
+  const idx20 = f1.answer.indexOf('Phim Chiếu Ngày 20');
+  assert.ok(idxSales >= 0 && idx21 > idxSales && idx20 > idx21, 'Priority MUST be: sales first -> 21/12 before 20/12');
+  assert.ok(!f1.answer.includes('Bom Tấn Sắp Ra'), 'Turn 1 MUST NOT mix COMING_SOON movies');
+  assert.ok(!f1.answer.toLowerCase().includes('doanh thu'), 'Must NOT leak revenue logic');
+
+  // Turn 2 (with lastSlots): lists ALL 3 remaining NOW_SHOWING with ZERO duplicates
+  const f2 = await engineF.answer({
+    message: 'còn phim nào khác ngoài mấy phim kể trên không',
+    history: [
+      { role: 'user', text: 'tôi muốn đi coi phim' },
+      { role: 'model', text: f1.answer },
+    ],
+    ctx: await createRuntimeContext({
+      clock: () => FIXED_NOW,
+      clientContext: { lastSlots: f1.activeSlots },
+    }),
+  });
+  for (const title of ['Phim Còn Lại A', 'Phim Còn Lại B', 'Phim Còn Lại C']) {
+    assert.ok(f2.answer.includes(title), `Turn 2 MUST list remaining NOW_SHOWING movie: ${title}`);
+  }
+  for (const title of ['Phim Bán Chạy Nhất', 'Phim Chiếu Ngày 21', 'Phim Chiếu Ngày 20', 'Phim Chiếu Ngày 19', 'Phim Chiếu Ngày 18']) {
+    assert.ok(!f2.answer.includes(title), `Turn 2 MUST NOT repeat already-shown movie: ${title}`);
+  }
+  assert.ok(!f2.answer.includes('Bom Tấn Sắp Ra'), 'Turn 2 MUST NOT show COMING_SOON while NOW_SHOWING remain');
+
+  // Turn 2b (history-only safety net with empty lastSlots): STILL ZERO duplicates!
+  const f2b = await engineF.answer({
+    message: 'còn phim nào khác ngoài mấy phim kể trên không',
+    history: [
+      { role: 'user', text: 'tôi muốn đi coi phim' },
+      { role: 'model', text: f1.answer },
+    ],
+    ctx: await createRuntimeContext({ clock: () => FIXED_NOW, clientContext: { lastSlots: null } }),
+  });
+  assert.ok(f2b.answer.includes('Phim Còn Lại A') && f2b.answer.includes('Phim Còn Lại B') && f2b.answer.includes('Phim Còn Lại C'));
+  assert.ok(!f2b.answer.includes('Phim Chiếu Ngày 21'), 'History safety net MUST exclude Turn 1 movies even without lastSlots');
+
+  // Turn 3: All NOW_SHOWING exhausted -> enticing COMING_SOON copy
+  const f3 = await engineF.answer({
+    message: 'còn phim nào nữa không',
+    history: [
+      { role: 'user', text: 'tôi muốn đi coi phim' },
+      { role: 'model', text: f1.answer },
+      { role: 'user', text: 'còn phim nào khác ngoài mấy phim kể trên không' },
+      { role: 'model', text: f2.answer },
+    ],
+    ctx: await createRuntimeContext({
+      clock: () => FIXED_NOW,
+      clientContext: { lastSlots: f2.activeSlots },
+    }),
+  });
+  assert.ok(f3.answer.includes('Bom Tấn Sắp Ra 1') && f3.answer.includes('Bom Tấn Sắp Ra 2'));
+  assert.ok(f3.answer.toLowerCase().includes('quay lại') && f3.answer.toLowerCase().includes('khởi chiếu'), 'Must use enticing premiere-return copy');
+  assert.ok(!f3.answer.toLowerCase().includes('đặt vé phim này không'), 'Must NOT invite immediate booking for COMING_SOON');
+  console.log('  [PASS] Test F: Priority ranking (sales > 21/12 > 20/12), 3-step zero-duplicate ladder, history safety net & enticing COMING_SOON copy');
+
+  console.log('\n=== 8. KIỂM ĐỊNH GIẢI THÍCH THUẬT NGỮ & CHỐNG KHỚP NHẦM CINEMEET (TEST G) ===');
+  const glossaryCases = [
+    { msg: 'nhãn P là gì vậy', mustContain: ['Phổ thông', 'mọi lứa tuổi'], mustNotContain: ['CineMeet'] },
+    { msg: 'nhãn K là gì?', mustContain: ['dưới 13 tuổi', 'giám hộ'], mustNotContain: ['CineMeet'] },
+    { msg: 'nhãn T16 là gì', mustContain: ['16 tuổi'], mustNotContain: ['CineMeet'] },
+    { msg: 'phòng IMAX là gì?', mustContain: ['IMAX'], mustNotContain: ['CineMeet'] },
+    { msg: 'ghế VIP khác ghế thường thế nào?', mustContain: ['VIP', 'trung tâm'], mustNotContain: ['CineMeet'] },
+    { msg: 'ghế đang giữ trên sơ đồ là sao?', mustContain: ['15 phút'], mustNotContain: ['CineMeet'] },
+    { msg: 'phụ đề khác lồng tiếng như thế nào?', mustContain: ['Phụ đề', 'Lồng tiếng'], mustNotContain: ['CineMeet'] },
+    { msg: 'phiếu xác nhận đặt vé là gì?', mustContain: ['chưa trừ tiền', 'VNPay'], mustNotContain: ['CineMeet'] },
+    { msg: 'tạm tính là gì?', mustContain: ['Tạm tính', 'voucher'], mustNotContain: ['CineMeet'] },
+    { msg: 'voucher là gì?', mustContain: ['ưu đãi', 'VNPay'], mustNotContain: ['CineMeet'] },
+    { msg: 'nhận combo bắp nước ở đâu?', mustContain: ['quầy', 'mã vé'], mustNotContain: ['CineMeet'] },
+    { msg: 'phim sắp chiếu là gì?', mustContain: ['chưa mở bán', 'khởi chiếu'], mustNotContain: ['CineMeet'] },
+    { msg: 'trailer là gì?', mustContain: ['Trailer'], mustNotContain: ['CineMeet'] },
+  ];
+  for (const gc of glossaryCases) {
+    const gReply = await engine.answer({
+      message: gc.msg,
+      history: [],
+      ctx: await createRuntimeContext({ clock: () => FIXED_NOW }),
+    });
+    for (const kw of gc.mustContain) {
+      assert.ok(
+        gReply.answer.toLowerCase().includes(kw.toLowerCase()),
+        `Glossary "${gc.msg}" missing "${kw}" -> got: "${gReply.answer}"`
+      );
+    }
+    for (const bad of gc.mustNotContain) {
+      assert.ok(
+        !gReply.answer.toLowerCase().includes(bad.toLowerCase()),
+        `Glossary "${gc.msg}" MUST NOT contain "${bad}" -> got: "${gReply.answer}"`
+      );
+    }
+  }
+  console.log(`  [PASS] Test G: All ${glossaryCases.length}/${glossaryCases.length} glossary/terminology explanations accurate & zero CineMeet false matches`);
 
   console.log(`\n=== KẾT QUẢ: ${passed}/${cases.length} PASS, ${failed} FAIL ===`);
   if (failed > 0) process.exit(1);

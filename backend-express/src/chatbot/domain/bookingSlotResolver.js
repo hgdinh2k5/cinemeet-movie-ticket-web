@@ -336,7 +336,7 @@ export const resolveBookingParameters = async ({
     });
   }
 
-  // 7. Pick or validate seats from live inventory
+  // 7. Fetch live seat inventory for the chosen showtime
   const inventory = await adapter.getShowtimeSeatInventory(selectedShowtime.id, ctx);
   if (!inventory) {
     return {
@@ -345,6 +345,57 @@ export const resolveBookingParameters = async ({
     };
   }
 
+  const seatInventoryPayload = {
+    seats: inventory.seats,
+    bookedSeatIds: inventory.bookedSeatIds,
+    heldSeatIds: inventory.heldSeatIds,
+    totalSeats: inventory.totalSeats,
+    availableCount: inventory.availableCount,
+  };
+
+  // Optional voucher preview
+  let appliedVoucher = null;
+  if (params.voucherCode) {
+    appliedVoucher =
+      (loadedCatalog.vouchers || []).find(
+        (v) => v.code?.toUpperCase() === String(params.voucherCode).toUpperCase()
+      ) || null;
+  }
+
+  // Case 1: User gave ticketCount WITHOUT explicit seat labels -> open interactive seat map
+  if (seatLabels.length === 0) {
+    if (inventory.availableCount < ticketCount) {
+      return {
+        status: 'NOT_ENOUGH_SEATS',
+        movie: selectedMovie,
+        cinema: selectedCinema,
+        showtime: selectedShowtime,
+        message: `Suất ${selectedShowtime.time} ngày ${selectedShowtime.displayDate} chỉ còn ${inventory.availableCount} ghế trống, chưa đủ ${ticketCount} vé. Bạn muốn chọn suất khác không?`,
+        quickReplies: cinemaShowtimes
+          .filter((st) => st.id !== selectedShowtime.id)
+          .slice(0, 3)
+          .map((st) => `Đặt suất ${st.time} ngày ${st.displayDate}`),
+      };
+    }
+
+    return {
+      status: 'READY',
+      movie: selectedMovie,
+      cinema: selectedCinema,
+      showtime: inventory.showtime,
+      seats: [],
+      requestedTicketCount: ticketCount,
+      requiresSeatSelection: true,
+      isAutoSelectedSeats: false,
+      isSplitRows: false,
+      seatInventory: seatInventoryPayload,
+      combos: resolvedCombos,
+      voucher: appliedVoucher,
+      asOf: inventory.asOf,
+    };
+  }
+
+  // Case 2: User specified explicit seat labels -> validate against live inventory
   const seatResult = pickOrValidateSeats({
     inventorySeats: inventory.seats,
     requestedSeatLabels: seatLabels,
@@ -389,23 +440,17 @@ export const resolveBookingParameters = async ({
     };
   }
 
-  // Optional voucher preview
-  let appliedVoucher = null;
-  if (params.voucherCode) {
-    appliedVoucher =
-      (loadedCatalog.vouchers || []).find(
-        (v) => v.code?.toUpperCase() === String(params.voucherCode).toUpperCase()
-      ) || null;
-  }
-
   return {
     status: 'READY',
     movie: selectedMovie,
     cinema: selectedCinema,
     showtime: inventory.showtime,
     seats: seatResult.seats,
+    requestedTicketCount: seatResult.seats.length,
+    requiresSeatSelection: false,
     isAutoSelectedSeats: seatResult.isAutoSelectedSeats,
     isSplitRows: Boolean(seatResult.isSplitRows),
+    seatInventory: seatInventoryPayload,
     combos: resolvedCombos,
     voucher: appliedVoucher,
     asOf: inventory.asOf,

@@ -1,4 +1,11 @@
-import { normalizeSimple, tokenize } from '../nlu/textNormalizer.js';
+import { containsPhrase, normalizeSimple, tokenize } from '../nlu/textNormalizer.js';
+
+const FAQ_STOP_WORDS = new Set([
+  'la', 'gi', 'vay', 'nhi', 'a', 'the', 'nao', 'nhu', 'co', 'khong',
+  'duoc', 'cho', 'hoi', 'minh', 'toi', 'ban', 'cua', 'o', 'dau', 'sao',
+  'nay', 'do', 'kia', 'mot', 'cac', 'nhung', 'va', 'hay', 'hoac', 'voi',
+  'de', 'thi', 'ma', 'nghia', 'giai', 'thich', 'hieu', 'biet', 'dung', 'lam',
+]);
 
 export class Retriever {
   constructor(knowledgeRepository) {
@@ -37,7 +44,7 @@ export class Retriever {
   findBestFaq({ query, topic, role = 'GUEST', minScore = 0.5 }) {
     const effectiveRole = role === 'INTERNAL' ? 'CUSTOMER' : role;
     const normQuery = normalizeSimple(query);
-    const queryTokens = new Set(tokenize(query));
+    const contentQueryTokens = new Set(tokenize(query).filter((t) => !FAQ_STOP_WORDS.has(t)));
     if (!normQuery) return null;
 
     let best = null;
@@ -55,23 +62,38 @@ export class Retriever {
           bestScore = 1.0;
           break;
         }
-        if (normQuery.includes(alias) || alias.includes(normQuery)) {
+        if (alias.length >= 4 && containsPhrase(normQuery, alias)) {
+          bestScore = Math.max(bestScore, 0.9);
+          continue;
+        }
+        if (normQuery.length >= 5 && containsPhrase(alias, normQuery)) {
           bestScore = Math.max(bestScore, 0.85);
           continue;
         }
-        const aliasTokens = tokenize(alias);
-        if (aliasTokens.length > 0 && queryTokens.size > 0) {
-          let hits = 0;
-          for (const t of aliasTokens) {
-            if (queryTokens.has(t)) hits += 1;
+        const contentAliasTokens = tokenize(alias).filter((t) => !FAQ_STOP_WORDS.has(t));
+        if (contentAliasTokens.length === 0 || contentQueryTokens.size === 0) {
+          continue;
+        }
+        let contentHits = 0;
+        for (const t of contentAliasTokens) {
+          if (contentQueryTokens.has(t)) contentHits += 1;
+        }
+        if (contentHits >= 1) {
+          // Single-token content aliases must not override multi-token questions (e.g. "ve cua toi" vs "huy ve hoan tien")
+          if (contentAliasTokens.length === 1 && contentQueryTokens.size >= 3) {
+            continue;
           }
-          const overlap = hits / Math.max(aliasTokens.length, 1);
+          const recallA = contentHits / contentAliasTokens.length;
+          const recallQ = contentHits / contentQueryTokens.size;
+          const overlap = recallA >= 0.75 ? 0.55 + recallA * 0.3 : recallA * recallQ * 0.9;
           bestScore = Math.max(bestScore, overlap);
         }
       }
 
-      if (bestScore >= minScore && (!best || bestScore > best.score)) {
-        best = { entry, score: bestScore };
+      const topicBonus = topic && entry.topic === topic ? 0.1 : 0;
+      const finalScore = bestScore >= minScore ? bestScore + topicBonus : bestScore;
+      if (bestScore >= minScore && (!best || finalScore > best.score)) {
+        best = { entry, score: finalScore };
       }
     }
 

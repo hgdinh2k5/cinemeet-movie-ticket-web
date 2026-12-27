@@ -1,5 +1,68 @@
 # Từ khóa KHÔNG DẤU, lowercase. Rule khớp đầu tiên thắng -> đặt rule cụ thể lên trước.
 intents:
+  - topic: GLOSSARY
+    intent: HOWTO
+    any:
+      - "imax la gi"
+      - "phong imax la gi"
+      - "phong 2d la gi"
+      - "phong 3d la gi"
+      - "phong doi la gi"
+      - "couple room la gi"
+      - "ghe vip la gi"
+      - "ghe thuong la gi"
+      - "ghe doi la gi"
+      - "ghe couple la gi"
+      - "ghe dang giu la gi"
+      - "dang giu la sao"
+      - "giu ghe la gi"
+      - "ghe da ban la gi"
+      - "so do ghe la gi"
+      - "so do cho ngoi la gi"
+      - "phu de la gi"
+      - "long tieng la gi"
+      - "thuyet minh la gi"
+      - "phu de khac long tieng"
+      - "long tieng khac thuyet minh"
+      - "phim sap chieu la gi"
+      - "phim dang chieu la gi"
+      - "khoi chieu la gi"
+      - "ngung chieu la gi"
+      - "phieu xac nhan dat ve la gi"
+      - "phieu dat ve la gi"
+      - "form xac nhan la gi"
+      - "tam tinh la gi"
+      - "trang thai ve la gi"
+      - "cho thanh toan la gi"
+      - "da xac nhan la gi"
+      - "ve het han la gi"
+      - "ve cua toi la gi"
+      - "combo la gi"
+      - "combo bap nuoc la gi"
+      - "nhan combo o dau"
+      - "nhan combo bap nuoc"
+      - "nhan bap nuoc"
+      - "nhan bap nuoc o dau"
+      - "nhan bap nuoc nhu the nao"
+      - "cach nhan combo"
+      - "lay combo o dau"
+      - "voucher la gi"
+      - "ma uu dai la gi"
+      - "ma giam gia la gi"
+      - "cach dung voucher"
+      - "ap dung voucher nhu the nao"
+      - "don hang toi thieu la gi"
+      - "vnpay la gi"
+      - "cong vnpay la gi"
+      - "trailer la gi"
+      - "phim yeu thich la gi"
+      - "thoi luong phim la gi"
+      - "trung tam ho tro la gi"
+      - "hotline la gi"
+    regex:
+      - "\\b(imax|2d|3d|couple room|phong doi|ghe vip|ghe thuong|ghe doi|ghe couple|dang giu|giu ghe|da ban|phu de|long tieng|thuyet minh|tam tinh|phieu xac nhan|form xac nhan|voucher|ma uu dai|ma giam gia|combo|vnpay|trailer|khoi chieu|phim sap chieu|phim dang chieu|ngung chieu|trang thai ve|cho thanh toan|phim yeu thich|thoi luong)\\b.*\\b(la gi|la sao|nghia la|khac nhau|khac gi|giai thich|de lam gi)\\b"
+    action: OPEN_MOVIES_LIST
+
   - topic: BOOKING_ASSIST
     intent: PREPARE_BOOKING
     any:
@@ -106,6 +169,37 @@ intents:
       - "\\b(be|em|con|chau)\\s*\\d{1,2}\\s*tuoi\\b"
     action: OPEN_MOVIES_LIST
 
+  - topic: POLICY_AGE
+    intent: POLICY
+    any:
+      - "phan loai tuoi"
+      - "phan loai phim"
+      - "do tuoi"
+      - "nhan tuoi"
+      - "nhan do tuoi"
+      - "nhan p"
+      - "nhan k"
+      - "nhan t13"
+      - "nhan t16"
+      - "nhan t18"
+      - "nhan c"
+      - "phim p"
+      - "phim k"
+      - "phim t13"
+      - "phim t16"
+      - "phim t18"
+      - "phim c"
+      - "t18"
+      - "t16"
+      - "t13"
+      - "duoi 13"
+      - "ky hieu p"
+      - "ky hieu k"
+    regex:
+      - "\\b(nhan|phim|hang|loai|mac)\\s*(p|k|c|t13|t16|t18)\\b"
+      - "^(p|k|c|t13|t16|t18)\\s+(la gi|nghia la|la sao)"
+    action: OPEN_MOVIES_LIST
+
   - topic: MOVIES_COMING
     intent: LIST
     any:
@@ -209,20 +303,6 @@ intents:
       - "rap nao"
       - "chi nhanh"
     action: OPEN_BOOKING
-
-  - topic: POLICY_AGE
-    intent: POLICY
-    any:
-      - "phan loai tuoi"
-      - "do tuoi"
-      - "bao nhieu tuoi"
-      - "t18"
-      - "t16"
-      - "t13"
-      - "phim k"
-      - "phim p"
-      - "duoi 13"
-    action: OPEN_MOVIES_LIST
 
   - topic: POLICY_REFUND
     intent: POLICY
@@ -392,6 +472,7 @@ guest_allowed_topics:
   - PROMOTIONS
   - CINEMAS
   - POLICY_AGE
+  - GLOSSARY
   - POLICY_REFUND
   - BOOKING_HOWTO
   - BOOKING_ASSIST
@@ -534,6 +615,21 @@ domain_anchor_keywords:
   - "hanh dong"
   - "hoat hinh"
   - "vien tuong"
+  - "nhan p"
+  - "nhan k"
+  - "nhan t13"
+  - "nhan t16"
+  - "nhan t18"
+  - "nhan c"
+  - "nhan tuoi"
+  - "imax"
+  - "phu de"
+  - "long tieng"
+  - "thuyet minh"
+  - "tam tinh"
+  - "giu ghe"
+  - "khoi chieu"
+  - "trailer"
 
 follow_up_markers:
   - "con"

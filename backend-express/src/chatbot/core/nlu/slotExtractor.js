@@ -46,26 +46,35 @@ export class SlotExtractor {
       }
     }
 
-    // Remove temporal expressions before fuzzy-matching movie titles so "ngày mai" does NOT falsely match movie "Mai"
+    // Remove temporal, quantity, seat-code, time/date, and booking filler expressions
+    // before fuzzy-matching movie titles so "ngày mai" does NOT match "Mai" and "2 vé" does NOT match "Vệ Binh Dải Ngân Hà 2"
     const textForMovieMatch = normalizeSimple(text)
       .replace(/\b(ngay mai|sang mai|trua mai|chieu mai|toi mai|dem mai|hom nay|toi nay|sang nay|chieu nay|ngay kia|cuoi tuan|tuan sau|tuan toi|thu hai|thu ba|thu tu|thu nam|thu sau|thu bay|chu nhat)\b/g, ' ')
+      .replace(/\b(\d{1,2}|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)\s*(ve|ghe|cho|nguoi|combo|phan)\b/g, ' ')
+      .replace(/\bghe\s+[a-j]\d{1,2}(\s*,\s*[a-j]\d{1,2})*\b/g, ' ')
+      .replace(/\b\d{1,2}[:h]\d{0,2}\b/g, ' ')
+      .replace(/\b\d{1,2}[/-]\d{1,2}([/-]\d{2,4})?\b/g, ' ')
+      .replace(/\b(dat|mua|book|lay|chon|suat|chieu|luc|ngay|gio|tai|o|them|kem|voi|cho minh|cho toi)\b/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
 
     // Fuzzy match movies (search inside cleaned text against movie titles & englishTitle)
-    const movieMatches = fuzzyFind(
-      textForMovieMatch,
-      movies,
-      (m) => {
-        const aliases = [m.title, m.englishTitle].filter(Boolean);
-        // Also allow part before ":" e.g. "Dune" from "Dune: Hành Tinh Cát - Phần Hai"
-        if (m.title && m.title.includes(':')) {
-          aliases.push(m.title.split(':')[0].trim());
-        }
-        return aliases;
-      },
-      { limit: 3, minScore: 0.82 }
-    );
+    const shouldMatchMovie = textForMovieMatch.length >= 2 && !/^\d+$/.test(textForMovieMatch);
+    const movieMatches = shouldMatchMovie
+      ? fuzzyFind(
+          textForMovieMatch,
+          movies,
+          (m) => {
+            const aliases = [m.title, m.englishTitle].filter(Boolean);
+            // Also allow part before ":" e.g. "Dune" from "Dune: Hành Tinh Cát - Phần Hai"
+            if (m.title && m.title.includes(':')) {
+              aliases.push(m.title.split(':')[0].trim());
+            }
+            return aliases;
+          },
+          { limit: 3, minScore: 0.82 }
+        )
+      : [];
 
     let movie = movieMatches.length > 0 ? movieMatches[0].item : null;
     let movieMatchScore = movieMatches.length > 0 ? movieMatches[0].score : 0;
