@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   acceptMovieInvitation,
   cancelCineMeetGroup,
@@ -15,6 +15,8 @@ import {
   getGroupSeats,
 } from "../../../services/cinemeetService";
 import { cineMeetRealtime } from "../../../services/cineMeetRealtime";
+import { normalizeId, sameId } from "../../../services/cineMeetIds";
+import { buildSeatRows, findAdjacentSeatIds } from "../../../services/cineMeetSeats";
 
 const invitationLabels = {
   PROPOSED: "Đang chờ phản hồi",
@@ -48,48 +50,6 @@ const seatTypeLabels = {
   COUPLE: "Đôi",
 };
 
-const parseSeatLabel = (label = "") => {
-  const match = String(label).match(/^([A-Za-z]+)(\d+)$/);
-  return {
-    row: match?.[1] ?? "Khác",
-    column: Number(match?.[2] ?? 0),
-  };
-};
-
-const buildSeatRows = (seats = []) => {
-  const rows = new Map();
-  seats.forEach((seat) => {
-    const parsed = parseSeatLabel(seat.label);
-    if (!rows.has(parsed.row)) rows.set(parsed.row, []);
-    rows.get(parsed.row).push({ ...seat, rowLabel: parsed.row, columnNumber: parsed.column });
-  });
-
-  return [...rows.entries()]
-    .sort(([rowA], [rowB]) => rowA.localeCompare(rowB, "vi", { numeric: true }))
-    .map(([rowLabel, rowSeats]) => ({
-      rowLabel,
-      seats: rowSeats.sort((a, b) => a.columnNumber - b.columnNumber),
-    }));
-};
-
-const findAdjacentSeatIds = (anchorSeat, seats = [], members = []) => {
-  if (!anchorSeat) return new Set();
-
-  const occupiedIds = new Set(members.map((member) => Number(member.seatId)).filter(Boolean));
-  const parsedAnchor = parseSeatLabel(anchorSeat.label);
-  return new Set(
-    seats
-      .filter((seat) => {
-        const parsedSeat = parseSeatLabel(seat.label);
-        const isNextToAnchor =
-          parsedSeat.row === parsedAnchor.row
-          && Math.abs(parsedSeat.column - parsedAnchor.column) === 1;
-        return isNextToAnchor && seat.available && !occupiedIds.has(Number(seat.id));
-      })
-      .map((seat) => Number(seat.id)),
-  );
-};
-
 export default function ChatPanel({ match, onClose, onReport }) {
   const [messages, setMessages] = useState([]);
   const [invitations, setInvitations] = useState([]);
@@ -103,8 +63,23 @@ export default function ChatPanel({ match, onClose, onReport }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [hasMoreMessages, setHasMoreMessages] = useState(true);
-  const bottomRef = useRef(null);
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
+  const scrollRef = useRef(null);
+  const scrollAnchorRef = useRef(null);
+  const nearBottomRef = useRef(true);
+  const messageInputRef = useRef(null);
   const currentUser = JSON.parse(localStorage.getItem("user") || "{}");
+
+  useEffect(() => {
+    const previousFocus = document.activeElement;
+    messageInputRef.current?.focus();
+    const closeOnEscape = (event) => { if (event.key === "Escape") onClose(); };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("keydown", closeOnEscape);
+      previousFocus?.focus?.();
+    };
+  }, [onClose]);
 
   const loadMessages = useCallback(async () => {
     const { data } = await getMatchMessages(match.matchId);
@@ -126,8 +101,8 @@ export default function ChatPanel({ match, onClose, onReport }) {
     try {
       const { data } = await getGroupSeats(groupId);
       setGroupSeats(data?.availableSeats ?? []);
-    } catch (e) {
-      console.error("Failed to load group seats", e);
+    } catch {
+      setError("Không thể tải sơ đồ ghế. Vui lòng thử lại.");
     }
   }, []);
 
@@ -151,6 +126,8 @@ export default function ChatPanel({ match, onClose, onReport }) {
       const firstMessageId = messages[0].id;
       const { data } = await getMatchMessages(match.matchId, firstMessageId);
       if (data && data.length > 0) {
+        const area = scrollRef.current;
+        if (area) scrollAnchorRef.current = { height: area.scrollHeight, top: area.scrollTop };
         setMessages((prev) => [...data, ...prev]);
         if (data.length < 50) {
           setHasMoreMessages(false);
@@ -189,7 +166,7 @@ export default function ChatPanel({ match, onClose, onReport }) {
           );
           return;
         }
-        if (event?.type?.startsWith("INVITATION_")) {
+        if (event?.type?.startsWith("INVITATION_") || event?.type?.startsWith("MOVIE_DATE_")) {
           loadInvitations().catch(() => {});
           return;
         }
@@ -206,6 +183,17 @@ export default function ChatPanel({ match, onClose, onReport }) {
     };
   }, [loadConversation, loadInvitations, loadGroup, match.matchId]);
 
+  useEffect(() => cineMeetRealtime.onConnectionChange((connected) => {
+    setRealtimeConnected(connected);
+    if (connected) loadConversation().catch(() => {});
+  }), [loadConversation]);
+
+  useEffect(() => {
+    if (realtimeConnected) return undefined;
+    const timer = window.setInterval(() => loadConversation().catch(() => {}), 15000);
+    return () => window.clearInterval(timer);
+  }, [realtimeConnected, loadConversation]);
+
   useEffect(() => {
     if (!group?.id) return;
     const unsubscribe = cineMeetRealtime.subscribe(
@@ -220,8 +208,15 @@ export default function ChatPanel({ match, onClose, onReport }) {
     return () => unsubscribe();
   }, [group?.id, loadGroupSeats]);
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  useLayoutEffect(() => {
+    const area = scrollRef.current;
+    if (!area) return;
+    if (scrollAnchorRef.current) {
+      area.scrollTop = scrollAnchorRef.current.top + area.scrollHeight - scrollAnchorRef.current.height;
+      scrollAnchorRef.current = null;
+    } else if (nearBottomRef.current) {
+      area.scrollTop = area.scrollHeight;
+    }
   }, [messages, invitations, group]);
 
   const runAction = async (action) => {
@@ -269,8 +264,8 @@ export default function ChatPanel({ match, onClose, onReport }) {
   const handleCreateInvitation = () =>
     runAction(async () => {
       if (!selectedShowtimeId) throw new Error("Vui lòng chọn suất chiếu");
-      const selectedShowtime = showtimes.find(st => st.id === Number(selectedShowtimeId));
-      await createMovieInvitation(match.matchId, Number(selectedShowtimeId), selectedShowtime?.movieId);
+      const selectedShowtime = showtimes.find(st => sameId(st.id, selectedShowtimeId));
+      await createMovieInvitation(match.matchId, selectedShowtimeId, selectedShowtime?.movieId);
       setShowInvitationForm(false);
     });
 
@@ -294,21 +289,21 @@ export default function ChatPanel({ match, onClose, onReport }) {
   };
 
   const pendingInvitation = invitations.find((item) => item.status === "PROPOSED");
-  const currentMember = group?.members?.find((member) => Number(member.customerId) === Number(currentUser.id));
-  const companionMember = group?.members?.find((member) => Number(member.customerId) !== Number(currentUser.id));
+  const currentMember = group?.members?.find((member) => sameId(member.customerId, currentUser.id));
+  const companionMember = group?.members?.find((member) => !sameId(member.customerId, currentUser.id));
   const seatRows = buildSeatRows(groupSeats);
   const seatOwners = new Map((group?.members ?? [])
     .filter((member) => member.seatId)
-    .map((member) => [Number(member.seatId), member]));
-  const seatById = new Map(groupSeats.map((seat) => [Number(seat.id), seat]));
+    .map((member) => [normalizeId(member.seatId), member]));
+  const seatById = new Map(groupSeats.map((seat) => [normalizeId(seat.id), seat]));
   const anchorSeat = currentMember?.seatId
-    ? seatById.get(Number(currentMember.seatId))
-    : seatById.get(Number(companionMember?.seatId));
+    ? seatById.get(normalizeId(currentMember.seatId))
+    : seatById.get(normalizeId(companionMember?.seatId));
   const recommendedSeatIds = findAdjacentSeatIds(anchorSeat, groupSeats, group?.members);
   const hasSeatRecommendation = recommendedSeatIds.size > 0 && !currentMember?.seatId;
   const displayedMembers = [...(group?.members ?? [])].sort((left, right) => {
-    if (Number(left.customerId) === Number(currentUser.id)) return -1;
-    if (Number(right.customerId) === Number(currentUser.id)) return 1;
+    if (sameId(left.customerId, currentUser.id)) return -1;
+    if (sameId(right.customerId, currentUser.id)) return 1;
     return 0;
   });
   const timelineItems = [
@@ -339,10 +334,13 @@ export default function ChatPanel({ match, onClose, onReport }) {
   return (
     <div className="fixed inset-0 z-[2100] flex items-center justify-center bg-black/75 p-4" onMouseDown={onClose}>
       <section
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Cuộc trò chuyện với ${match.peer?.name || "CineMeet"}`}
         className="flex h-[min(720px,90vh)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#3a3a3a] bg-[#171717] shadow-2xl"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <header className="flex items-center justify-between border-b border-[#303030] px-4 py-3">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#303030] px-4 py-3">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 overflow-hidden rounded-full bg-[#2a2a2a]">
               {match.peer?.avatar ? (
@@ -352,6 +350,7 @@ export default function ChatPanel({ match, onClose, onReport }) {
             <div>
               <h3 className="font-semibold text-white">{match.peer?.name || "Cuộc trò chuyện"}</h3>
               <p className="text-xs text-[#8f8f8f]">Match #{match.matchId}</p>
+              <p className="text-xs text-[#9fa3a8]" role="status">{realtimeConnected ? "Đang kết nối trực tiếp" : "Đang đồng bộ qua mạng"}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -375,7 +374,7 @@ export default function ChatPanel({ match, onClose, onReport }) {
                 Rủ đi xem phim
               </button>
             ) : null}
-            <button type="button" onClick={onClose} className="rounded-lg px-3 py-2 text-[#b3b3b3] hover:bg-white/10 hover:text-white">
+            <button type="button" onClick={onClose} aria-label="Đóng cuộc trò chuyện" className="rounded-lg px-3 py-2 text-[#b3b3b3] hover:bg-white/10 hover:text-white">
               ✕
             </button>
           </div>
@@ -407,7 +406,10 @@ export default function ChatPanel({ match, onClose, onReport }) {
           </div>
         ) : null}
 
-        <div className="cinemeet-scroll flex-1 space-y-3 overflow-y-auto p-4">
+        <div ref={scrollRef} onScroll={(event) => {
+          const area = event.currentTarget;
+          nearBottomRef.current = area.scrollHeight - area.scrollTop - area.clientHeight < 80;
+        }} className="cinemeet-scroll flex-1 space-y-3 overflow-y-auto p-4">
           {hasMoreMessages && !loading ? (
             <button
               type="button"
@@ -419,10 +421,11 @@ export default function ChatPanel({ match, onClose, onReport }) {
             </button>
           ) : null}
           {loading ? <p className="text-center text-sm text-[#8f8f8f]">Đang tải cuộc trò chuyện...</p> : null}
+          {!loading && timelineItems.length === 0 ? <p className="text-center text-sm text-[#b3b3b3]">Chưa có tin nhắn. Hãy gửi lời chào đầu tiên.</p> : null}
           {timelineItems.map((item) => {
             if (item.type === "message") {
               const message = item.data;
-              const mine = Number(message.senderId) === Number(currentUser.id);
+              const mine = sameId(message.senderId, currentUser.id);
               return (
               <div key={`message-${message.id}`} className={`group flex items-end gap-2 ${mine ? "justify-end" : "justify-start"}`}>
                 <div className={`max-w-[78%] rounded-2xl px-3 py-2 ${mine ? "bg-[#e50914] text-white" : "bg-[#292929] text-white"}`}>
@@ -453,7 +456,7 @@ export default function ChatPanel({ match, onClose, onReport }) {
 
             if (item.type === "invitation") {
               const invitation = item.data;
-              const mine = Number(invitation.proposerId) === Number(currentUser.id);
+              const mine = sameId(invitation.proposerId, currentUser.id);
               return (
               <div key={`invitation-${invitation.id}`} className="rounded-xl border border-[#5a4520] bg-[#282015] p-3">
                 <div className="flex items-start justify-between gap-3">
@@ -491,7 +494,7 @@ export default function ChatPanel({ match, onClose, onReport }) {
             if (item.type === "group") {
               const group = item.data;
               return (
-            <div className="rounded-xl border border-[#27543a] bg-[#15251c] p-3">
+            <div key={`group-${group.id}`} className="rounded-xl border border-[#27543a] bg-[#15251c] p-3">
               <div className="flex justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-[#62d98b]">Nhóm xem phim</p>
@@ -507,7 +510,7 @@ export default function ChatPanel({ match, onClose, onReport }) {
                 {displayedMembers.map((member) => (
                   <div key={member.customerId} className="flex items-center justify-between rounded-lg bg-black/20 px-3 py-2 text-xs">
                     <span className="text-white">
-                      {Number(member.customerId) === Number(currentUser.id) ? "Bạn" : member.displayName}
+                      {sameId(member.customerId, currentUser.id) ? "Bạn" : member.displayName}
                       {member.seatLabel ? ` - Ghế ${member.seatLabel}` : " - Chưa chọn ghế"}
                       {member.amount ? ` - ${member.amount.toLocaleString('vi-VN')} VNĐ` : ""}
                     </span>
@@ -527,10 +530,10 @@ export default function ChatPanel({ match, onClose, onReport }) {
                           <span className="cinemeet-seat-row-label">{row.rowLabel}</span>
                           <div className="cinemeet-seat-row-grid">
                             {row.seats.map((seat) => {
-                              const owner = seatOwners.get(Number(seat.id));
-                              const isMine = Number(currentMember?.seatId) === Number(seat.id);
+                              const owner = seatOwners.get(normalizeId(seat.id));
+                              const isMine = sameId(currentMember?.seatId, seat.id);
                               const isCompanion = owner && !isMine;
-                              const isRecommended = hasSeatRecommendation && recommendedSeatIds.has(Number(seat.id));
+                              const isRecommended = hasSeatRecommendation && recommendedSeatIds.has(normalizeId(seat.id));
                               const disabled = busy || (!seat.available && !isMine);
                               return (
                                 <button
@@ -538,10 +541,10 @@ export default function ChatPanel({ match, onClose, onReport }) {
                                   key={seat.id}
                                   disabled={disabled}
                                   title={`${seat.label} - ${seatTypeLabels[seat.seatType] ?? seat.seatType ?? "Ghế"}${
-                                    owner ? ` - ${owner.displayName}` : ""
+                                    owner ? ` - ${owner.displayName}` : !seat.available ? " - Đã giữ hoặc đã đặt" : ""
                                   }`}
                                   aria-pressed={isMine}
-                                  onClick={() => runGroupAction(() => selectGroupSeat(group.id, Number(seat.id)))}
+                                  onClick={() => runGroupAction(() => selectGroupSeat(group.id, seat.id))}
                                   className={[
                                     "cinemeet-seat",
                                     seat.seatType?.toLowerCase(),
@@ -575,7 +578,7 @@ export default function ChatPanel({ match, onClose, onReport }) {
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <button disabled={busy} onClick={() => runGroupAction(async () => {
+                    <button disabled={busy || !currentMember?.seatId || currentMember?.status === "PAID"} onClick={() => runGroupAction(async () => {
                       const { data } = await getGroupVNPayUrl(group.id);
                       if (data?.url) {
                         window.location.href = data.url;
@@ -596,13 +599,13 @@ export default function ChatPanel({ match, onClose, onReport }) {
 
             return null;
           })}
-          <div ref={bottomRef} />
         </div>
 
         <form onSubmit={handleSubmit} className="border-t border-[#303030] p-3">
           {error ? <p className="mb-2 text-xs text-red-400">{error}</p> : null}
           <div className="flex gap-2">
             <input
+              ref={messageInputRef}
               data-testid="cinemeet-message-input"
               value={content}
               onChange={(event) => setContent(event.target.value)}

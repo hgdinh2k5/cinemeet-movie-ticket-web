@@ -9,7 +9,7 @@ export default function Header() {
   if (token && userStr) {
     try {
       user = JSON.parse(userStr);
-    } catch (e) {
+    } catch {
       // ignore
     }
   }

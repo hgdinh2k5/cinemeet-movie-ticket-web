@@ -20,8 +20,7 @@ const hasRelatedData = async (showtimeId) => {
   return Boolean(b || t || sh);
 };
 
-const toResponse = async (showtime) => {
-  const locked = await hasRelatedData(showtime._id);
+const toResponse = (showtime, locked) => {
   const { movie, cinema, room } = showtime;
 
   return {
@@ -112,7 +111,15 @@ export const getShowtimes = async ({ movieId, cinemaId, roomId, date, status }) 
     .populate('room')
     .sort({ startTime: 1 });
 
-  return Promise.all(showtimes.map(toResponse));
+  if (showtimes.length === 0) return [];
+  const ids = showtimes.map((showtime) => showtime._id);
+  const [bookings, tickets, holds] = await Promise.all([
+    Booking.distinct('showtime', { showtime: { $in: ids } }),
+    Ticket.distinct('showtime', { showtime: { $in: ids } }),
+    SeatHold.distinct('showtime', { showtime: { $in: ids } }),
+  ]);
+  const lockedIds = new Set([...bookings, ...tickets, ...holds].map((id) => id.toString()));
+  return showtimes.map((showtime) => toResponse(showtime, lockedIds.has(showtime._id.toString())));
 };
 
 export const getShowtimeById = async (id) => {
@@ -121,7 +128,7 @@ export const getShowtimeById = async (id) => {
     .populate('cinema')
     .populate('room');
   if (!showtime) throw new ApiError(404, 'Không tìm thấy lịch chiếu');
-  return toResponse(showtime);
+  return toResponse(showtime, await hasRelatedData(showtime._id));
 };
 
 export const createShowtime = async (request) => {

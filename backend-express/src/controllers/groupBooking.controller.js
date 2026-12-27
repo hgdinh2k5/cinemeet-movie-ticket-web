@@ -47,27 +47,32 @@ export const handleVNPayReturn = async (req, res) => {
   const frontendUrl =
     process.env.FRONTEND_CINEMEET_PAYMENT_URL || 'http://localhost:5173/cinemeet/payment/result';
   try {
-    await groupBookingService.handleVNPayReturn(req.query);
-    if (req.query.vnp_ResponseCode === '00') {
-      return res.redirect(`${frontendUrl}?status=success`);
+    const status = await groupBookingService.getVNPayReturnStatus(req.query);
+    const suffix = `&txnRef=${encodeURIComponent(req.query.vnp_TxnRef || '')}`;
+    if (status === 'PAID') {
+      return res.redirect(`${frontendUrl}?status=success${suffix}`);
     }
-    return res.redirect(`${frontendUrl}?status=failed`);
+    return res.redirect(`${frontendUrl}?status=${status === 'FAILED' ? 'failed' : status === 'RECONCILE' ? 'reconcile' : 'pending'}${suffix}`);
   } catch {
     return res.redirect(`${frontendUrl}?status=error`);
   }
 };
 
-export const updatePaymentStatus = async (req, res, next) => {
+export const getPaymentAttemptStatus = async (req, res, next) => {
   try {
-    res.json(
-      await groupBookingService.updatePaymentStatus(
-        req.user.email,
-        req.params.groupId,
-        req.query.status
-      )
-    );
+    res.json(await groupBookingService.getPaymentAttemptStatus(req.user.email, req.params.txnRef));
   } catch (error) {
     next(error);
+  }
+};
+
+export const handleVNPayIPN = async (req, res) => {
+  try {
+    await groupBookingService.handleVNPayIPN(req.query);
+    res.json({ RspCode: '00', Message: 'Confirm Success' });
+  } catch (error) {
+    const code = error.statusCode === 404 ? '01' : error.statusCode === 409 ? '02' : '97';
+    res.json({ RspCode: code, Message: 'Confirm Failed' });
   }
 };
 

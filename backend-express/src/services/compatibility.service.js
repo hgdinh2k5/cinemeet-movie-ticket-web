@@ -100,8 +100,8 @@ const distanceScore = (sourceLocation, targetLocation) => {
   return 20;
 };
 
-export const calculateScore = (sourceCtx, targetCtx) => {
-  const dScore = distanceScore(sourceCtx.location, targetCtx.location); // 40%
+export const calculateScore = (sourceCtx, targetCtx, { distanceScoreOverride } = {}) => {
+  const dScore = distanceScoreOverride ?? distanceScore(sourceCtx.location, targetCtx.location); // 40%
   const gScore = jaccardPercentage(
     extractGenreIds(sourceCtx.customer, sourceCtx.profileCard, sourceCtx.histories),
     extractGenreIds(targetCtx.customer, targetCtx.profileCard, targetCtx.histories)

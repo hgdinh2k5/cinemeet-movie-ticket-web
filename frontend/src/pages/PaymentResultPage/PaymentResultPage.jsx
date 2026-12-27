@@ -1,14 +1,41 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
+import { getCineMeetPaymentStatus } from '../../services/cinemeetService';
 
 export default function PaymentResultPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const status = searchParams.get('status');
+  const txnRef = searchParams.get('txnRef');
+  const isCineMeetPayment = window.location.pathname.startsWith('/cinemeet/');
+  const [status, setStatus] = useState(isCineMeetPayment
+    ? (txnRef ? 'pending' : 'error') : searchParams.get('status'));
   const bookingId = searchParams.get('bookingId');
   const [copied, setCopied] = useState(false);
 
+  const refreshStatus = useCallback(async () => {
+    if (!isCineMeetPayment || !txnRef) return;
+    try {
+      const { data } = await getCineMeetPaymentStatus(txnRef);
+      const next = { PAID: 'success', FAILED: 'failed', RECONCILE: 'reconcile' }[data?.status];
+      if (next) setStatus(next);
+    } catch {
+      // Keep the pending state; the user can retry while the IPN is still in flight.
+    }
+  }, [isCineMeetPayment, txnRef]);
+
+  useEffect(() => {
+    if (status !== 'pending' || !isCineMeetPayment || !txnRef) return undefined;
+    const initial = window.setTimeout(refreshStatus, 0);
+    const timer = window.setInterval(refreshStatus, 3000);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(timer);
+    };
+  }, [status, isCineMeetPayment, txnRef, refreshStatus]);
+
   const isSuccess = status === 'success';
+  const isPending = status === 'pending';
+  const needsSupport = status === 'reconcile';
 
   const handleCopyCode = () => {
     if (bookingId) {
@@ -24,13 +51,15 @@ export default function PaymentResultPage() {
         
         {/* Animated Icon */}
         <div className="relative">
-          <div className={`absolute inset-0 rounded-full blur-xl opacity-20 ${isSuccess ? 'bg-green-500' : 'bg-red-500'}`}></div>
+          <div className={`absolute inset-0 rounded-full blur-xl opacity-20 ${isSuccess ? 'bg-green-500' : isPending ? 'bg-amber-500' : 'bg-red-500'}`}></div>
           {isSuccess ? (
             <div className="relative transform transition-transform hover:scale-105 duration-300">
               <svg className="mx-auto h-24 w-24 text-green-500 drop-shadow-md" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
             </div>
+          ) : isPending ? (
+            <div className="relative mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-amber-50 text-5xl text-amber-600" aria-hidden="true">…</div>
           ) : (
             <div className="relative transform transition-transform hover:scale-105 duration-300">
               <svg className="mx-auto h-24 w-24 text-rose-500 drop-shadow-md" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -43,11 +72,13 @@ export default function PaymentResultPage() {
         {/* Text Content */}
         <div className="space-y-2">
           <h2 className="text-3xl font-extrabold tracking-tight text-gray-900">
-            {isSuccess ? 'Thanh toán thành công!' : 'Thanh toán thất bại'}
+            {isSuccess ? 'Thanh toán thành công!' : needsSupport ? 'Cần hỗ trợ xác nhận giao dịch' : isPending ? 'Đang xác nhận thanh toán' : 'Thanh toán thất bại'}
           </h2>
           <p className="text-sm text-gray-600 leading-relaxed">
-            {isSuccess 
+            {isSuccess
               ? 'Giao dịch của bạn đã được xác nhận. Chúc bạn có một buổi xem phim tuyệt vời tại rạp!' 
+              : needsSupport ? 'VNPay đã xác nhận giao dịch nhưng hệ thống chưa thể cấp vé. Vui lòng liên hệ hỗ trợ để đối soát giao dịch.'
+              : isPending ? 'VNPay đã chuyển bạn về trang này. Hệ thống đang chờ xác nhận từ VNPay; hãy kiểm tra lại sau giây lát.'
               : 'Rất tiếc, đã có lỗi xảy ra hoặc bạn đã hủy giao dịch. Vui lòng thử thanh toán lại.'}
           </p>
         </div>
@@ -79,6 +110,7 @@ export default function PaymentResultPage() {
 
         {/* Action Buttons */}
         <div className="space-y-3 pt-2">
+          {isPending && isCineMeetPayment ? <button onClick={refreshStatus} className="w-full rounded-xl bg-amber-500 px-6 py-3 text-sm font-semibold text-white hover:bg-amber-600">Kiểm tra lại</button> : null}
           {isSuccess && (
             <button
               onClick={() => navigate('/my-tickets')}
@@ -91,7 +123,7 @@ export default function PaymentResultPage() {
           <button
             onClick={() => navigate('/')}
             className={`w-full flex justify-center items-center gap-2 py-3 px-6 rounded-xl text-sm font-semibold transition-all duration-300 ${
-              isSuccess
+              isSuccess || isPending
                 ? 'text-gray-600 bg-gray-100 hover:bg-gray-200'
                 : 'text-white bg-rose-600 hover:bg-rose-700 shadow-lg hover:shadow-rose-500/25'
             }`}
