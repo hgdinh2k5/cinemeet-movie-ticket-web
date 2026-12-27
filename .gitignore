@@ -4,4 +4,6 @@ backend-express/.env
 frontend/.env
 dist/
 build/
+frontend/test-results/
+frontend/playwright-report/
 .DS_Store

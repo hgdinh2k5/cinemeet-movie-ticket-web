@@ -42,7 +42,7 @@ app.use('/api/admin', requireRole('ADMIN'));
 app.use('/api/customer', requireAuth);
 app.use('/api/customers', requireAuth);
 app.use('/api/cinemeet', (req, res, next) => {
-  if (req.path === '/group-bookings/vnpay-return') return next();
+  if (req.path === '/group-bookings/vnpay-return' || req.path === '/group-bookings/vnpay-ipn') return next();
   return requireAuth(req, res, next);
 });
 

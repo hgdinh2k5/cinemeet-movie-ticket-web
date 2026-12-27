@@ -1,4 +1,5 @@
 import * as cineMeetService from '../services/cineMeet.service.js';
+import * as cineMeetLocationService from '../services/cineMeetLocation.service.js';
 
 export const discover = async (req, res, next) => {
   try {
@@ -10,7 +11,16 @@ export const discover = async (req, res, next) => {
 
 export const updateLocation = async (req, res, next) => {
   try {
-    res.json(await cineMeetService.updateCurrentLocationWithFallback(req.user.email, req.body));
+    res.json(await cineMeetLocationService.updateDeviceLocation(req.user.email, req.body));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const revokeLocation = async (req, res, next) => {
+  try {
+    res.json(await cineMeetLocationService.revokeDeviceLocation(req.user.email,
+      req.get('X-CineMeet-Session-Id')));
   } catch (error) {
     next(error);
   }

@@ -49,5 +49,11 @@ const movieDateSchema = new mongoose.Schema(
   }
 );
 
+movieDateSchema.index({ match: 1 }, {
+  unique: true,
+  partialFilterExpression: { status: MovieDateStatus.PROPOSED },
+  name: 'one_proposed_movie_date_per_match',
+});
+
 const MovieDate = mongoose.model('MovieDate', movieDateSchema);
 export default MovieDate;

@@ -46,12 +46,14 @@ const buildMessageEvidence = async (report) => {
   ]);
 
   const context = [...before.reverse(), reportedMessage, ...after];
+  const profiles = await ProfileCard.find({ ownerCustomer: {
+    $in: context.map((message) => message.sender?._id).filter(Boolean),
+  } });
+  const profileByOwner = new Map(profiles.map((profile) => [profile.ownerCustomer.toString(), profile]));
   const results = [];
 
   for (const msg of context) {
-    const senderProfile = msg.sender
-      ? await ProfileCard.findOne({ ownerCustomer: msg.sender._id })
-      : null;
+    const senderProfile = profileByOwner.get(msg.sender?._id?.toString());
     const isTarget = msg._id.toString() === reportedMessage._id.toString();
     results.push({
       id: msg._id.toString(),
@@ -67,10 +69,12 @@ const buildMessageEvidence = async (report) => {
   return results;
 };
 
-const toResponse = async (report, includeEvidence = false) => {
+const toResponse = async (report, includeEvidence = false, profileByOwner = null) => {
   const reportedUser = report.reportedUser;
   const reportedProfile = reportedUser
-    ? await ProfileCard.findOne({ ownerCustomer: reportedUser._id })
+    ? profileByOwner
+      ? profileByOwner.get(reportedUser._id.toString())
+      : await ProfileCard.findOne({ ownerCustomer: reportedUser._id })
     : null;
   const message = report.reportedMessage;
   const admin = report.reviewedBy;
@@ -126,10 +130,12 @@ const toResponse = async (report, includeEvidence = false) => {
   };
 };
 
-const toMyReportResponse = async (report) => {
+const toMyReportResponse = async (report, profileByOwner = null) => {
   const reportedUser = report.reportedUser;
   const reportedProfile = reportedUser
-    ? await ProfileCard.findOne({ ownerCustomer: reportedUser._id })
+    ? profileByOwner
+      ? profileByOwner.get(reportedUser._id.toString())
+      : await ProfileCard.findOne({ ownerCustomer: reportedUser._id })
     : null;
   const message = report.reportedMessage;
 
@@ -268,7 +274,11 @@ export const findAll = async (status) => {
     .populate('reviewedBy')
     .sort({ createdAt: -1 });
 
-  return Promise.all(reports.map((r) => toResponse(r, false)));
+  const profiles = await ProfileCard.find({ ownerCustomer: {
+    $in: reports.map((report) => report.reportedUser?._id).filter(Boolean),
+  } });
+  const profileByOwner = new Map(profiles.map((profile) => [profile.ownerCustomer.toString(), profile]));
+  return Promise.all(reports.map((report) => toResponse(report, false, profileByOwner)));
 };
 
 export const findMine = async (email) => {
@@ -280,7 +290,11 @@ export const findMine = async (email) => {
     .populate('reportedMessage')
     .sort({ createdAt: -1 });
 
-  return Promise.all(reports.map(toMyReportResponse));
+  const profiles = await ProfileCard.find({ ownerCustomer: {
+    $in: reports.map((report) => report.reportedUser?._id).filter(Boolean),
+  } });
+  const profileByOwner = new Map(profiles.map((profile) => [profile.ownerCustomer.toString(), profile]));
+  return Promise.all(reports.map((report) => toMyReportResponse(report, profileByOwner)));
 };
 
 export const findById = async (id) => {

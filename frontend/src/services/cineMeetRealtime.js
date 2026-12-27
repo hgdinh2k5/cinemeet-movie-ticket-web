@@ -1,88 +1,89 @@
-import { Client } from "@stomp/stompjs";
+import { io } from "socket.io-client";
 
-const protocol = window.location.protocol === "https:" ? "wss" : "ws";
-const defaultUrl = `${protocol}://${window.location.hostname}:8080/ws-cinemeet`;
+const socketUrl = import.meta.env.VITE_CINEMEET_SOCKET_URL || `${window.location.protocol}//${window.location.hostname}:8081`;
 
 class CineMeetRealtime {
   constructor() {
     this.handlers = new Map();
-    this.subscriptions = new Map();
     this.connectionListeners = new Set();
     this.connected = false;
-    this.client = new Client({
-      brokerURL: import.meta.env.VITE_CINEMEET_WS_URL || defaultUrl,
-      reconnectDelay: 1000,
-      connectionTimeout: 8000,
-      heartbeatIncoming: 10000,
-      heartbeatOutgoing: 10000,
-      debug: () => {},
-      beforeConnect: async () => {
-        const token = localStorage.getItem("token");
-        this.client.connectHeaders = token
-          ? { Authorization: `Bearer ${token}` }
-          : {};
-      },
-      onConnect: () => {
-        this.connected = true;
-        this.notifyConnection();
-        this.resubscribeAll();
-      },
-      onWebSocketClose: () => {
-        this.connected = false;
-        this.subscriptions.clear();
-        this.notifyConnection();
-      },
-      onStompError: () => {
-        this.connected = false;
-        this.notifyConnection();
-      },
+    this.socket = io(socketUrl, {
+      autoConnect: false,
+      reconnection: true,
+      auth: (callback) => callback({ token: localStorage.getItem("token") }),
+    });
+    this.socket.on("connect", () => {
+      this.connected = true;
+      this.notifyConnection();
+      for (const destination of this.handlers.keys()) this.join(destination);
+    });
+    this.socket.on("disconnect", () => {
+      this.connected = false;
+      this.notifyConnection();
+    });
+    this.socket.on("connect_error", () => {
+      this.connected = false;
+      this.notifyConnection();
+    });
+    this.socket.on("cinemeet_event", (event) => {
+      const payload = event?.payload;
+      if (!payload) return;
+      const matchId = payload.matchId;
+      const groupId = payload.groupId || (event.type?.startsWith("GROUP_") ? payload.id : null);
+      for (const [destination, listeners] of this.handlers) {
+        if (destination === `/topic/cinemeet/matches/${matchId}` ||
+            destination === `/topic/cinemeet/groups/${groupId}`) {
+          listeners.forEach((listener) => listener(event));
+        }
+      }
     });
   }
 
-  connect() {
-    if (!this.client.active) this.client.activate();
+  room(destination) {
+    const match = destination.match(/^\/topic\/cinemeet\/(matches|groups)\/([a-f\d]{24})$/i);
+    if (!match) return null;
+    return { event: match[1] === "matches" ? "match" : "group", id: match[2] };
+  }
+
+  join(destination) {
+    const room = this.room(destination);
+    if (this.connected && room) this.socket.emit(`join_${room.event}`, room.id);
   }
 
   subscribe(destination, handler) {
+    if (!this.room(destination)) return () => {};
     if (!this.handlers.has(destination)) this.handlers.set(destination, new Set());
-    this.handlers.get(destination).add(handler);
+    const listeners = this.handlers.get(destination);
+    listeners.add(handler);
+    if (listeners.size === 1) this.join(destination);
     this.connect();
-    this.ensureSubscription(destination);
-
     return () => {
-      const destinationHandlers = this.handlers.get(destination);
-      destinationHandlers?.delete(handler);
-      if (destinationHandlers?.size === 0) {
+      listeners.delete(handler);
+      if (listeners.size === 0) {
         this.handlers.delete(destination);
-        this.subscriptions.get(destination)?.unsubscribe();
-        this.subscriptions.delete(destination);
+        const room = this.room(destination);
+        if (this.connected && room) this.socket.emit(`leave_${room.event}`, room.id);
       }
+      this.disconnectIfUnused();
     };
+  }
+
+  connect() {
+    if (!this.socket.connected) this.socket.connect();
+  }
+
+  disconnectIfUnused() {
+    if (this.handlers.size === 0 && this.connectionListeners.size === 0) this.socket.disconnect();
   }
 
   onConnectionChange(listener) {
     this.connectionListeners.add(listener);
     listener(this.connected);
     this.connect();
-    return () => this.connectionListeners.delete(listener);
-  }
-
-  ensureSubscription(destination) {
-    if (!this.connected || this.subscriptions.has(destination)) return;
-    const subscription = this.client.subscribe(destination, (frame) => {
-      try {
-        const event = JSON.parse(frame.body);
-        this.handlers.get(destination)?.forEach((handler) => handler(event));
-      } catch {
-        // Bỏ qua frame không đúng định dạng để kết nối tiếp tục hoạt động.
-      }
-    });
-    this.subscriptions.set(destination, subscription);
-  }
-
-  resubscribeAll() {
-    this.subscriptions.clear();
-    this.handlers.forEach((_, destination) => this.ensureSubscription(destination));
+    return () => {
+      this.connectionListeners.delete(listener);
+      this.disconnectIfUnused();
+    };
   }
 
   notifyConnection() {

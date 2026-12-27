@@ -11,20 +11,14 @@ const findAccessibleGroup = async (groupId, customerId) => {
   const group = await GroupBookingSession.findById(groupId);
   if (!group) throw new ApiError(403, 'Bạn không thuộc nhóm này');
 
-  const isMember =
-    group.creator?.toString() === customerId.toString() ||
-    group.partner?.toString() === customerId.toString() ||
-    (Array.isArray(group.members) &&
-      group.members.some((m) => m.customer?.toString() === customerId.toString()));
+  const isMember = Array.isArray(group.participants) &&
+    group.participants.some((id) => id.toString() === customerId.toString());
 
   if (!isMember) throw new ApiError(403, 'Bạn không thuộc nhóm này');
   return group;
 };
 
-const toMessageResponse = async (message) => {
-  const senderProfile = message.sender
-    ? await ProfileCard.findOne({ ownerCustomer: message.sender._id })
-    : null;
+const toMessageResponse = (message, senderProfile) => {
 
   return {
     id: message._id.toString(),
@@ -34,7 +28,7 @@ const toMessageResponse = async (message) => {
     senderName: senderProfile?.displayName || message.sender?.fullName || '',
     content: message.content,
     sentAt: message.sentAt,
-    read: message.read,
+    read: message.isRead,
     sharedMovieId: message.sharedMovie?._id ? message.sharedMovie._id.toString() : null,
     sharedMovieTitle: message.sharedMovie?.title || null,
   };
@@ -50,9 +44,9 @@ export const getMessages = async (email, groupId) => {
     {
       groupBookingSession: groupId,
       sender: { $ne: customer._id },
-      read: false,
+      isRead: false,
     },
-    { $set: { read: true } }
+    { $set: { isRead: true } }
   );
 
   const messages = await Message.find({ groupBookingSession: groupId })
@@ -60,7 +54,12 @@ export const getMessages = async (email, groupId) => {
     .populate('sharedMovie')
     .sort({ sentAt: 1 });
 
-  return Promise.all(messages.map(toMessageResponse));
+  const profiles = await ProfileCard.find({ ownerCustomer: {
+    $in: messages.map((message) => message.sender?._id).filter(Boolean),
+  } });
+  const profileByOwner = new Map(profiles.map((profile) => [profile.ownerCustomer.toString(), profile]));
+  return messages.map((message) =>
+    toMessageResponse(message, profileByOwner.get(message.sender?._id?.toString())));
 };
 
 export const sendMessage = async (email, groupId, request) => {
@@ -96,13 +95,14 @@ export const sendMessage = async (email, groupId, request) => {
     content,
     sharedMovie: sharedMovie ? sharedMovie._id : null,
     sentAt: new Date(),
-    read: false,
+    isRead: false,
   });
 
   const populated = await Message.findById(created._id)
     .populate('sender')
     .populate('sharedMovie');
-  const response = await toMessageResponse(populated);
+  const senderProfile = await ProfileCard.findOne({ ownerCustomer: sender._id });
+  const response = toMessageResponse(populated, senderProfile);
 
   realtimePublisher.publishGroup(groupId, 'GROUP_MESSAGE_CREATED', response);
   return response;

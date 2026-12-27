@@ -1,4 +1,4 @@
-export default function ProfileCard({ profile, onSkip, onLike, onReport }) {
+export default function ProfileCard({ profile, pending, onSkip, onLike, onReport }) {
   const genres = (profile.favoriteGenres ?? []).slice(0, 3).join(" • ") || "Chưa có dữ liệu";
   const cinema = (profile.frequentCinemas ?? [])[0] || "Chưa có dữ liệu";
 
@@ -12,9 +12,6 @@ export default function ProfileCard({ profile, onSkip, onLike, onReport }) {
             {(profile.name ?? "U").charAt(0).toUpperCase()}
           </div>
         )}
-        <div className="absolute right-3 top-3 rounded-full bg-black/60 px-2 py-1 text-xs font-semibold text-white">
-          {profile.distanceKm ?? 0} km
-        </div>
       </div>
 
       <div className="space-y-2 p-4">
@@ -22,7 +19,7 @@ export default function ProfileCard({ profile, onSkip, onLike, onReport }) {
           {profile.name}, {profile.age ?? "N/A"}
         </div>
         {profile.bio ? <div className="line-clamp-2 text-sm text-[#d0d0d0]">{profile.bio}</div> : null}
-        <div className="text-sm text-[#b3b3b3]">📍 {profile.distanceKm ?? 0} km</div>
+        <div className="text-sm text-[#b3b3b3]">📍 {profile.distanceLabel || `Khoảng ${profile.distanceKm ?? 0} km`}</div>
         <div className="line-clamp-1 text-sm text-[#b3b3b3]">🎬 {genres}</div>
         <div className="line-clamp-1 text-sm text-[#b3b3b3]">🏢 {cinema}</div>
         <div className="pt-1 text-sm font-semibold text-[#ffc107]">
@@ -34,6 +31,7 @@ export default function ProfileCard({ profile, onSkip, onLike, onReport }) {
             data-testid={`cinemeet-skip-${profile.customerId}`}
             type="button"
             onClick={onSkip}
+            disabled={pending}
             className="rounded-xl border border-[#3a3a3a] bg-[#2a2a2a] px-3 py-2 text-sm font-medium text-white transition hover:border-[#4a4a4a] hover:bg-[#343434]"
           >
             Bỏ qua
@@ -42,9 +40,10 @@ export default function ProfileCard({ profile, onSkip, onLike, onReport }) {
             data-testid={`cinemeet-like-${profile.customerId}`}
             type="button"
             onClick={onLike}
+            disabled={pending}
             className="rounded-xl border border-[#e50914] bg-[#e50914] px-3 py-2 text-sm font-medium text-white transition hover:bg-[#ff1b28]"
           >
-            Quan tâm
+            {pending ? "Đang xử lý..." : "Quan tâm"}
           </button>
         </div>
         <button

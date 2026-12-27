@@ -6,6 +6,7 @@ const matchSchema = new mongoose.Schema(
     conversationId: {
       type: String,
     },
+    pairKey: { type: String, unique: true, sparse: true },
     matchedAt: {
       type: Date,
       default: Date.now,
