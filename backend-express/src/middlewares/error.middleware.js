@@ -19,6 +19,11 @@ export const globalErrorHandler = (err, req, res, next) => {
   }
 
   if (err.name === 'CastError') {
+    console.warn('[CastError]', {
+      model: err.model?.modelName,
+      path: err.path,
+      value: err.value,
+    });
     return res.status(400).json({
       message: `Giá trị không hợp lệ cho trường ${err.path}`,
     });
@@ -35,6 +40,10 @@ export const globalErrorHandler = (err, req, res, next) => {
     return res.status(400).json({ message: 'Dữ liệu đã tồn tại trong hệ thống' });
   }
 
+  if (req.originalUrl?.startsWith('/api/cinemeet')) {
+    console.error('CineMeet request failed:', err.name || 'Error');
+    return res.status(500).json({ message: 'Lỗi hệ thống CineMeet. Vui lòng thử lại sau.' });
+  }
   console.error(err);
   return res.status(500).json({
     message: `Lỗi hệ thống: ${err.message || 'Internal Server Error'}`,

@@ -11,7 +11,6 @@ import {
   getMatches,
   swipeLeft,
   swipeRight,
-  syncCurrentLocation,
 } from "../../services/cinemeetService";
 import DiscoverSection from "./components/DiscoverSection";
 import HistorySection from "./components/HistorySection";
@@ -43,10 +42,11 @@ export default function CineMeetPage() {
   const [loadingDiscover, setLoadingDiscover] = useState(true);
   const [loadingMatches, setLoadingMatches] = useState(true);
   const [error, setError] = useState("");
-  const [locationStatus, setLocationStatus] = useState("Đang lấy vị trí...");
+  const [locationStatus, setLocationStatus] = useState({ kind: "loading" });
   const [popup, setPopup] = useState(null);
   const [activeChat, setActiveChat] = useState(null);
   const [discoverExhausted, setDiscoverExhausted] = useState(false);
+  const [swipePending, setSwipePending] = useState(false);
   const [reportTarget, setReportTarget] = useState(null);
   const [notice, setNotice] = useState("");
   const [myReports, setMyReports] = useState([]);
@@ -54,34 +54,24 @@ export default function CineMeetPage() {
   const [reportsLoading, setReportsLoading] = useState(false);
   const [reportsError, setReportsError] = useState("");
   const discoverFetchInFlightRef = useRef(false);
+  const swipeInFlightRef = useRef(false);
+  const locationGenerationRef = useRef(0);
 
-  const buildProfilePayload = (data, enabled) => ({
-    profileCard: {
-      displayName: data?.profileCard?.displayName ?? "",
-      age: data?.profileCard?.age ?? 0,
-      bio: data?.profileCard?.bio ?? "",
-      cineMeetEnabled: enabled,
-    },
-    currentLocation: {
-      address: data?.currentLocation?.address ?? "",
-      ward: data?.currentLocation?.ward ?? "",
-      district: data?.currentLocation?.district ?? "",
-      city: data?.currentLocation?.city ?? "",
-      country: data?.currentLocation?.country ?? "Vietnam",
-    },
-  });
+  const buildProfilePayload = (enabled) => ({ profileCard: { cineMeetEnabled: enabled } });
 
   const fetchDiscover = useCallback(async ({ append = false, silent = false } = {}) => {
-    if (discoverFetchInFlightRef.current) {
+    const generation = locationGenerationRef.current;
+    if (discoverFetchInFlightRef.current === generation) {
       return [];
     }
 
-    discoverFetchInFlightRef.current = true;
+    discoverFetchInFlightRef.current = generation;
     if (!silent) {
       setLoadingDiscover(true);
     }
     try {
       const { data } = await discoverProfiles();
+      if (generation !== locationGenerationRef.current) return [];
       const incoming = data ?? [];
 
       setDiscoverList((prev) => {
@@ -94,13 +84,19 @@ export default function CineMeetPage() {
         return [...prev, ...newProfiles];
       });
       setDiscoverExhausted(incoming.length === 0);
+      setLocationStatus({ kind: "ready" });
       return incoming;
     } catch (err) {
-      setError(err?.response?.data?.message ?? "Không tải được danh sách đề xuất CineMeet.");
+      if (generation === locationGenerationRef.current) {
+        if (err?.response?.status === 409) setLocationStatus({ kind: "missing-profile" });
+        else setError(err?.response?.data?.message ?? "Không tải được danh sách đề xuất CineMeet.");
+      }
       return [];
     } finally {
-      discoverFetchInFlightRef.current = false;
-      if (!silent) {
+      if (discoverFetchInFlightRef.current === generation) {
+        discoverFetchInFlightRef.current = null;
+      }
+      if (!silent && generation === locationGenerationRef.current) {
         setLoadingDiscover(false);
       }
     }
@@ -153,7 +149,7 @@ export default function CineMeetPage() {
 
   useEffect(() => {
     const bootstrap = async () => {
-      let enabled = true;
+      let enabled = false;
 
       try {
         const { data } = await getProfile();
@@ -169,24 +165,16 @@ export default function CineMeetPage() {
         setLoadingMatches(false);
         return;
       }
-
-      try {
-        await syncCurrentLocation();
-        setLocationStatus("Đã cập nhật vị trí hiện tại");
-      } catch {
-        setLocationStatus("Dùng vị trí mặc định CGV Vincom Thủ Đức");
-      } finally {
-        setDiscoverExhausted(false);
-        fetchDiscover();
-        fetchMatches();
-        fetchLikes();
-      }
+      fetchMatches();
+      fetchLikes();
+      fetchDiscover();
     };
     bootstrap();
   }, [fetchDiscover, fetchLikes, fetchMatches]);
 
   useEffect(() => {
-    if (!cineMeetEnabled || loadingDiscover || discoverExhausted || discoverFetchInFlightRef.current) {
+    if (!cineMeetEnabled || locationStatus.kind !== "ready" || loadingDiscover ||
+        discoverExhausted || discoverFetchInFlightRef.current) {
       return;
     }
 
@@ -195,15 +183,13 @@ export default function CineMeetPage() {
       return () => window.clearTimeout(timer);
     }
     return undefined;
-  }, [cineMeetEnabled, discoverList.length, discoverExhausted, fetchDiscover, loadingDiscover]);
+  }, [cineMeetEnabled, discoverList.length, discoverExhausted, fetchDiscover,
+    loadingDiscover, locationStatus.kind]);
 
-  const refreshCineMeetData = async () => {
-    setDiscoverExhausted(false);
-    await syncCurrentLocation();
-    setLocationStatus("Đã cập nhật vị trí hiện tại");
-    fetchDiscover();
+  const refreshCineMeetData = () => {
     fetchMatches();
     fetchLikes();
+    fetchDiscover();
   };
 
   const handleToggleCineMeet = async () => {
@@ -219,6 +205,7 @@ export default function CineMeetPage() {
     setPopup(null);
 
     if (!nextEnabled) {
+      locationGenerationRef.current += 1;
       setMatches([]);
       setDiscoverList([]);
       setActivities([]);
@@ -227,14 +214,17 @@ export default function CineMeetPage() {
     }
 
     try {
-      const { data } = await updateProfile(buildProfilePayload(profileData, nextEnabled));
+      const { data } = await updateProfile(buildProfilePayload(nextEnabled));
       setProfileData(data);
       if (nextEnabled) {
-        await refreshCineMeetData();
+        refreshCineMeetData();
+      } else {
+        setLocationStatus({ kind: "loading" });
       }
     } catch (err) {
       setCineMeetEnabled(previousEnabled);
       setError(err?.response?.data?.message ?? "Không cập nhật được trạng thái CineMeet.");
+      if (previousEnabled) refreshCineMeetData();
     } finally {
       setSavingCineMeet(false);
     }
@@ -257,35 +247,41 @@ export default function CineMeetPage() {
     });
   };
 
-  const handleUseCurrentLocation = async () => {
-    setLocationStatus("Đang lấy vị trí...");
+  const handleRefreshProfileLocation = async () => {
     try {
-      await syncCurrentLocation();
-      setLocationStatus("Đã cập nhật vị trí hiện tại");
+      const { data } = await getProfile();
+      setProfileData(data);
+      locationGenerationRef.current += 1;
       setDiscoverExhausted(false);
-      fetchDiscover();
-    } catch {
-      setLocationStatus("Không lấy được GPS, đã dùng vị trí mặc định");
-      setDiscoverExhausted(false);
-      fetchDiscover();
+      setDiscoverList([]);
+      await fetchDiscover();
+    } catch (err) {
+      setError(err?.response?.data?.message ?? "Không tải lại được vị trí Profile.");
     }
   };
 
   const handleSwipeLeft = async (profile) => {
-    if (!profile || !cineMeetEnabled) return;
+    if (!profile || !cineMeetEnabled || swipeInFlightRef.current) return;
+    swipeInFlightRef.current = true;
+    setSwipePending(true);
     try {
       await swipeLeft(profile.customerId);
       setDiscoverList((prev) => {
         const remainingProfiles = prev.filter((it) => it.customerId !== profile.customerId);
-        return [...remainingProfiles, profile];
+        return remainingProfiles;
       });
     } catch (err) {
       setError(err?.response?.data?.message ?? "Không thể bỏ qua hồ sơ này.");
+    } finally {
+      swipeInFlightRef.current = false;
+      setSwipePending(false);
     }
   };
 
   const handleSwipeRight = async (profile) => {
-    if (!profile || !cineMeetEnabled) return;
+    if (!profile || !cineMeetEnabled || swipeInFlightRef.current) return;
+    swipeInFlightRef.current = true;
+    setSwipePending(true);
     try {
       const { data } = await swipeRight(profile.customerId);
       setDiscoverList((prev) => prev.filter((it) => it.customerId !== profile.customerId));
@@ -302,6 +298,9 @@ export default function CineMeetPage() {
       }
     } catch (err) {
       setError(err?.response?.data?.message ?? "Không thể thích hồ sơ này.");
+    } finally {
+      swipeInFlightRef.current = false;
+      setSwipePending(false);
     }
   };
 
@@ -345,12 +344,12 @@ export default function CineMeetPage() {
   };
 
   const handleReportSuccess = (message, report) => {
-    const hiddenUserId = Number(report?.reportedUserId);
+    const hiddenUserId = report?.reportedUserId;
     if (hiddenUserId) {
-      setDiscoverList((current) => current.filter((item) => Number(item.customerId) !== hiddenUserId));
-      setMatches((current) => current.filter((item) => Number(item.peer?.customerId) !== hiddenUserId));
-      setActivities((current) => current.filter((item) => Number(item.customerId) !== hiddenUserId));
-      setActiveChat((current) => Number(current?.peer?.customerId) === hiddenUserId ? null : current);
+      setDiscoverList((current) => current.filter((item) => String(item.customerId) !== String(hiddenUserId)));
+      setMatches((current) => current.filter((item) => String(item.peer?.customerId) !== String(hiddenUserId)));
+      setActivities((current) => current.filter((item) => String(item.customerId) !== String(hiddenUserId)));
+      setActiveChat((current) => String(current?.peer?.customerId) === String(hiddenUserId) ? null : current);
     }
     showNotice(message);
     fetchMyReports();
@@ -374,7 +373,13 @@ export default function CineMeetPage() {
 
         <section className={`cinemeet-toggle-card ${cineMeetEnabled ? "is-enabled" : "is-disabled"}`}>
           <div className="flex min-w-0 items-center gap-4">
-            <div className="cinemeet-toggle-icon">CM</div>
+            <div className="cinemeet-toggle-icon" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="4.5" y="10.5" width="23" height="17" rx="3" stroke="currentColor" strokeWidth="1.8" />
+                <path d="M4.5 16h23M4.5 10.5v-3a2 2 0 0 1 2-2h19a2 2 0 0 1 2 2v3M10.5 5.5l-3 5m10.5-5-3 5m10.5-5-3 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                <path d="M16 24.3c-1.3-1.2-4.6-3.7-4.6-5.7a2.5 2.5 0 0 1 4.6-1.2 2.5 2.5 0 0 1 4.6 1.2c0 2-3.3 4.5-4.6 5.7Z" fill="currentColor" />
+              </svg>
+            </div>
             <div className="min-w-0">
               <h1 className="text-2xl font-bold text-white">CineMeet</h1>
               <p className="mt-1 text-sm text-[#b3b3b3]">
@@ -415,8 +420,10 @@ export default function CineMeetPage() {
             <DiscoverSection
               profiles={discoverList}
               loading={loadingDiscover}
+              swipePending={swipePending}
               locationStatus={locationStatus}
-              onUseCurrentLocation={handleUseCurrentLocation}
+              onRefreshLocation={handleRefreshProfileLocation}
+              onRetry={handleRefreshProfileLocation}
               onSkip={handleSwipeLeft}
               onLike={handleSwipeRight}
               onReport={reportProfile}

@@ -3,6 +3,22 @@
   scrollbar-color: #383838 #1a1a1a;
 }
 
+.cinemeet-stage button:focus-visible,
+.report-modal-backdrop button:focus-visible,
+.report-modal-backdrop select:focus-visible,
+.report-modal-backdrop textarea:focus-visible {
+  outline: 2px solid #ffd36e;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cinemeet-stage *, .report-modal-backdrop *, .cinemeet-report-toast {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 .cinemeet-scroll::-webkit-scrollbar {
   height: 8px;
 }
@@ -194,13 +210,16 @@
   height: 54px;
   flex: 0 0 auto;
   place-items: center;
-  border: 1px solid rgba(229, 9, 20, 0.42);
+  border: 1px solid rgba(255, 200, 59, 0.3);
   border-radius: 14px;
-  background: rgba(229, 9, 20, 0.16);
+  background: linear-gradient(145deg, rgba(229, 9, 20, 0.24), rgba(229, 9, 20, 0.1));
   color: #ffc83b;
-  font-size: 15px;
-  font-weight: 900;
-  letter-spacing: 0;
+}
+
+.cinemeet-toggle-icon svg {
+  display: block;
+  width: 30px;
+  height: 30px;
 }
 
 .cinemeet-switch {
@@ -484,7 +503,8 @@
   .report-modal { padding: 1.1rem; border-radius: 16px; }
   .report-modal-actions { display: grid; grid-template-columns: 1fr 1fr; }
   .cinemeet-report-toast { right: 0.75rem; left: 0.75rem; text-align: center; }
-  .cinemeet-toggle-actions { align-items: flex-end; flex-direction: column-reverse; }
+  .cinemeet-toggle-card { flex-direction: column; align-items: stretch; }
+  .cinemeet-toggle-actions { width: 100%; align-items: center; justify-content: space-between; flex-direction: row; }
   .cinemeet-my-reports-button { padding: 7px 9px; font-size: 11px; }
   .my-reports-modal { max-height: 94vh; border-radius: 15px; }
 }

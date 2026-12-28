@@ -23,10 +23,19 @@ export const respondToMovieDate = async (req, res, next) => {
     res.json(
       await movieDateService.respondToMovieDate(
         req.user.email,
+        req.params.matchId,
         req.params.dateId,
         req.query.accept
       )
     );
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const cancelMovieDate = async (req, res, next) => {
+  try {
+    res.json(await movieDateService.cancelMovieDate(req.user.email, req.params.matchId, req.params.dateId));
   } catch (error) {
     next(error);
   }

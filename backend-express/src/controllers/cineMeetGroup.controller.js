@@ -113,20 +113,6 @@ export const selectSeat = async (req, res, next) => {
   }
 };
 
-export const updatePayment = async (req, res, next) => {
-  try {
-    res.json(
-      await groupBookingService.updatePaymentStatus(
-        req.user.email,
-        req.params.groupId,
-        req.body.status
-      )
-    );
-  } catch (error) {
-    next(error);
-  }
-};
-
 export const cancelGroup = async (req, res, next) => {
   try {
     res.json(await groupBookingService.cancelGroup(req.user.email, req.params.groupId));

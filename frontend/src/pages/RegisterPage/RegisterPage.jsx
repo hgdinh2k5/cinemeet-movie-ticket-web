@@ -50,6 +50,7 @@ const validatePassword = (password) => {
 
 export default function RegisterPage() {
   const navigate = useNavigate();
+  const hasPendingBookingDraft = Boolean(sessionStorage.getItem("cinemax_pending_booking_draft"));
   const [formData, setFormData] = useState({
     fullName: "",
     phone: "",
@@ -172,7 +173,7 @@ export default function RegisterPage() {
       };
 
       await register(payload);
-      navigate("/login", { replace: true });
+      navigate(hasPendingBookingDraft ? "/login?from=chatbot" : "/login", { replace: true });
     } catch (err) {
       const status = err.response?.status;
       let msgStr;
@@ -215,6 +216,11 @@ export default function RegisterPage() {
           <p>Tạo tài khoản mới</p>
         </div>
 
+        {hasPendingBookingDraft && (
+          <div style={{ background: "rgba(255,200,59,0.12)", border: "1px solid rgba(255,200,59,0.4)", color: "#fde68a", padding: "10px 12px", borderRadius: "8px", fontSize: "13px", marginBottom: "14px" }}>
+            🎟️ Phiếu đặt vé từ Trợ lý CINEMAX đang được giữ tạm. Sau khi đăng ký và đăng nhập, biểu mẫu xác nhận sẽ tự mở lại để bạn thanh toán VNPay!
+          </div>
+        )}
         {error && <div className="error-box">{error}</div>}
 
         <form onSubmit={handleSubmit} noValidate>

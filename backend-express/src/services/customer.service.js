@@ -2,6 +2,7 @@ import Customer from '../models/Customer.js';
 import User from '../models/User.js';
 import ProfileCard from '../models/ProfileCard.js';
 import Location from '../models/Location.js';
+import Cinema from '../models/Cinema.js';
 import Genre from '../models/Genre.js';
 import { AccountStatus } from '../constants/enums.js';
 import { uploadBufferToCloudinary } from '../config/cloudinary.js';
@@ -80,7 +81,9 @@ export const updateCustomerProfile = async (email, updatedProfile) => {
       profile = new ProfileCard({ ownerCustomer: customer._id });
     }
 
-    profile.age = updatedProfile.profileCard.age != null ? updatedProfile.profileCard.age : 0;
+    if (updatedProfile.profileCard.age !== undefined) {
+      profile.age = updatedProfile.profileCard.age;
+    }
     if (updatedProfile.profileCard.bio !== undefined) {
       profile.bio = updatedProfile.profileCard.bio;
     }
@@ -107,11 +110,25 @@ export const updateCustomerProfile = async (email, updatedProfile) => {
     if (!location) {
       location = new Location();
     }
+    const addressChanged = ['address', 'ward', 'district', 'city', 'country'].some((field) =>
+      String(location[field] ?? '').trim() !== String(updatedProfile.currentLocation[field] ?? '').trim());
+    if (addressChanged && !location.isNew) {
+      const [anotherCustomerUsesLocation, cinemaUsesLocation] = await Promise.all([
+        Customer.exists({ _id: { $ne: customer._id }, currentLocation: location._id }),
+        Cinema.exists({ location: location._id }),
+      ]);
+      if (anotherCustomerUsesLocation || cinemaUsesLocation) location = new Location();
+    }
     location.address = updatedProfile.currentLocation.address;
     location.ward = updatedProfile.currentLocation.ward;
     location.district = updatedProfile.currentLocation.district;
     location.city = updatedProfile.currentLocation.city;
     location.country = updatedProfile.currentLocation.country;
+    // Coordinates of an older Profile address must not survive an address edit.
+    if (addressChanged) {
+      location.latitude = 0;
+      location.longitude = 0;
+    }
     await location.save();
     customer.currentLocation = location._id;
   }

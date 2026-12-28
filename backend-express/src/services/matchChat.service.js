@@ -21,10 +21,7 @@ const findAccessibleMatch = async (matchId, customer) => {
   return match;
 };
 
-const toResponse = async (message) => {
-  const senderProfile = message.sender
-    ? await ProfileCard.findOne({ ownerCustomer: message.sender._id })
-    : null;
+const toResponse = (message, senderProfile) => {
   return {
     id: message._id.toString(),
     matchId: message.match ? message.match.toString() : null,
@@ -32,7 +29,7 @@ const toResponse = async (message) => {
     senderName: senderProfile?.displayName || message.sender?.fullName || '',
     content: message.content,
     sentAt: message.sentAt,
-    read: message.read,
+    read: message.isRead,
   };
 };
 
@@ -41,24 +38,33 @@ export const getMessages = async (email, matchId, beforeId, limit = 50) => {
   await findAccessibleMatch(matchId, customer);
 
   await Message.updateMany(
-    { match: matchId, sender: { $ne: customer._id }, read: false },
-    { $set: { read: true } }
+    { match: matchId, sender: { $ne: customer._id }, isRead: false },
+    { $set: { isRead: true } }
   );
 
   const filter = { match: matchId };
   if (beforeId) {
-    const refMsg = await Message.findById(beforeId);
-    if (refMsg) {
-      filter.sentAt = { $lt: refMsg.sentAt };
-    }
+    const refMsg = await Message.findOne({ _id: beforeId, match: matchId });
+    if (!refMsg) throw new ApiError(400, 'Cursor tin nhắn không hợp lệ');
+    filter.$or = [
+      { sentAt: { $lt: refMsg.sentAt } },
+      { sentAt: refMsg.sentAt, _id: { $lt: refMsg._id } },
+    ];
   }
+
+  const pageSize = Math.min(Math.max(Number.parseInt(limit, 10) || 50, 1), 100);
 
   const messages = await Message.find(filter)
     .populate('sender')
-    .sort({ sentAt: -1 })
-    .limit(Number(limit) || 50);
+    .sort({ sentAt: -1, _id: -1 })
+    .limit(pageSize);
 
-  return Promise.all(messages.reverse().map(toResponse));
+  const profiles = await ProfileCard.find({ ownerCustomer: {
+    $in: messages.map((message) => message.sender?._id).filter(Boolean),
+  } });
+  const profileByOwner = new Map(profiles.map((profile) => [profile.ownerCustomer.toString(), profile]));
+  return messages.reverse().map((message) =>
+    toResponse(message, profileByOwner.get(message.sender?._id?.toString())));
 };
 
 export const sendMessage = async (email, matchId, request) => {
@@ -83,11 +89,12 @@ export const sendMessage = async (email, matchId, request) => {
     sender: sender._id,
     content,
     sentAt: new Date(),
-    read: false,
+    isRead: false,
   });
 
   const populated = await Message.findById(created._id).populate('sender');
-  const response = await toResponse(populated);
+  const senderProfile = await ProfileCard.findOne({ ownerCustomer: sender._id });
+  const response = toResponse(populated, senderProfile);
 
   realtimePublisher.publishMatch(matchId, 'MATCH_MESSAGE_CREATED', response);
   return response;

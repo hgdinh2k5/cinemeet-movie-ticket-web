@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 const STATUS_META = {
   PENDING: { label: "Chờ xử lý", detail: "Báo cáo đã được ghi nhận và đang chờ quản trị viên tiếp nhận." },
@@ -24,6 +24,12 @@ const formatDateTime = (value) => value
   : "";
 
 export default function MyReportsModal({ reports, loading, error, onClose, onRefresh }) {
+  const closeRef = useRef(null);
+  useEffect(() => {
+    const previousFocus = document.activeElement;
+    closeRef.current?.focus();
+    return () => previousFocus?.focus?.();
+  }, []);
   useEffect(() => {
     const handleEscape = (event) => event.key === "Escape" && onClose();
     document.addEventListener("keydown", handleEscape);
@@ -32,16 +38,16 @@ export default function MyReportsModal({ reports, loading, error, onClose, onRef
 
   return (
     <div className="report-modal-backdrop" onMouseDown={onClose}>
-      <section data-testid="cinemeet-my-reports-modal" className="my-reports-modal" onMouseDown={(event) => event.stopPropagation()}>
+      <section role="dialog" aria-modal="true" aria-labelledby="cinemeet-my-reports-title" data-testid="cinemeet-my-reports-modal" className="my-reports-modal" onMouseDown={(event) => event.stopPropagation()}>
         <header className="my-reports-header">
           <div>
             <p className="report-modal-eyebrow">CineMeet Safety</p>
-            <h2>Báo cáo của tôi</h2>
+            <h2 id="cinemeet-my-reports-title">Báo cáo của tôi</h2>
             <p>Theo dõi tiến độ các báo cáo bạn đã gửi.</p>
           </div>
           <div className="my-reports-header-actions">
-            <button type="button" onClick={onRefresh} disabled={loading}>↻</button>
-            <button type="button" onClick={onClose} aria-label="Đóng">×</button>
+            <button type="button" onClick={onRefresh} disabled={loading} aria-label="Làm mới báo cáo">↻</button>
+            <button ref={closeRef} type="button" onClick={onClose} aria-label="Đóng">×</button>
           </div>
         </header>
 
