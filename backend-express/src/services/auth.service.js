@@ -78,6 +78,7 @@ export const register = async (reqBody) => {
   const passwordHash = await bcrypt.hash(password, 10);
 
   const user = new Customer({
+    preferenceSurveyStatus: 'PENDING',
     email,
     fullName,
     phoneNumber: phone,
@@ -148,9 +149,13 @@ export const login = async (reqBody) => {
   }
 
   const token = generateToken(user);
+  const customer = user.role === Role.CUSTOMER
+    ? await Customer.findById(user._id).select('preferenceSurveyStatus').lean()
+    : null;
 
   return {
     token,
+    preferenceSurveyStatus: customer?.preferenceSurveyStatus || null,
     id: user._id.toString(),
     email: user.email,
     fullName: user.fullName,

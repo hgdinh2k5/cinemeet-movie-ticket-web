@@ -7,11 +7,15 @@ import { getHomeMovies } from "../../services/movieService.js";
 import Header from "../../components/layout/Header";
 import Footer from "../../components/layout/Footer";
 import MovieCarousel from "../../components/movie/MovieCarousel";
+import { getRecommendations, getPopularRecommendations, recordMovieInteraction } from "../../services/preferenceService";
 
 export default function HomePage() {
   const [nowShowing, setNowShowing] = useState([]);
   const [comingSoon, setComingSoon] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [recommended, setRecommended] = useState(null);
+  const [recommendationError, setRecommendationError] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   const token = localStorage.getItem("token");
   const userStr = localStorage.getItem("user");
@@ -24,6 +28,13 @@ export default function HomePage() {
     }
   }
   const isLoggedIn = Boolean(token && user);
+  useEffect(() => {
+    let active = true;
+    const request = token && user?.role === "CUSTOMER" ? getRecommendations : getPopularRecommendations;
+    request().then(({ data }) => active && setRecommended(data))
+      .catch(() => active && setRecommendationError(true));
+    return () => { active = false; };
+  }, [token, user?.role, retry]);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -63,6 +74,13 @@ export default function HomePage() {
       </section>
 
       <main className="container cinema-main">
+        {recommendationError ? <section role="alert"><p>Không tải được gợi ý phim.</p>
+          <button onClick={() => { setRecommendationError(false); setRecommended(null); setRetry(n => n + 1); }}>Thử lại</button>
+        </section> : recommended === null ? <p role="status">Đang tải gợi ý phim...</p> : (
+          <MovieCarousel title={user?.role === "CUSTOMER" ? "Phim dành cho bạn" : "Phim phổ biến"} movies={recommended}
+            onMovieClick={user?.role === "CUSTOMER" ? id => { recordMovieInteraction(id, "RECOMMENDATION").catch(() => {}); } : undefined}
+            emptyMessage="Chưa có phim phù hợp đang mở bán." />
+        )}
         {loading ? (
           <>
             <div className="carousel-skeleton-section">

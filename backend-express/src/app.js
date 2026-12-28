@@ -26,6 +26,8 @@ import supportRequestRoutes from './routes/supportRequest.routes.js';
 import uploadRoutes from './routes/upload.routes.js';
 import cineMeetRoutes from './routes/cineMeet.routes.js';
 import chatbotRoutes from './chatbot/core/api/chatbot.routes.js';
+import preferenceRoutes, { behaviorRouter } from './routes/preference.routes.js';
+import recommendationRoutes from './routes/recommendation.routes.js';
 const app = express();
 
 app.use(cors({ origin: true, credentials: true }));
@@ -47,6 +49,9 @@ app.use('/api/cinemeet', (req, res, next) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/preferences', preferenceRoutes);
+app.use('/api/behaviors', behaviorRouter);
+app.use('/api/recommendations', recommendationRoutes);
 app.use('/api/customers', customerRoutes);
 app.use('/api/admin/employees', employeeRoutes);
 app.use('/api/genres', genreRoutes);

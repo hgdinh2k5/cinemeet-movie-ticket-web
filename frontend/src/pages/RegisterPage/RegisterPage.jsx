@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import "./RegisterPage.css";
-import { register } from "../../services/authService";
+import { register, login } from "../../services/authService";
+import { storeLogin } from "../../services/preferenceService";
 import { getApiErrorMessage } from "../../utils/apiError";
 
 const normalizePhoneNumber = (phone) => {
@@ -173,7 +174,14 @@ export default function RegisterPage() {
       };
 
       await register(payload);
-      navigate(hasPendingBookingDraft ? "/login?from=chatbot" : "/login", { replace: true });
+      try {
+        const { data: user } = await login({ email: payload.email, password: payload.password });
+        if (!user?.token || !user?.id) throw new Error("Login unavailable");
+        storeLogin(user);
+        navigate(user.preferenceSurveyStatus === "PENDING" ? "/preferences/onboarding" : "/", { replace: true });
+      } catch {
+        navigate(hasPendingBookingDraft ? "/login?from=chatbot" : "/login", { replace: true });
+      }
     } catch (err) {
       const status = err.response?.status;
       let msgStr;

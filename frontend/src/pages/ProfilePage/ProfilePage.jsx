@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { getProfile } from "../../services/customerService";
 import Header from "../../components/layout/Header";
 import Footer from "../../components/layout/Footer";
@@ -126,6 +127,7 @@ export default function ProfilePage() {
                 )}
 
                 <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] px-5 py-4">
+                  <Link to="/account/preferences" className="mb-3 inline-block text-sm font-semibold text-[#ffc83b]">Khảo sát và chỉnh sửa gu phim</Link>
                   <p className="mb-3 text-xs font-bold uppercase tracking-widest text-slate-500">
                     Thể loại phim yêu thích
                   </p>
