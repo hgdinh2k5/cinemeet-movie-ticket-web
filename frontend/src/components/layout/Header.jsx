@@ -16,6 +16,7 @@ const readStoredUser = () => {
 export default function Header() {
   const navigate = useNavigate();
   const [user, setUser] = useState(readStoredUser);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     const syncUser = () => setUser(readStoredUser());
@@ -39,8 +40,19 @@ export default function Header() {
   return (
     <header className="header">
       <div className="header-content">
-        <Link to="/" className="logo">CINEMAX</Link>
-        <nav className="nav">
+        <Link to="/" className="logo" onClick={() => setMenuOpen(false)}>CINEMAX</Link>
+        <button
+          type="button"
+          className="header-menu-toggle"
+          aria-expanded={menuOpen}
+          aria-controls="site-navigation"
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          {menuOpen ? "Đóng menu" : "Menu"}
+        </button>
+        <nav id="site-navigation" className={`nav ${menuOpen ? "nav-open" : ""}`} onClick={(event) => {
+          if (event.target.closest("a, button")) setMenuOpen(false);
+        }}>
           <Link to="/" className="nav-link">
             Trang chủ
           </Link>

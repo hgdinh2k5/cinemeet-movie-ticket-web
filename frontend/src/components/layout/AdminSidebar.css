@@ -212,9 +212,35 @@
 }
 
 /* Responsive */
+@media (max-width: 1024px) {
+  .admin-sidebar {
+    width: min(260px, 80vw);
+  }
+
+  .admin-sidebar.collapsed {
+    transform: translateX(-100%);
+  }
+
+  .sidebar-toggle {
+    top: 0.75rem;
+    left: min(260px, 80vw);
+    width: auto;
+    height: 40px;
+    min-height: 0;
+    padding: 0 0.8rem;
+    writing-mode: horizontal-tb;
+    transform: none;
+  }
+
+  .sidebar-toggle.collapsed {
+    left: 1rem;
+    border-left: 1px solid rgba(229, 9, 20, 0.45);
+    border-radius: 8px;
+  }
+}
+
 @media (max-width: 768px) {
   .sidebar-toggle {
-    width: 34px;
-    min-height: 80px;
+    min-height: 40px;
   }
 }

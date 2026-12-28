@@ -3,6 +3,7 @@ import { BrowserRouter } from "react-router-dom";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import "./styles/cinema-theme.css";
+import "./styles/responsive.css";
 import App from "./App.jsx";
 
 const queryClient = new QueryClient({

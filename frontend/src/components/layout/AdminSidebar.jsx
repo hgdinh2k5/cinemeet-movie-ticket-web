@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import "./AdminSidebar.css";
 
-export default function AdminSidebar({ isOpen, onToggle }) {
+export default function AdminSidebar({ isOpen, onToggle, onNavigate }) {
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -33,7 +33,9 @@ export default function AdminSidebar({ isOpen, onToggle }) {
           <span className="sidebar-logo-badge">Quản trị</span>
         </div>
 
-        <nav className="sidebar-nav">
+        <nav className="sidebar-nav" onClick={(event) => {
+          if (event.target.closest("a")) onNavigate?.();
+        }}>
           <p className="sidebar-section-label">Tổng quan</p>
           <NavLink
             to="/admin"
