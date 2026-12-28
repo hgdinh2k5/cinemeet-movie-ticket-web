@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getMovieById } from "../../services/movieService";
 import favoriteService from "../../services/favoriteService";
+import { recordMovieInteraction } from "../../services/preferenceService";
 import Header from "../../components/layout/Header";
 import Footer from "../../components/layout/Footer";
 import {
@@ -102,6 +103,12 @@ function TrailerModal({ embedUrl, title, onClose }) {
 
 export default function MovieDetailPage() {
   const { id } = useParams();
+  useEffect(() => {
+    const user = JSON.parse(localStorage.getItem("user") || "null");
+    if (id && localStorage.getItem("token") && user?.role === "CUSTOMER") {
+      recordMovieInteraction(id).catch(() => {});
+    }
+  }, [id]);
   const [movie, setMovie] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);

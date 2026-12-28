@@ -1,9 +1,10 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import Header from "../../components/layout/Header";
 import Footer from "../../components/layout/Footer";
 import { searchMovies } from "../../services/movieService";
 import { getGenres } from "../../services/genreService";
+import { recordMovieSearch } from "../../services/preferenceService";
 import {
   DEFAULT_POSTER,
   formatDuration,
@@ -54,6 +55,7 @@ const COUNTRY_FILTER_OPTIONS = [
 ];
 
 export default function MovieSearchPage() {
+  const lastRecordedSearch = useRef("");
   const [movies, setMovies] = useState([]);
   const [genres, setGenres] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -151,6 +153,17 @@ export default function MovieSearchPage() {
       setError(null);
       const res = await searchMovies(buildSearchParams());
       setMovies(res.data.content || []);
+      const searchKey = JSON.stringify([debouncedKeyword, selectedGenres]);
+      const hasSearch = Boolean(debouncedKeyword || selectedGenres.length);
+      if (!hasSearch) lastRecordedSearch.current = "";
+      if (hasSearch && page === 0 && lastRecordedSearch.current !== searchKey) {
+        const user = JSON.parse(localStorage.getItem("user") || "null");
+        const ids = (res.data.content || []).slice(0, 5).map(movie => movie.id).filter(Boolean);
+        if (localStorage.getItem("token") && user?.role === "CUSTOMER" && ids.length) {
+          lastRecordedSearch.current = searchKey;
+          recordMovieSearch(ids).catch(() => {});
+        }
+      }
       setTotalPages(res.data.totalPages || 0);
       setTotalElements(res.data.totalElements || 0);
     } catch (err) {
@@ -166,7 +179,7 @@ export default function MovieSearchPage() {
     } finally {
       setLoading(false);
     }
-  }, [buildSearchParams, durationError, dateError]);
+  }, [buildSearchParams, durationError, dateError, debouncedKeyword, selectedGenres, page]);
 
   useEffect(() => {
     fetchMoviesList();

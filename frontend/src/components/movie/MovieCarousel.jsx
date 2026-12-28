@@ -7,7 +7,7 @@ import {
 } from "../../utils/movieUtils";
 import "./MovieCarousel.css";
 
-function MovieCarouselCard({ movie }) {
+function MovieCarouselCard({ movie, onMovieClick }) {
   return (
     <article className="carousel-movie-card">
       <div className="carousel-poster-wrap">
@@ -29,6 +29,7 @@ function MovieCarouselCard({ movie }) {
         <h3 className="carousel-movie-title" title={movie.title}>
           {movie.title}
         </h3>
+        {movie.reason && <p className="text-sm text-slate-400">{movie.reason}</p>}
         <ul className="carousel-meta list-unstyled mb-3">
           <li>
             {formatDuration(movie.duration)}
@@ -40,12 +41,14 @@ function MovieCarouselCard({ movie }) {
         <div className="d-flex gap-2 mt-2">
           <Link
             to={`/booking/${movie.id}`}
+            onClick={() => onMovieClick?.(movie.id)}
             className="btn btn-cinema btn-sm w-50"
           >
              Mua vé
           </Link>
           <Link
             to={`/movies/${movie.id}`}
+            onClick={() => onMovieClick?.(movie.id)}
             className="btn btn-cinema-outline btn-sm w-50"
           >
             Chi tiết
@@ -56,7 +59,7 @@ function MovieCarouselCard({ movie }) {
   );
 }
 
-export default function MovieCarousel({ title, movies = [], emptyMessage }) {
+export default function MovieCarousel({ title, movies = [], emptyMessage, onMovieClick }) {
   const trackRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
   const dragState = useRef({ startX: 0, scrollLeft: 0 });
@@ -149,7 +152,7 @@ export default function MovieCarousel({ title, movies = [], emptyMessage }) {
           onMouseLeave={endDrag}
         >
           {movies.map((movie) => (
-            <MovieCarouselCard key={movie.id} movie={movie} />
+            <MovieCarouselCard key={movie.id} movie={movie} onMovieClick={onMovieClick} />
           ))}
         </div>
 

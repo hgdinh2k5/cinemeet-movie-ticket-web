@@ -94,7 +94,7 @@ export default function LoginPage() {
       } else if (user.role === "STAFF") {
         navigate("/staff/combos", { replace: true });
       } else if (user.role === "CUSTOMER") {
-        navigate("/", { replace: true });
+        navigate(user.preferenceSurveyStatus === "PENDING" ? "/preferences/onboarding" : "/", { replace: true });
       } else {
         localStorage.removeItem("token");
         localStorage.removeItem("user");

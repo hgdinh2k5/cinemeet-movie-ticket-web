@@ -1,0 +1,14 @@
+.preference-page{min-height:100vh;background:radial-gradient(ellipse at top,#39151a,#0a0a0a 65%);color:#fff;padding:48px 18px;display:grid;place-items:center}
+.preference-panel{width:min(850px,100%);background:#171717;border:1px solid #393033;border-radius:22px;padding:clamp(20px,4vw,42px);box-shadow:0 20px 60px #0008}
+.preference-eyebrow{color:#ffc83b;font-size:12px;font-weight:800;letter-spacing:.16em}
+.preference-panel h1{font-size:clamp(28px,4vw,42px);font-weight:800;margin:8px 0}
+.preference-panel p{color:#bbb}.preference-panel h2{font-size:20px;margin:28px 0 14px}
+.preference-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:12px}
+.genre-choice,.preference-actions button{cursor:pointer;color:#eee;background:#242424;border:1px solid #464646;border-radius:12px;padding:14px;font-weight:700}
+.genre-choice{display:flex;justify-content:space-between;text-align:left;min-height:64px;align-items:center}
+.genre-choice.selected{border-color:#ff5962;background:#521b21;color:#fff}
+.genre-choice:focus-visible,.preference-actions button:focus-visible{outline:2px solid #ffc83b;outline-offset:3px}
+.preference-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:26px;flex-wrap:wrap}
+.preference-actions .preference-primary{background:#e50914;border-color:#e50914;color:white}
+.preference-field{display:grid;gap:8px;margin:14px 0}.preference-field input{padding:12px;border:1px solid #555;border-radius:8px;background:#222;color:white}
+
