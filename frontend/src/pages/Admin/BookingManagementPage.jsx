@@ -79,10 +79,10 @@ function MovieTooltip({ active, payload }) {
     <div className="chart-custom-tooltip">
       <div className="chart-tooltip-label">{data.movieTitle}</div>
       <div className="chart-tooltip-row">
-        🎫 Vé bán: <span>{data.ticketCount.toLocaleString("vi-VN")}</span>
+         Vé bán: <span>{data.ticketCount.toLocaleString("vi-VN")}</span>
       </div>
       <div className="chart-tooltip-row">
-        💰 Doanh thu: <span>{formatFullCurrency(data.revenue)}</span>
+         Doanh thu: <span>{formatFullCurrency(data.revenue)}</span>
       </div>
     </div>
   );
@@ -95,10 +95,10 @@ function TrendTooltip({ active, payload, label }) {
     <div className="chart-custom-tooltip">
       <div className="chart-tooltip-label">{label}</div>
       <div className="chart-tooltip-row">
-        🎫 Vé bán: <span>{data.ticketCount.toLocaleString("vi-VN")}</span>
+         Vé bán: <span>{data.ticketCount.toLocaleString("vi-VN")}</span>
       </div>
       <div className="chart-tooltip-row">
-        💰 Doanh thu: <span>{formatFullCurrency(data.revenue)}</span>
+         Doanh thu: <span>{formatFullCurrency(data.revenue)}</span>
       </div>
     </div>
   );
@@ -200,7 +200,7 @@ export default function BookingManagementPage() {
       {/* Header */}
       <div className="booking-page-header">
         <h1 className="booking-page-title">
-          <span className="booking-page-title-icon">🎫</span>
+          
           Quản lý Đặt Vé
         </h1>
       </div>
@@ -296,7 +296,7 @@ export default function BookingManagementPage() {
           {overview && (
             <div className="booking-summary-cards">
               <div className="summary-card tickets">
-                <div className="summary-card-icon">🎟️</div>
+                
                 <div className="summary-card-info">
                   <div className="summary-card-label">Tổng vé đã bán</div>
                   <div className="summary-card-value">
@@ -307,7 +307,7 @@ export default function BookingManagementPage() {
               </div>
 
               <div className="summary-card revenue">
-                <div className="summary-card-icon">💰</div>
+                
                 <div className="summary-card-info">
                   <div className="summary-card-label">Tổng doanh thu</div>
                   <div className="summary-card-value">
@@ -318,7 +318,7 @@ export default function BookingManagementPage() {
               </div>
 
               <div className="summary-card fillrate">
-                <div className="summary-card-icon">📊</div>
+                
                 <div className="summary-card-info">
                   <div className="summary-card-label">Tỷ lệ lấp đầy</div>
                   <div className="summary-card-value">
@@ -335,7 +335,7 @@ export default function BookingManagementPage() {
             {/* Bar Chart — Top phim */}
             <div className="booking-chart-card">
               <h3 className="booking-chart-title">
-                <span className="booking-chart-title-icon">🏆</span>
+                
                 Top phim bán vé tốt nhất
               </h3>
               <ResponsiveContainer width="100%" height={380}>
@@ -377,7 +377,7 @@ export default function BookingManagementPage() {
             {/* Line/Area Chart — Xu hướng */}
             <div className="booking-chart-card">
               <h3 className="booking-chart-title">
-                <span className="booking-chart-title-icon">📈</span>
+                
                 Xu hướng bán vé
               </h3>
               <ResponsiveContainer width="100%" height={380}>
@@ -417,7 +417,7 @@ export default function BookingManagementPage() {
           <div className="booking-table-section">
             <div className="booking-table-header">
               <h3 className="booking-table-title">
-                📋 Chi tiết đặt vé gần đây
+                 Chi tiết đặt vé gần đây
               </h3>
               <select
                 className="booking-table-filter"
@@ -425,9 +425,9 @@ export default function BookingManagementPage() {
                 onChange={(e) => setTableStatusFilter(e.target.value)}
               >
                 <option value="ALL">Tất cả trạng thái</option>
-                <option value="CONFIRMED">✅ Đã xác nhận</option>
-                <option value="PENDING">⏳ Đang chờ</option>
-                <option value="CANCELLED">❌ Đã huỷ</option>
+                <option value="CONFIRMED">Đã xác nhận</option>
+                <option value="PENDING">Đang chờ</option>
+                <option value="CANCELLED"> Đã huỷ</option>
               </select>
             </div>
 

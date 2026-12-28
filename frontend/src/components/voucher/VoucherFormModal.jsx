@@ -230,7 +230,7 @@ export default function VoucherFormModal({ voucher, onClose, onSuccess }) {
         {/* Header */}
         <div className="modal-header">
           <h2 className="modal-title">
-            {isEditing ? "✏️ Chỉnh sửa Voucher" : "🎫 Tạo Voucher Mới"}
+            {isEditing ? " Chỉnh sửa Voucher" : " Tạo Voucher Mới"}
           </h2>
           <button className="modal-close" onClick={onClose}>
             ✕
@@ -243,7 +243,7 @@ export default function VoucherFormModal({ voucher, onClose, onSuccess }) {
             {/* Submit error */}
             {errors.submit && (
               <div className="form-error" style={{ fontSize: "0.85rem" }}>
-                ❌ {errors.submit}
+                 {errors.submit}
               </div>
             )}
 

@@ -14,9 +14,9 @@ import { getApiErrorMessage } from "../../utils/apiError";
 import "./StaffPosPage.css";
 
 const TABS = [
-  { key: "CHECKIN", label: "🎫 Check-in Vé" },
-  { key: "FNB", label: "🍿 Giao Bắp Nước" },
-  { key: "WALKIN", label: "🖥️ Đặt Vé Tại Quầy" },
+  { key: "CHECKIN", label: " Check-in Vé" },
+  { key: "FNB", label: " Giao Bắp Nước" },
+  { key: "WALKIN", label: " Đặt Vé Tại Quầy" },
 ];
 
 export default function StaffPosPage() {

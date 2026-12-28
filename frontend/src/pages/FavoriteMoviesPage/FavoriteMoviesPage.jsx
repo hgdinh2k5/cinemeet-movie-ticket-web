@@ -69,7 +69,7 @@ export default function FavoriteMoviesPage() {
         <div className="favorites-header">
           <div className="favorites-title-group">
             <h1>
-              <span className="heart-icon">❤️</span> Phim Yêu Thích Của Tôi
+               Phim Yêu Thích Của Tôi
             </h1>
             <p className="favorites-subtitle">
               Lưu giữ những tác phẩm điện ảnh bạn yêu thích để dễ dàng theo dõi và đặt vé.
@@ -115,14 +115,14 @@ export default function FavoriteMoviesPage() {
           </div>
         ) : favorites.length === 0 ? (
           <div className="favorites-empty">
-            <div className="empty-icon-wrap">💔</div>
+            
             <h2>Danh sách yêu thích đang trống.</h2>
             <p>
               Bạn chưa lưu bộ phim nào vào danh sách yêu thích. Hãy khám phá ngay các
               bộ phim đang chiếu và sắp chiếu để thêm vào danh sách của bạn!
             </p>
             <Link to="/movies" className="btn-explore">
-              🎬 Khám phá phim ngay
+               Khám phá phim ngay
             </Link>
           </div>
         ) : (
@@ -171,17 +171,17 @@ export default function FavoriteMoviesPage() {
                     <div className="fav-meta">
                       {movie.duration ? (
                         <span className="fav-meta-item">
-                          <i className="bi bi-clock" /> {formatDuration(movie.duration)}
+                          {formatDuration(movie.duration)}
                         </span>
                       ) : null}
                       {genresText ? (
                         <span className="fav-meta-item">
-                          <i className="bi bi-tag" /> {genresText}
+                          {genresText}
                         </span>
                       ) : null}
                       {movie.releaseDate ? (
                         <span className="fav-meta-item">
-                          <i className="bi bi-calendar" /> {formatDate(movie.releaseDate)}
+                          {formatDate(movie.releaseDate)}
                         </span>
                       ) : null}
                     </div>

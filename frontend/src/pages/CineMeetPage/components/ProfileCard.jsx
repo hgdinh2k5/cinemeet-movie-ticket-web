@@ -22,9 +22,9 @@ export default function ProfileCard({ profile, onSkip, onLike, onReport }) {
           {profile.name}, {profile.age ?? "N/A"}
         </div>
         {profile.bio ? <div className="line-clamp-2 text-sm text-[#d0d0d0]">{profile.bio}</div> : null}
-        <div className="text-sm text-[#b3b3b3]">📍 {profile.distanceKm ?? 0} km</div>
-        <div className="line-clamp-1 text-sm text-[#b3b3b3]">🎬 {genres}</div>
-        <div className="line-clamp-1 text-sm text-[#b3b3b3]">🏢 {cinema}</div>
+        <div className="text-sm text-[#b3b3b3]"> {profile.distanceKm ?? 0} km</div>
+        <div className="line-clamp-1 text-sm text-[#b3b3b3]"> {genres}</div>
+        <div className="line-clamp-1 text-sm text-[#b3b3b3]"> {cinema}</div>
         <div className="pt-1 text-sm font-semibold text-[#ffc107]">
           Điểm tương thích: {Math.round(profile.compatibilityScore ?? 0)}%
         </div>

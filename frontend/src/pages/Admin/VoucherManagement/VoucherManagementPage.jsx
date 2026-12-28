@@ -165,19 +165,19 @@ export default function VoucherManagementPage() {
       {/* Header */}
       <div className="voucher-page-header">
         <h1 className="voucher-page-title">
-          <span className="voucher-page-title-icon">🎫</span>
+          
           Quản lý Khuyến mãi
           <span className="voucher-count-badge">{vouchers.length} voucher</span>
         </h1>
         <button className="btn-create-voucher" onClick={handleCreate}>
-          <span>＋</span> Tạo Voucher
+          Tạo Voucher
         </button>
       </div>
 
       {/* Toolbar */}
       <div className="voucher-toolbar">
         <div className="voucher-search">
-          <span className="voucher-search-icon">🔍</span>
+          
           <input
             type="text"
             placeholder="Tìm theo tên hoặc mã voucher..."
@@ -191,9 +191,9 @@ export default function VoucherManagementPage() {
           onChange={(e) => setStatusFilter(e.target.value)}
         >
           <option value="ALL">Tất cả trạng thái</option>
-          <option value="ACTIVE">🟢 Đang hoạt động</option>
-          <option value="SUSPENDED">🔴 Đã khóa</option>
-          <option value="EXPIRED">⚫ Hết hạn</option>
+          <option value="ACTIVE"> Đang hoạt động</option>
+          <option value="SUSPENDED"> Đã khóa</option>
+          <option value="EXPIRED"> Hết hạn</option>
         </select>
       </div>
 
@@ -205,7 +205,7 @@ export default function VoucherManagementPage() {
         </div>
       ) : filteredVouchers.length === 0 ? (
         <div className="voucher-empty">
-          <div className="voucher-empty-icon">🎫</div>
+          
           <h3>Chưa có voucher nào</h3>
           <p>
             {search || statusFilter !== "ALL"
@@ -317,7 +317,7 @@ export default function VoucherManagementPage() {
                           onClick={() => handleEdit(voucher)}
                           title="Chỉnh sửa"
                         >
-                          ✏️ Sửa
+                           Sửa
                         </button>
                       )}
 
@@ -329,7 +329,7 @@ export default function VoucherManagementPage() {
                           onClick={() => handleActivate(voucher.id)}
                           title="Kích hoạt"
                         >
-                          ▶ Kích hoạt
+                          Kích hoạt
                         </button>
                       )}
 
@@ -340,7 +340,7 @@ export default function VoucherManagementPage() {
                           onClick={() => handleSuspend(voucher.id)}
                           title="Khóa hoạt động"
                         >
-                          ⏸ Ngưng
+                          Ngưng
                         </button>
                       )}
 
@@ -352,7 +352,7 @@ export default function VoucherManagementPage() {
                           onClick={() => handleDelete(voucher.id)}
                           title="Xoá"
                         >
-                          🗑️
+                          Xoá
                         </button>
                       )}
                     </div>

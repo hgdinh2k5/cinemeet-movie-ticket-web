@@ -59,21 +59,21 @@ export default function Header() {
                     Đặt vé
                   </Link>
                   <Link to="/my-tickets" className="nav-link">
-                    🎫 Vé của tôi
+                    Vé của tôi
                   </Link>
                   <Link to="/favorites" className="nav-link">
-                    ❤️ Phim yêu thích
+                    Phim yêu thích
                   </Link>
                   <Link to="/support" className="nav-link">
-                    🎧 Hỗ trợ
+                    Hỗ trợ
                   </Link>
                   {(user?.role === "STAFF" || user?.role === "ADMIN") && (
                     <>
                       <Link to="/staff/pos" className="nav-link text-[#ffc83b] font-bold">
-                        🖥️ Quầy POS
+                        Quầy POS
                       </Link>
                       <Link to="/staff/combos" className="nav-link text-[#ef4444] font-bold">
-                        🍿 Giao Combo
+                        Giao Combo
                       </Link>
                     </>
                   )}
@@ -105,7 +105,7 @@ export default function Header() {
                 Đặt vé
               </Link>
               <Link to="/support" className="nav-link">
-                🎧 Hỗ trợ
+                Hỗ trợ
               </Link>
               <Link to="/login" className="nav-link">
                 Đăng nhập

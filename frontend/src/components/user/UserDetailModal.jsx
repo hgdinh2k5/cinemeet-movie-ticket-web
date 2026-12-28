@@ -86,7 +86,7 @@ export default function UserDetailModal({ userId, onClose }) {
         {/* Header */}
         <div className="user-modal-header">
           <h2 className="user-modal-title">
-            <span className="user-modal-title-icon">👤</span> Chi Tiết Tài Khoản
+             Chi Tiết Tài Khoản
           </h2>
           <button className="user-modal-close" onClick={onClose} title="Đóng">
             ✕
@@ -102,7 +102,7 @@ export default function UserDetailModal({ userId, onClose }) {
             </div>
           ) : error ? (
             <div className="user-modal-error">
-              <span className="user-modal-error-icon">❌</span>
+              
               <p>{error}</p>
             </div>
           ) : user ? (
@@ -136,7 +136,7 @@ export default function UserDetailModal({ userId, onClose }) {
                   </h3>
                   <p className="user-detail-email">{user.email || "Chưa cập nhật"}</p>
                   <span className={`user-detail-status-badge ${user.status?.toLowerCase() || ""}`}>
-                    {user.status === "ACTIVE" ? "🟢 " : "🔴 "}
+                    {user.status === "ACTIVE" ? " " : " "}
                     {STATUS_LABELS[user.status] || user.status || "Chưa cập nhật"}
                   </span>
                 </div>
@@ -157,7 +157,7 @@ export default function UserDetailModal({ userId, onClose }) {
                 <div className="user-detail-item">
                   <span className="user-detail-label">Điểm Tích Luỹ (Loyalty)</span>
                   <span className="user-detail-value loyalty-points">
-                    ⭐ {user.loyaltyPoints !== null && user.loyaltyPoints !== undefined ? user.loyaltyPoints : "Chưa cập nhật"}
+                     {user.loyaltyPoints !== null && user.loyaltyPoints !== undefined ? user.loyaltyPoints : "Chưa cập nhật"}
                   </span>
                 </div>
                 <div className="user-detail-item">

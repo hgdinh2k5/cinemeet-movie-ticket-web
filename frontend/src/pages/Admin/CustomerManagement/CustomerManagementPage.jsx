@@ -140,7 +140,7 @@ export default function UserManagementPage() {
       {/* Tiêu đề trang */}
       <div className="user-page-header">
         <h1 className="user-page-title">
-          <span className="user-page-title-icon">👥</span>
+          
           Quản lý Tài khoản Người dùng
           <span className="user-count-badge">{users.length} thành viên</span>
         </h1>
@@ -151,8 +151,8 @@ export default function UserManagementPage() {
         showStatus
         statusOptions={[
           { value: "ALL", label: "Tất cả trạng thái" },
-          { value: "ACTIVE", label: "🟢 Đang hoạt động" },
-          { value: "LOCKED", label: "🔴 Đang bị khóa" },
+          { value: "ACTIVE", label: " Đang hoạt động" },
+          { value: "LOCKED", label: " Đang bị khóa" },
         ]}
         showDateRange
         searchPlaceholder="Tìm theo Email hoặc Tên..."
@@ -166,7 +166,7 @@ export default function UserManagementPage() {
         </div>
       ) : filteredUsers.length === 0 ? (
         <div className="user-empty">
-          <div className="user-empty-icon">👥</div>
+          
           <h3>Không tìm thấy kết quả</h3>
           <p>Thử thay đổi từ khóa tìm kiếm hoặc bộ lọc trạng thái.</p>
         </div>
@@ -199,7 +199,7 @@ export default function UserManagementPage() {
                   {/* Trạng thái */}
                   <td>
                     <span className={`status-badge ${user.status?.toLowerCase() || ""}`}>
-                      {user.status === "ACTIVE" ? "🟢 " : "🔴 "}
+                      {user.status === "ACTIVE" ? " " : " "}
                       {STATUS_LABELS[user.status] || user.status}
                     </span>
                   </td>
@@ -217,7 +217,7 @@ export default function UserManagementPage() {
                         onClick={() => handleViewDetail(user)}
                         title="Xem chi tiết"
                       >
-                        👁️ Xem
+                         Xem
                       </button>
 
                       {user.status === "ACTIVE" ? (
@@ -226,7 +226,7 @@ export default function UserManagementPage() {
                           onClick={() => handleBlock(user.id)}
                           title="Khóa tài khoản"
                         >
-                          🔒 Khóa
+                           Khóa
                         </button>
                       ) : (
                         <button
@@ -234,7 +234,7 @@ export default function UserManagementPage() {
                           onClick={() => handleUnblock(user.id)}
                           title="Mở khóa tài khoản"
                         >
-                          🔓 Mở khóa
+                           Mở khóa
                         </button>
                       )}
                     </div>

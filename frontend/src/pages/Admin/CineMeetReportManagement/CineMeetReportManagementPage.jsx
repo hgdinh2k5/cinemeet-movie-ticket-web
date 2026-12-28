@@ -150,7 +150,7 @@ export default function CineMeetReportManagementPage() {
           <h1>Quản lý báo cáo</h1>
           <p>Tiếp nhận, xác minh và xử lý các báo cáo từ cộng đồng CineMeet.</p>
         </div>
-        <button type="button" className="cmr-refresh" onClick={loadReports} disabled={loading}>↻ Làm mới</button>
+        <button type="button" className="cmr-refresh" onClick={loadReports} disabled={loading}>Làm mới</button>
       </header>
 
       <section className="cmr-stats" aria-label="Tổng quan báo cáo">
@@ -179,7 +179,7 @@ export default function CineMeetReportManagementPage() {
           {loading ? (
             <div className="cmr-empty"><span className="cmr-spinner" /><p>Đang tải dữ liệu báo cáo...</p></div>
           ) : filteredReports.length === 0 ? (
-            <div className="cmr-empty"><span className="cmr-empty-icon">◎</span><h3>Không có dữ liệu báo cáo</h3><p>Chưa có báo cáo phù hợp với bộ lọc hiện tại.</p></div>
+            <div className="cmr-empty"><h3>Không có dữ liệu báo cáo</h3><p>Chưa có báo cáo phù hợp với bộ lọc hiện tại.</p></div>
           ) : (
             <div className="cmr-table-wrap">
               <table className="cmr-table">

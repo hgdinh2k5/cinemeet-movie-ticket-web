@@ -68,7 +68,7 @@ export default function PaymentResultPage() {
                 className="p-2 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 transition text-sm font-semibold flex items-center gap-1 shadow-sm"
                 title="Sao chép mã"
               >
-                {copied ? '✅ Đã chép' : '📋 Chép'}
+                {copied ? 'Đã chép' : ' Chép'}
               </button>
             </div>
             <p className="text-xs text-emerald-600">
@@ -84,7 +84,7 @@ export default function PaymentResultPage() {
               onClick={() => navigate('/my-tickets')}
               className="w-full flex justify-center items-center gap-2 py-3.5 px-6 rounded-xl text-base font-bold text-white shadow-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 hover:shadow-emerald-500/25 transition-all duration-300"
             >
-              <span>🎫 Xem vé của tôi & Combo</span>
+              <span> Xem vé của tôi & Combo</span>
             </button>
           )}
 
@@ -96,7 +96,7 @@ export default function PaymentResultPage() {
                 : 'text-white bg-rose-600 hover:bg-rose-700 shadow-lg hover:shadow-rose-500/25'
             }`}
           >
-            <span>🏠 Về trang chủ</span>
+            <span> Về trang chủ</span>
           </button>
         </div>
       </div>

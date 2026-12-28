@@ -436,7 +436,7 @@ export default function RoomManagementPage() {
         </select>
 
         <div className="room-search">
-          <span className="room-search-icon">🔍</span>
+          
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}

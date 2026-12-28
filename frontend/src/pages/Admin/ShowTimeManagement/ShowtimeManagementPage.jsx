@@ -383,7 +383,7 @@ export default function ShowtimeManagementPage() {
 
       <div className="showtime-page-header">
         <h1 className="showtime-page-title">
-          <span className="showtime-page-title-icon">◴</span>
+          
           Quản lý Lịch chiếu
         </h1>
         <button className="btn-create-showtime" onClick={openCreateModal}>
@@ -449,7 +449,7 @@ export default function ShowtimeManagementPage() {
         </div>
       ) : showtimes.length === 0 ? (
         <div className="showtime-empty">
-          <div className="showtime-empty-icon">◴</div>
+          
           <h3>Chưa có lịch chiếu</h3>
           <p>Chọn ngày khác hoặc thêm lịch chiếu mới cho phim đang phát hành.</p>
         </div>
