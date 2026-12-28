@@ -21,10 +21,10 @@ export default function MovieCard({ movie, onClick }) {
         <img src={movie.image} alt={movie.title} />
         <div className="movie-overlay">
           <button className="btn-cinema" style={{padding: '8px 16px', marginBottom: '10px'}} onClick={handleBookTicket}>
-            🎟️ MUA VÉ
+             MUA VÉ
           </button>
           <button className="btn btn-secondary" onClick={handleDetails}>
-            ℹ️ XEM CHI TIẾT
+            XEM CHI TIẾT
           </button>
         </div>
       </div>
@@ -32,7 +32,7 @@ export default function MovieCard({ movie, onClick }) {
         <h4>{movie.title}</h4>
         <p>{movie.genre}</p>
         <div className="movie-rating">
-          <span>★ {movie.rating_value}</span>
+          <span> {movie.rating_value}</span>
           <span>{movie.rating}</span>
         </div>
       </div>

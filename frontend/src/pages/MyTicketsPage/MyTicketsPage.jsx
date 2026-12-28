@@ -84,7 +84,7 @@ export default function MyTicketsPage() {
         {/* Header */}
         <div className="my-tickets-header">
           <h1 className="my-tickets-title">
-            <span className="my-tickets-title-icon">🎬</span>
+            
             Vé của tôi
           </h1>
           <p className="my-tickets-subtitle">
@@ -117,7 +117,7 @@ export default function MyTicketsPage() {
           </div>
         ) : filteredBookings.length === 0 ? (
           <div data-testid="my-tickets-empty" className="my-tickets-empty">
-            <div className="my-tickets-empty-icon">🎫</div>
+            
             <h3>
               {activeTab === "ALL"
                 ? "Bạn chưa đặt vé nào"
@@ -125,7 +125,7 @@ export default function MyTicketsPage() {
             </h3>
             <p>Hãy khám phá những bộ phim hấp dẫn tại CINEMAX!</p>
             <Link to="/" className="my-tickets-empty-cta">
-              🎬 Xem phim ngay
+               Xem phim ngay
             </Link>
           </div>
         ) : (

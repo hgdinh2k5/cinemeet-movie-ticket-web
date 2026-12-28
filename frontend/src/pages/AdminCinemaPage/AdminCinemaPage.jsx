@@ -165,12 +165,12 @@ export default function AdminCinemaPage() {
 
       <div className="cinema-page-header">
         <h1 className="cinema-page-title">
-          <span className="cinema-page-title-icon">🏢</span>
+          
           Quản lý Rạp chiếu
           <span className="cinema-count-badge">{cinemas.length} rạp</span>
         </h1>
         <button className="btn-create-cinema" onClick={handleCreate}>
-          <span>＋</span> Thêm rạp
+          Thêm rạp
         </button>
       </div>
 
@@ -195,7 +195,7 @@ export default function AdminCinemaPage() {
 
       <div className="cinema-toolbar">
         <div className="cinema-search">
-          <span className="cinema-search-icon">🔍</span>
+          
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -225,7 +225,7 @@ export default function AdminCinemaPage() {
           </div>
         ) : filteredCinemas.length === 0 ? (
           <div className="cinema-empty">
-            <div className="cinema-empty-icon">🏢</div>
+            
             <h3>Chưa có rạp chiếu</h3>
             <p>Thêm rạp mới hoặc thay đổi bộ lọc để xem dữ liệu.</p>
           </div>

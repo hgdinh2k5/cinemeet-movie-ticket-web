@@ -239,12 +239,12 @@ export default function MovieManagementPage() {
 
       <div className="movie-page-header">
         <h1 className="movie-page-title">
-          <span className="movie-page-title-icon">🎬</span>
+          
           Quản lý Phim
           <span className="movie-count-badge">{totalElements} phim</span>
         </h1>
         <button className="btn-create-movie" onClick={handleCreate}>
-          <span>＋</span> Thêm phim
+          Thêm phim
         </button>
       </div>
 
@@ -258,7 +258,7 @@ export default function MovieManagementPage() {
 
       <div className="movie-toolbar">
         <form className="movie-search" onSubmit={handleSearchSubmit}>
-          <span className="movie-search-icon">🔍</span>
+          
           <input
             type="text"
             placeholder="Tìm theo tên phim..."
@@ -302,7 +302,7 @@ export default function MovieManagementPage() {
           className={`btn-toggle-advanced ${showAdvanced ? "active" : ""}`}
           onClick={() => setShowAdvanced(!showAdvanced)}
         >
-          {showAdvanced ? "⚙️ Ẩn bộ lọc nâng cao" : "⚙️ Tìm kiếm nâng cao"}
+          {showAdvanced ? " Ẩn bộ lọc nâng cao" : " Tìm kiếm nâng cao"}
         </button>
 
         {showAdvanced && (
@@ -416,7 +416,7 @@ export default function MovieManagementPage() {
         </div>
       ) : movies.length === 0 ? (
         <div className="movie-empty">
-          <div className="movie-empty-icon">🎬</div>
+          
           <h3>Chưa có phim nào</h3>
           <p>
             {search || statusFilter !== "ALL"
@@ -500,7 +500,7 @@ export default function MovieManagementPage() {
                             onClick={() => handleEdit(movie)}
                             title="Chỉnh sửa"
                           >
-                            ✏️ Sửa
+                             Sửa
                           </button>
                           <button
                             className={`btn-action delete ${
@@ -516,7 +516,7 @@ export default function MovieManagementPage() {
                                 : "Xóa phim"
                             }
                           >
-                            {movie.hasRelatedData ? "⏹ Ngưng" : "🗑️ Xóa"}
+                            {movie.hasRelatedData ? "⏹ Ngưng" : " Xóa"}
                           </button>
                         </div>
                       </td>

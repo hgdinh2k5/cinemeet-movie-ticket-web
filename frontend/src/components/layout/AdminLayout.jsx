@@ -4,8 +4,15 @@ import AdminSidebar from "./AdminSidebar";
 import "./AdminLayout.css";
 
 export default function AdminLayout() {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia("(max-width: 1024px)").matches);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1024px)");
+    const handleChange = () => setSidebarOpen(!media.matches);
+    media.addEventListener("change", handleChange);
+    return () => media.removeEventListener("change", handleChange);
+  }, []);
 
   // Kiểm tra quyền admin khi mount
   useEffect(() => {
@@ -53,7 +60,13 @@ export default function AdminLayout() {
       <AdminSidebar
         isOpen={sidebarOpen}
         onToggle={() => setSidebarOpen((open) => !open)}
+        onNavigate={() => {
+          if (window.matchMedia("(max-width: 1024px)").matches) setSidebarOpen(false);
+        }}
       />
+      {sidebarOpen && (
+        <button className="admin-sidebar-backdrop" type="button" aria-label="Đóng menu" onClick={() => setSidebarOpen(false)} />
+      )}
 
       <main className={`admin-content ${!sidebarOpen ? "expanded" : ""}`}>
         {/* Top Bar */}

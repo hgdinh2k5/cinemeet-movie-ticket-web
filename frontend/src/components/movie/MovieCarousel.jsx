@@ -31,11 +31,9 @@ function MovieCarouselCard({ movie }) {
         </h3>
         <ul className="carousel-meta list-unstyled mb-3">
           <li>
-            <i className="bi bi-clock me-1" />
             {formatDuration(movie.duration)}
           </li>
           <li>
-            <i className="bi bi-calendar-event me-1" />
             {formatDate(movie.releaseDate)}
           </li>
         </ul>
@@ -44,7 +42,7 @@ function MovieCarouselCard({ movie }) {
             to={`/booking/${movie.id}`}
             className="btn btn-cinema btn-sm w-50"
           >
-            🎟️ Mua vé
+             Mua vé
           </Link>
           <Link
             to={`/movies/${movie.id}`}

@@ -19,12 +19,12 @@ export default function FeaturedHero({ movie }) {
         <h2>{movie.title}</h2>
         <p>{movie.description}</p>
         <div className="featured-metadata">
-          <span>⭐ {movie.rating || 'PG-13'}</span>
-          <span>⏱️ {movie.duration || '2h 30m'}</span>
-          <span>🎬 {movie.genre}</span>
+          <span> {movie.rating || 'PG-13'}</span>
+          <span>{movie.duration || '2h 30m'}</span>
+          <span> {movie.genre}</span>
         </div>
         <button className="btn btn-primary" onClick={handleBookTicket}>
-          🎟️ MUA VÉ NGAY
+           MUA VÉ NGAY
         </button>
       </div>
     </section>

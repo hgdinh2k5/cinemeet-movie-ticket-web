@@ -35,7 +35,6 @@ function InfoRow({ icon, label, value }) {
   if (!value || value === "—") return null;
   return (
     <div className="detail-info-row">
-      <i className={`bi ${icon} detail-info-icon`} />
       <div className="detail-info-text">
         <span className="detail-info-label">{label}</span>
         <span className="detail-info-value">{value}</span>
@@ -47,9 +46,6 @@ function InfoRow({ icon, label, value }) {
 function DetailGridItem({ icon, label, value }) {
   return (
     <div className="detail-grid-item">
-      <div className="detail-grid-icon-wrap">
-        <i className={`bi ${icon}`} />
-      </div>
       <div>
         <span className="detail-grid-label">{label}</span>
         <p className="detail-grid-value">{value || "—"}</p>
@@ -306,20 +302,16 @@ export default function MovieDetailPage() {
                 <div className="detail-quick-meta">
                   {movie.ageRestriction && (
                     <span className="quick-meta-chip">
-                      <i className="bi bi-shield-check" />
                       {getAgeRatingLabel(movie.ageRestriction)}
                     </span>
                   )}
                   <span className="quick-meta-chip">
-                    <i className="bi bi-clock" />
                     {formatDuration(movie.duration)}
                   </span>
                   <span className="quick-meta-chip">
-                    <i className="bi bi-calendar-event" />
                     {formatDate(movie.releaseDate)}
                   </span>
                   <span className={`quick-meta-chip quick-meta-status ${statusClass}`}>
-                    <i className="bi bi-film" />
                     {statusLabel}
                   </span>
                 </div>
@@ -369,7 +361,7 @@ export default function MovieDetailPage() {
                     className="btn btn-cinema btn-lg flex-grow-1"
                     style={{ padding: '15px 40px', fontSize: '1.2rem', textTransform: 'uppercase', textAlign: 'center' }}
                   >
-                    🎟️ {movie.status === "COMING_SOON" ? "SẮP CHIẾU" : "ĐẶT VÉ NGAY"}
+                     {movie.status === "COMING_SOON" ? "SẮP CHIẾU" : "ĐẶT VÉ NGAY"}
                   </Link>
                   <button
                     type="button"
@@ -420,13 +412,13 @@ export default function MovieDetailPage() {
               />
               <div className="trailer-thumbnail-overlay" />
               <div className="trailer-play-btn">
-                <i className="bi bi-play-fill" />
+                
               </div>
             </button>
           ) : (
             <div className="trailer-placeholder">
               <div className="trailer-placeholder-icon">
-                <i className="bi bi-play-circle" />
+                
               </div>
               <p>Chưa có trailer</p>
             </div>

@@ -1,0 +1,145 @@
+/* Shared small-screen layout adjustments */
+@media (max-width: 1024px) {
+  :root .search-layout-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+
+  .admin-content :is(.booking-table-wrapper, .cinema-table-wrapper,
+    .voucher-table-wrapper, .movie-table-wrapper, .room-table-wrapper,
+    .showtime-table-wrapper, .employee-table-wrapper, .cmr-table-wrap) {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .admin-content :is(.room-workspace, .cmr-workspace) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  :root .cinema-hero {
+    padding: 2.75rem 0 2.25rem;
+  }
+
+  :root .cinema-hero-title {
+    font-size: clamp(2rem, 7vw, 3rem);
+  }
+
+  :root .cinema-hero-desc {
+    font-size: 0.95rem;
+  }
+
+  :root .movie-carousel-section {
+    padding: 1.5rem 0;
+  }
+
+  :root :is(.search-movies-grid, .favorites-grid, .available-movies-grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+  }
+
+  :root :is(.movie-card-info, .carousel-card-body) {
+    padding: 0.75rem;
+  }
+
+  :root .movie-meta-summary {
+    flex-wrap: wrap;
+    gap: 0.35rem 0.75rem;
+  }
+
+  :root .filters-sidebar-card {
+    padding: 1rem;
+  }
+
+  .shared-filter-row,
+  .shared-filter-dates {
+    align-items: stretch;
+  }
+
+  .shared-filter-row > *,
+  .shared-filter-dates > label {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .shared-filter-input {
+    min-width: 0;
+    flex-basis: 100%;
+  }
+
+  .admin-content :is(.booking-summary-cards, .booking-charts-section,
+    .dashboard-charts-grid, .cinema-form-grid, .room-form-grid,
+    .showtime-form-grid, .order-details-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-content :is(.cinema-summary-row, .room-stats, .showtime-stats, .cmr-stats) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-content .showtime-toolbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-content .layout-preset-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .quick-movie-switch-container,
+  .quick-movie-scroll {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .cb-fab {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+  }
+
+  .cb-panel {
+    right: 12px;
+    bottom: calc(70px + env(safe-area-inset-bottom));
+    width: calc(100vw - 24px);
+    height: min(600px, calc(100dvh - 90px - env(safe-area-inset-bottom)));
+  }
+
+  .cb-input-bar input {
+    min-width: 0;
+  }
+
+  .modal-dialog {
+    margin: 0.75rem;
+    max-width: calc(100% - 1.5rem);
+  }
+
+  .modal-content {
+    max-height: calc(100dvh - 1.5rem);
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 480px) {
+  :root :is(.search-movies-grid, .favorites-grid, .available-movies-grid) {
+    gap: 0.65rem;
+  }
+
+  .movie-card-title {
+    font-size: 0.9rem;
+    -webkit-line-clamp: 2;
+  }
+
+  .admin-content .showtime-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .search-pagination {
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .pagination-btn-nav {
+    padding: 0.5rem 0.75rem;
+  }
+}

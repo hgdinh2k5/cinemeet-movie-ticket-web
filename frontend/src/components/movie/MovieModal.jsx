@@ -33,7 +33,7 @@ export default function MovieModal({ movie, onClose }) {
           </div>
         </div>
         <button className="btn-cinema" style={{padding: '12px 24px', width: '100%', marginTop: '20px'}} onClick={handleBookTicket}>
-          {movie.releaseDate ? "SẮP CHIẾU" : "🎟️ ĐẶT VÉ NGAY"}
+          {movie.releaseDate ? "SẮP CHIẾU" : " ĐẶT VÉ NGAY"}
         </button>
       </div>
     </div>

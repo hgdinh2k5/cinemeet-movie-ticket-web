@@ -47,7 +47,7 @@ export default function TicketCard({ booking }) {
         {posterUrl ? (
           <img src={posterUrl} alt={movieTitle} loading="lazy" />
         ) : (
-          <span className="ticket-poster-placeholder">🎬</span>
+          <span className="ticket-poster-placeholder"></span>
         )}
       </div>
 
@@ -63,7 +63,7 @@ export default function TicketCard({ booking }) {
               onClick={handleCopy}
               title="Sao chép mã đơn"
             >
-              {copied ? "✅" : "📋"}
+              {copied ? "Đã chép" : "Sao chép"}
             </button>
           </div>
           {bookingDate && <span className="ticket-booking-date">Đặt: {bookingDate}</span>}
@@ -73,21 +73,21 @@ export default function TicketCard({ booking }) {
 
         <div className="ticket-details-grid">
           <div className="ticket-detail-row">
-            <span className="ticket-detail-icon">📅</span>
+            
             <strong>{showDate}</strong>
             <span>•</span>
             <span>{showtime}</span>
           </div>
 
           <div className="ticket-detail-row">
-            <span className="ticket-detail-icon">🏢</span>
+            
             <strong>{cinemaName}</strong>
             <span>•</span>
             <span>{roomName}</span>
           </div>
 
           <div className="ticket-detail-row">
-            <span className="ticket-detail-icon">💺</span>
+            
             <span>Ghế:</span>
             <div className="ticket-seats">
               {seatLabels?.map((seat) => (
@@ -99,25 +99,25 @@ export default function TicketCard({ booking }) {
           </div>
 
           <div className="ticket-detail-row">
-            <span className="ticket-detail-icon">🎫</span>
+            
             <span>{ticketCount} vé</span>
           </div>
 
           {booking.combos && booking.combos.length > 0 && (
             <div className="ticket-detail-row ticket-combos-row">
-              <span className="ticket-detail-icon">🍿</span>
+              
               <div className="ticket-combos-list">
                 {booking.combos.map((c) => (
                   <div key={c.id} className="ticket-combo-item">
                     <span className="combo-name-qty">{c.comboName} (x{c.quantity})</span>
                     <span className={`combo-status-badge ${c.fulfillmentStatus?.toLowerCase()}`}>
                       {c.fulfillmentStatus === "RECEIVED"
-                        ? "✅ Đã nhận"
+                        ? "Đã nhận"
                         : c.fulfillmentStatus === "PAID_NOT_RECEIVED"
-                        ? "🟡 Chờ nhận tại rạp"
+                        ? " Chờ nhận tại rạp"
                         : c.fulfillmentStatus === "CANCELLED"
-                        ? "🔴 Đã hủy"
-                        : "⚪ Chưa thanh toán"}
+                        ? " Đã hủy"
+                        : " Chưa thanh toán"}
                     </span>
                   </div>
                 ))}

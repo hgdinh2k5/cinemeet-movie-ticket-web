@@ -154,7 +154,7 @@ const SupportPage = () => {
   const content = (
     <div className="support-main-container">
       <div className="support-header-section">
-        <h1>🎧 Trung Tâm Hỗ Trợ Khách Hàng</h1>
+        <h1> Trung Tâm Hỗ Trợ Khách Hàng</h1>
         <p>
           Bạn đang gặp vấn đề hoặc có thắc mắc cần giải đáp? Hãy gửi yêu cầu hỗ trợ,
           đội ngũ chăm sóc khách hàng của chúng tôi sẽ phản hồi sớm nhất có thể.
@@ -167,7 +167,7 @@ const SupportPage = () => {
           className={`support-tab-btn ${activeTab === "create" ? "active" : ""}`}
           onClick={() => setActiveTab("create")}
         >
-          ✍️ Gửi yêu cầu mới
+           Gửi yêu cầu mới
         </button>
         <button
           type="button"
@@ -177,7 +177,7 @@ const SupportPage = () => {
             fetchMyRequests();
           }}
         >
-          📋 Yêu cầu đã gửi{" "}
+           Yêu cầu đã gửi{" "}
           {myRequests.length > 0 && (
             <span className="support-tab-badge">{myRequests.length}</span>
           )}
@@ -191,7 +191,7 @@ const SupportPage = () => {
           {successInfo && (
             <div className="support-alert success">
               <p>
-                <strong>🎉 {successInfo.message}!</strong>
+                <strong> {successInfo.message}!</strong>
               </p>
               <p>
                 Mã yêu cầu của bạn: <strong>#{successInfo.id}</strong> — Trạng thái
@@ -202,7 +202,7 @@ const SupportPage = () => {
                   className="support-success-link"
                   onClick={() => setActiveTab("history")}
                 >
-                  👉 Chuyển đến danh sách yêu cầu của tôi để theo dõi tiến độ
+                   Chuyển đến danh sách yêu cầu của tôi để theo dõi tiến độ
                 </span>
               </div>
             </div>
@@ -295,7 +295,7 @@ const SupportPage = () => {
             </div>
           ) : myRequests.length === 0 ? (
             <div style={{ textAlign: "center", padding: "50px 20px" }}>
-              <span style={{ fontSize: "3rem" }}>📭</span>
+              <span style={{ fontSize: "3rem" }}></span>
               <h3 className="mt-3">Bạn chưa có yêu cầu hỗ trợ nào.</h3>
               <p className="text-muted">
                 Nếu gặp bất kỳ khó khăn nào trong quá trình sử dụng hệ thống, hãy gửi

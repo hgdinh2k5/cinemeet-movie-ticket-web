@@ -185,11 +185,11 @@ export default function ComboManagementPage() {
     <div className="combo-management-page">
       <div className="page-header">
         <h2 className="page-title">
-          <span className="movie-page-title-icon">🍿</span>
+          
           Quản lý Combo Bắp Nước
         </h2>
         <button className="btn-create" onClick={() => handleOpenModal()}>
-          <span>＋</span> Thêm mới F&amp;B
+          Thêm mới F&amp;B
         </button>
       </div>
 
@@ -245,16 +245,16 @@ export default function ComboManagementPage() {
                   <td>
                     <div className="action-buttons">
                       <button className="btn-edit" onClick={() => handleOpenModal(combo)}>
-                        ✏️ Sửa
+                         Sửa
                       </button>
                       <button
                         className={`btn-toggle ${combo.isActive ? "btn-danger" : "btn-success"}`}
                         onClick={() => handleToggleStatus(combo.id, combo.isActive)}
                       >
-                        {combo.isActive ? "⏹ Ngừng bán" : "▶️ Mở bán lại"}
+                        {combo.isActive ? "⏹ Ngừng bán" : "Mở bán lại"}
                       </button>
                       <button className="btn-action btn-danger" onClick={() => handleDelete(combo)}>
-                        🗑️ Xóa
+                         Xóa
                       </button>
                     </div>
                   </td>

@@ -380,7 +380,7 @@ export default function MovieSearchPage() {
                 </div>
                 {durationError && (
                   <p className="filter-error-text" id="duration-error-msg" role="alert">
-                    ⚠️ {durationError}
+                     {durationError}
                   </p>
                 )}
               </div>
@@ -416,7 +416,7 @@ export default function MovieSearchPage() {
                 </div>
                 {dateError && (
                   <p className="filter-error-text" id="date-error-msg" role="alert">
-                    ⚠️ {dateError}
+                     {dateError}
                   </p>
                 )}
               </div>
@@ -469,7 +469,7 @@ export default function MovieSearchPage() {
               </div>
             ) : durationError || dateError ? (
               <div className="search-results-empty filter-error-state">
-                <span className="empty-icon" style={{ fontSize: "2.5rem" }}>⚠️</span>
+                <span className="empty-icon" style={{ fontSize: "2.5rem" }}></span>
                 <h3 style={{ color: "#ef4444" }}>Khoảng tìm kiếm không hợp lệ</h3>
                 <p style={{ color: "#fca5a5" }}>{durationError || dateError}</p>
                 <p style={{ color: "#9ca3af", fontSize: "0.875rem", marginTop: "0.5rem" }}>
@@ -478,7 +478,7 @@ export default function MovieSearchPage() {
               </div>
             ) : error ? null : movies.length === 0 ? (
               <div className="search-results-empty">
-                <span className="empty-icon">🎬</span>
+                
                 <h3>Không tìm thấy phim phù hợp</h3>
                 <p>Vui lòng đổi từ khóa hoặc thiết lập lại bộ lọc để tìm kiếm.</p>
                 <button
@@ -537,13 +537,13 @@ export default function MovieSearchPage() {
                         )}
 
                         <div className="movie-meta-summary">
-                          <span>⏱ {formatDuration(movie.duration)}</span>
-                          <span>📅 {formatDate(movie.releaseDate)}</span>
+                          <span>{formatDuration(movie.duration)}</span>
+                          <span> {formatDate(movie.releaseDate)}</span>
                         </div>
 
                         {movie.averageRating > 0 && (
                           <div className="movie-card-rating">
-                            <span className="rating-star">⭐</span>
+                            
                             <span className="rating-value">
                               {movie.averageRating.toFixed(1)}/5
                             </span>

@@ -16,6 +16,7 @@ const readStoredUser = () => {
 export default function Header() {
   const navigate = useNavigate();
   const [user, setUser] = useState(readStoredUser);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     const syncUser = () => setUser(readStoredUser());
@@ -39,8 +40,19 @@ export default function Header() {
   return (
     <header className="header">
       <div className="header-content">
-        <Link to="/" className="logo">CINEMAX</Link>
-        <nav className="nav">
+        <Link to="/" className="logo" onClick={() => setMenuOpen(false)}>CINEMAX</Link>
+        <button
+          type="button"
+          className="header-menu-toggle"
+          aria-expanded={menuOpen}
+          aria-controls="site-navigation"
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          {menuOpen ? "Đóng menu" : "Menu"}
+        </button>
+        <nav id="site-navigation" className={`nav ${menuOpen ? "nav-open" : ""}`} onClick={(event) => {
+          if (event.target.closest("a, button")) setMenuOpen(false);
+        }}>
           <Link to="/" className="nav-link">
             Trang chủ
           </Link>
@@ -59,21 +71,21 @@ export default function Header() {
                     Đặt vé
                   </Link>
                   <Link to="/my-tickets" className="nav-link">
-                    🎫 Vé của tôi
+                    Vé của tôi
                   </Link>
                   <Link to="/favorites" className="nav-link">
-                    ❤️ Phim yêu thích
+                    Phim yêu thích
                   </Link>
                   <Link to="/support" className="nav-link">
-                    🎧 Hỗ trợ
+                    Hỗ trợ
                   </Link>
                   {(user?.role === "STAFF" || user?.role === "ADMIN") && (
                     <>
                       <Link to="/staff/pos" className="nav-link text-[#ffc83b] font-bold">
-                        🖥️ Quầy POS
+                        Quầy POS
                       </Link>
                       <Link to="/staff/combos" className="nav-link text-[#ef4444] font-bold">
-                        🍿 Giao Combo
+                        Giao Combo
                       </Link>
                     </>
                   )}
@@ -105,7 +117,7 @@ export default function Header() {
                 Đặt vé
               </Link>
               <Link to="/support" className="nav-link">
-                🎧 Hỗ trợ
+                Hỗ trợ
               </Link>
               <Link to="/login" className="nav-link">
                 Đăng nhập

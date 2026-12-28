@@ -373,14 +373,14 @@ export default function BookingPage() {
         {!selectedMovieId || !movie ? (
           <section className="movie-selection-container">
             <div className="movie-selection-hero">
-              <span className="hero-badge">🎟️ ĐẶT VÉ TRỰC TUYẾN</span>
+              <span className="hero-badge"> ĐẶT VÉ TRỰC TUYẾN</span>
               <h1 className="hero-title">CHỌN PHIM ĐANG CHIẾU</h1>
               <p className="hero-desc">
                 Chọn ngay một bộ phim đang chiếu tại hệ thống rạp Cinemax để tiếp tục chọn ngày, rạp và chỗ ngồi yêu thích.
               </p>
 
               <div className="movie-search-wrapper">
-                <span className="search-icon">🔍</span>
+                
                 <input
                   type="text"
                   className="movie-search-input"
@@ -427,27 +427,27 @@ export default function BookingPage() {
                             className="btn-select-movie" 
                             onClick={(e) => { e.stopPropagation(); handleSelectMovie(m.id); }}
                           >
-                            🎟️ ĐẶT VÉ NGAY
+                             ĐẶT VÉ NGAY
                           </button>
                           <button 
                             className="btn-view-details" 
                             onClick={(e) => { e.stopPropagation(); navigate(`/movies/${m.id}`); }}
                           >
-                            ℹ️ Xem chi tiết
+                            Xem chi tiết
                           </button>
                         </div>
                       </div>
                       <div className="card-body">
                         <h3 className="movie-card-title" title={m.title}>{m.title}</h3>
                         <div className="movie-card-meta">
-                          <span>⏱️ {formatDuration(m.duration)}</span>
-                          {m.releaseDate && <span>📅 {formatDate(m.releaseDate)}</span>}
+                          <span>{formatDuration(m.duration)}</span>
+                          {m.releaseDate && <span> {formatDate(m.releaseDate)}</span>}
                         </div>
                         <button 
                           className="btn-book-now" 
                           onClick={(e) => { e.stopPropagation(); handleSelectMovie(m.id); }}
                         >
-                          Chọn Suất Chiếu →
+                            Chọn Suất Chiếu
                         </button>
                       </div>
                     </div>
@@ -456,7 +456,7 @@ export default function BookingPage() {
               </div>
             ) : (
               <div className="no-movies-found">
-                <span className="empty-icon">🎬</span>
+                
                 <h3>Không tìm thấy phim phù hợp</h3>
                 <p>Vui lòng thử tìm kiếm với từ khóa khác hoặc quay lại trang chủ.</p>
                 <button className="btn btn-secondary mt-3" onClick={() => setMovieSearchTerm('')}>
@@ -480,16 +480,16 @@ export default function BookingPage() {
                   />
                 </div>
                 <div className="booking-header-info">
-                  <span className="booking-status-tag">🎬 ĐANG CHỌN ĐẶT VÉ</span>
+                  <span className="booking-status-tag"> ĐANG CHỌN ĐẶT VÉ</span>
                   <h2>{movie.title}</h2>
                   <p className="booking-meta">
-                    <span>⏱️ {formatDuration(movie.duration)}</span>
-                    <span>🏷️ {movie.genre || (movie.genres ? movie.genres.map(g => g.name).join(', ') : "Phim chiếu rạp")}</span>
-                    {movie.ageRestriction && <span>🔞 {getAgeRatingLabel(movie.ageRestriction)}</span>}
+                    <span>{formatDuration(movie.duration)}</span>
+                    <span> {movie.genre || (movie.genres ? movie.genres.map(g => g.name).join(', ') : "Phim chiếu rạp")}</span>
+                    {movie.ageRestriction && <span> {getAgeRatingLabel(movie.ageRestriction)}</span>}
                   </p>
                 </div>
                 <button className="change-movie-btn" onClick={handleChangeMovie} title="Chọn phim khác">
-                  🔄 Đổi phim khác
+                   Đổi phim khác
                 </button>
               </div>
             </div>
@@ -566,7 +566,7 @@ export default function BookingPage() {
                         className={`city-btn ${selectedCity === city ? 'active' : ''}`}
                         onClick={() => setSelectedCity(city)}
                       >
-                        📍 {city}
+                         {city}
                       </button>
                     ))}
                   </div>
@@ -586,7 +586,7 @@ export default function BookingPage() {
                         <h4>{c.cinema.name}</h4>
                         {(c.cinema.address || c.cinema.city || c.cinema.area) && (
                           <p className="cinema-address">
-                            📍 {[c.cinema.address, c.cinema.city || c.cinema.area].filter(Boolean).join(', ')}
+                             {[c.cinema.address, c.cinema.city || c.cinema.area].filter(Boolean).join(', ')}
                           </p>
                         )}
                         <div className="showtime-grid">

@@ -9,16 +9,17 @@
 }
 
 .header-content {
-  max-width: 1400px;
+  max-width: 1600px;
   margin: 0 auto;
-  padding: 0 2rem;
+  padding: 0 clamp(1rem, 2vw, 2rem);
   display: flex;
-  justify-content: space-between;
+  gap: clamp(1rem, 2vw, 2rem);
   align-items: center;
 }
 
 .logo {
   display: inline-flex;
+  flex-shrink: 0;
   font-size: 2rem;
   font-weight: 800;
   text-transform: uppercase;
@@ -39,12 +40,38 @@
 
 .nav {
   display: flex;
-  gap: 2rem;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: nowrap;
+  gap: clamp(0.75rem, 1.5vw, 1.75rem);
   align-items: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: 0.4rem 0 0.6rem;
+  white-space: nowrap;
+}
+
+.nav::-webkit-scrollbar {
+  display: none;
+}
+
+.nav > * {
+  flex-shrink: 0;
+}
+
+.header-menu-toggle {
+  display: none;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  padding: 0.5rem 0.85rem;
+  color: var(--text-light);
+  background: #211215;
+  font-weight: 600;
 }
 
 .nav-link {
-  font-size: 1rem;
+  font-size: clamp(0.8rem, 1.05vw, 1rem);
   font-weight: 600;
   color: var(--text-light);
   text-transform: uppercase;
@@ -116,10 +143,15 @@
 }
 
 @media (max-width: 768px) {
+  .header {
+    padding: 0.65rem 0;
+  }
+
   .header-content {
-    flex-direction: column;
     gap: 1rem;
-    padding: 1rem;
+    padding: 0 1rem;
+    justify-content: space-between;
+    position: relative;
   }
 
   .logo {
@@ -127,28 +159,53 @@
   }
 
   .nav {
-    gap: 1rem;
-    flex-wrap: wrap;
-    justify-content: center;
+    display: none;
+    position: absolute;
+    top: calc(100% + 0.65rem);
+    left: 0;
+    right: 0;
+    max-height: min(70dvh, 480px);
+    overflow-y: auto;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.25rem;
+    padding: 0.75rem 1rem;
+    background: #141414;
+    border-bottom: 1px solid var(--accent-red);
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.4);
+  }
+
+  .nav.nav-open {
+    display: flex;
+  }
+
+  .header-menu-toggle {
+    display: inline-flex;
   }
 
   .nav-link {
-    font-size: 0.9rem;
+    padding: 0.65rem 0.5rem;
+  }
+
+  .nav .role-badge,
+  .nav .logout-btn {
+    align-self: flex-start;
+    margin: 0.25rem 0;
+  }
+
+  .nav-link {
+    font-size: 0.8rem;
   }
 }
 
 @media (max-width: 480px) {
   .header-content {
-    padding: 0.5rem 1rem;
+    padding: 0 0.75rem;
   }
 
   .logo {
     font-size: 1.2rem;
     letter-spacing: 1px;
-  }
-
-  .nav {
-    gap: 0.75rem;
   }
 
   .nav-link {
