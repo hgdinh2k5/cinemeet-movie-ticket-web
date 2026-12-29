@@ -1,60 +1,33 @@
-export default function ProfileCard({ profile, pending, onSkip, onLike, onReport }) {
-  const genres = (profile.favoriteGenres ?? []).slice(0, 3).join(" • ") || "Chưa có dữ liệu";
-  const cinema = (profile.frequentCinemas ?? [])[0] || "Chưa có dữ liệu";
+import { useState } from "react";
+import { uniqueLabels } from "../../../utils/displayLabels";
+import ChatIcon from "./ChatIcon";
+import "../DiscoveryPerson.css";
 
-  return (
-    <article data-testid={`cinemeet-profile-${profile.customerId}`} className="w-[280px] md:w-[300px] shrink-0 rounded-2xl border border-[#2a2a2a] bg-[#1a1a1a] shadow-[0_10px_30px_rgba(0,0,0,0.35)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_14px_38px_rgba(0,0,0,0.5)]">
-      <div className="relative h-[200px] overflow-hidden rounded-t-2xl bg-[#242424]">
-        {profile.avatar ? (
-          <img src={profile.avatar} alt={profile.name} className="h-full w-full object-cover" />
-        ) : (
-          <div className="flex h-full items-center justify-center text-5xl font-bold text-white/70">
-            {(profile.name ?? "U").charAt(0).toUpperCase()}
-          </div>
-        )}
-      </div>
-
-      <div className="space-y-2 p-4">
-        <div className="text-lg font-semibold text-white">
-          {profile.name}, {profile.age ?? "N/A"}
-        </div>
-        {profile.bio ? <div className="line-clamp-2 text-sm text-[#d0d0d0]">{profile.bio}</div> : null}
-        <div className="text-sm text-[#b3b3b3]">{profile.distanceLabel || `Khoảng ${profile.distanceKm ?? 0} km`}</div>
-        <div className="line-clamp-1 text-sm text-[#b3b3b3]">{genres}</div>
-        <div className="line-clamp-1 text-sm text-[#b3b3b3]">{cinema}</div>
-        <div className="pt-1 text-sm font-semibold text-[#ffc107]">
-          Điểm tương thích: {Math.round(profile.compatibilityScore ?? 0)}%
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 pt-2">
-          <button
-            data-testid={`cinemeet-skip-${profile.customerId}`}
-            type="button"
-            onClick={onSkip}
-            disabled={pending}
-            className="rounded-xl border border-[#3a3a3a] bg-[#2a2a2a] px-3 py-2 text-sm font-medium text-white transition hover:border-[#4a4a4a] hover:bg-[#343434]"
-          >
-            Bỏ qua
-          </button>
-          <button
-            data-testid={`cinemeet-like-${profile.customerId}`}
-            type="button"
-            onClick={onLike}
-            disabled={pending}
-            className="rounded-xl border border-[#e50914] bg-[#e50914] px-3 py-2 text-sm font-medium text-white transition hover:bg-[#ff1b28]"
-          >
-            {pending ? "Đang xử lý..." : "Quan tâm"}
-          </button>
-        </div>
-        <button
-          data-testid={`cinemeet-report-${profile.customerId}`}
-          type="button"
-          onClick={onReport}
-          className="w-full rounded-lg px-3 py-1.5 text-xs text-[#8f8f8f] transition hover:bg-red-500/10 hover:text-red-300"
-        >
-          Báo cáo hồ sơ này
-        </button>
-      </div>
-    </article>
-  );
+export default function ProfileCard({ profile, pending, exitDirection, onSkip, onLike }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const name = profile.name || "Người bạn mới";
+  const initials = name.trim().split(/\s+/).slice(-2).map((word) => word[0]).join("").toUpperCase();
+  const genres = uniqueLabels(profile.favoriteGenres);
+  const score = Number.isFinite(profile.compatibilityScore)
+    ? Math.max(0, Math.min(100, Math.round(profile.compatibilityScore))) : null;
+  return <article data-testid={`cinemeet-profile-${profile.customerId}`} aria-busy={pending}
+    className={`cinemeet-person-card cm-discovery-person ${exitDirection ? "cinemeet-exit-" + exitDirection : ""}`}>
+    <div className="cinemeet-person-portrait">
+      {profile.avatar && !imageFailed ? <img src={profile.avatar} alt={name} loading="lazy" onError={() => setImageFailed(true)} /> :
+        <div className="cm-discovery-placeholder" aria-hidden="true"><span className="cm-discovery-monogram">{initials}</span>
+          <span className="cm-discovery-film"><ChatIcon name="ticket" />MỘT BỘ PHIM · MỘT KẾT NỐI</span></div>}
+      <div className="cinemeet-person-title"><p>NGƯỜI BẠN XEM PHIM TIẾP THEO</p><h3>{name}</h3>
+        {profile.age > 0 ? <span className="cm-discovery-age">{profile.age} tuổi</span> : null}</div>
+    </div>
+    <div className="cinemeet-person-details">
+      {score !== null ? <div className="cm-discovery-score"><div><span>ĐỘ HỢP GU ĐIỆN ẢNH</span><strong>{score}<small>%</small></strong></div>
+        <meter min="0" max="100" value={score} aria-label={`${score}% hợp gu phim`} /><p>Dựa trên sở thích phim của hai bạn</p></div> : null}
+      <div className="cm-discovery-about"><span className="cm-discovery-label">ĐÔI NÉT VỀ BẠN ẤY</span>
+        <p className="cinemeet-person-bio">{profile.bio || "Một bộ phim hay có thể là khởi đầu cho cuộc trò chuyện."}</p></div>
+      {genres.length ? <div className="cinemeet-genre-chips">{genres.slice(0, 4).map((genre) => <span key={genre}>{genre}</span>)}</div> : null}
+      {profile.frequentCinemas?.[0] ? <p className="cinemeet-person-cinema"><ChatIcon name="ticket" /><span>Rạp thường đến</span>{profile.frequentCinemas[0]}</p> : null}
+      <div className="cinemeet-person-actions"><button data-testid={`cinemeet-skip-${profile.customerId}`} type="button" disabled={pending} onClick={onSkip}><ChatIcon name="close" />Bỏ qua</button>
+        <button data-testid={`cinemeet-like-${profile.customerId}`} type="button" disabled={pending} onClick={onLike}><ChatIcon name="heart" />{pending ? "Đang xử lý…" : "Quan tâm"}</button></div>
+    </div>
+  </article>;
 }

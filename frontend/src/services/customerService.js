@@ -9,3 +9,6 @@ export const updateAvatar = (avatarFile) => {
     headers: { "Content-Type": "multipart/form-data" },
   });
 };
+export const geocodeProfileAddress = (address) => api.post("/customers/me/address/geocode", address);
+export const getProfileGeocodingConfiguration = () => api.get("/customers/me/address/geocoding-config");
+export const reverseProfileAddress = (point) => api.post("/customers/me/address/reverse", point);

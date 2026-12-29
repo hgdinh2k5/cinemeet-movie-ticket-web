@@ -7,7 +7,7 @@ export default function ComingSoonCard({ movie, onClick }) {
       <div className="movie-image">
         <img src={movie.image} alt={movie.title} />
         <div className="coming-soon-badge">
-          Coming {movie.releaseDate}
+          Sắp chiếu {movie.releaseDate}
         </div>
       </div>
       <div className="movie-info">

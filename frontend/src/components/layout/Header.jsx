@@ -1,10 +1,12 @@
+import authStorage from "../../utils/authStorage.js";
 import "./Header.css";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
+import CinemaBrand from "../common/CinemaBrand";
 
 const readStoredUser = () => {
-  const token = localStorage.getItem("token");
-  const userStr = localStorage.getItem("user");
+  const token = authStorage.getItem("token");
+  const userStr = authStorage.getItem("user");
   if (!token || !userStr) return null;
   try {
     return JSON.parse(userStr);
@@ -53,8 +55,7 @@ function HeaderDropdown({ label, children, className = "" }) {
         className="header-dropdown-trigger"
         aria-expanded={open}
         onClick={(event) => {
-          if (event.detail > 0 && window.matchMedia("(hover: hover)").matches) setOpen(true);
-          else setOpen((value) => !value);
+          if (event.detail === 0 || !window.matchMedia("(hover: hover)").matches) setOpen((value) => !value);
         }}
       >
         {label}<span className="header-chevron" aria-hidden="true" />
@@ -84,11 +85,11 @@ export default function Header() {
     };
   }, []);
 
-  const isLoggedIn = Boolean(localStorage.getItem("token") && user);
+  const isLoggedIn = Boolean(authStorage.getItem("token") && user);
   const isAdmin = user?.role === "ADMIN";
   const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+    authStorage.removeItem("token");
+    authStorage.removeItem("user");
     setUser(null);
     navigate("/login");
   };
@@ -111,14 +112,13 @@ export default function Header() {
   return (
     <header className="header">
       <div className="header-content">
-        <Link to="/" className="logo">CINEMAX</Link>
+        <Link to="/" className="logo cinemax-brand" aria-label="CINEMAX · Trang chủ"><CinemaBrand /></Link>
         <nav className="site-nav" aria-label="Điều hướng chính">
           {navigationLinks}
           {isLoggedIn ? (
-            <HeaderDropdown label="Cá nhân">
+            <HeaderDropdown className="header-account" label={<><span className="header-user-avatar" aria-hidden="true">{user.fullName?.charAt(0).toUpperCase() || "T"}</span><span className="header-user-name">{user.fullName || "Tài khoản"}</span></>}>
               <div className="header-dropdown-caption">
                 <strong>{user.fullName || "Tài khoản"}</strong>
-                <span>{isAdmin ? "Quản trị" : user.role}</span>
               </div>
               {!isAdmin && (
                 <>
@@ -127,8 +127,8 @@ export default function Header() {
                   <NavLink to="/favorites">Phim yêu thích</NavLink>
                   {user.role === "STAFF" && (
                     <>
-                      <NavLink to="/staff/pos">Quầy POS</NavLink>
-                      <NavLink to="/staff/combos">Giao Combo</NavLink>
+                      <NavLink to="/staff/pos">Quầy bán vé</NavLink>
+                      <NavLink to="/staff/combos">Giao đồ ăn</NavLink>
                     </>
                   )}
                 </>

@@ -1,3 +1,4 @@
+import authStorage from "../utils/authStorage.js";
 import { io } from "socket.io-client";
 
 const socketUrl = import.meta.env.VITE_CINEMEET_SOCKET_URL || `${window.location.protocol}//${window.location.hostname}:8081`;
@@ -10,7 +11,7 @@ class CineMeetRealtime {
     this.socket = io(socketUrl, {
       autoConnect: false,
       reconnection: true,
-      auth: (callback) => callback({ token: localStorage.getItem("token") }),
+      auth: (callback) => callback({ token: authStorage.getItem("token") }),
     });
     this.socket.on("connect", () => {
       this.connected = true;

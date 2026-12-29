@@ -1,46 +1,31 @@
 import { Link } from "react-router-dom";
 import ProfileCard from "./ProfileCard";
 
-export default function DiscoverSection({ profiles, loading, swipePending, locationStatus,
-  onRefreshLocation, onRetry, onSkip, onLike, onReport }) {
-  const activeProfile = profiles[0];
-  const missingProfile = locationStatus.kind === "missing-profile";
-
-  return (
-    <section className="cinemeet-panel cinemeet-discover-card">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-white">CineMeet Discover</h1>
-          <p className="text-sm text-[#b3b3b3]">Kết nối người có cùng gu xem phim</p>
+export default function DiscoverSection({ profiles, loading, swipePending, swipeDirection, discoverStatus,
+  onRetry, onSkip, onLike }) {
+  const active = profiles[0];
+  return <section className="cinemeet-panel cinemeet-discover-card">
+    <div className="cinemeet-section-heading"><div><p className="cinemeet-eyebrow">MỘT BỘ PHIM · MỘT KẾT NỐI MỚI</p>
+      <h2>Cùng gu, cùng một suất chiếu</h2><p>Khám phá người bạn xem phim tiếp theo của bạn.</p></div>
+    </div>
+    {loading ? <div className="cinemeet-discover-loading" role="status">
+      <p>Đang tìm hồ sơ gợi ý…</p>
+      <div className="cinemeet-profile-skeleton" aria-hidden="true"><div /><p /><p /><p /></div>
+    </div> :
+      discoverStatus.kind === "error" ? <div className="cinemeet-empty cinemeet-discover-error" role="alert"><h3>Không tải được hồ sơ gợi ý</h3>
+        <p>{discoverStatus.message}</p><div className="cinemeet-empty-actions"><button onClick={onRetry}>Tải lại hồ sơ</button></div></div> :
+      !active ? <div className="cinemeet-empty cinemeet-no-candidates" data-testid="cinemeet-discover-empty">
+        <div className="cinemeet-empty-cinema" aria-hidden="true">
+          <svg viewBox="0 0 64 48" fill="none"><path d="M7 5h50M12 11h40" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+            <path d="M9 23a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v11H9V23ZM39 23a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v11H39V23Z" stroke="currentColor" strokeWidth="2" />
+            <path d="M6 29v11h22V29M36 29v11h22V29M10 40v4M24 40v4M40 40v4M54 40v4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
         </div>
-        <button data-testid="cinemeet-refresh-location" type="button" onClick={onRefreshLocation}
-          disabled={loading}
-          className="rounded-lg border border-[#3a3a3a] bg-[#2a2a2a] px-3 py-2 text-sm text-white transition hover:bg-[#333]">
-          Tải lại từ Profile
-        </button>
-      </div>
-
-      {loading ? (
-        <div className="flex justify-center pb-2">
-          <div className="h-[410px] w-full max-w-[360px] animate-pulse rounded-2xl bg-[#222]" />
-        </div>
-      ) : missingProfile ? (
-        <div className="rounded-xl border border-[#2a2a2a] bg-[#121212] p-6 text-sm text-[#b3b3b3]">
-          <p>Chưa có vị trí Profile.</p>
-          <Link to="/account" className="mt-3 inline-block text-[#ffc83b] underline underline-offset-2">Chỉnh sửa Profile</Link>
-        </div>
-      ) : !activeProfile ? (
-        <div className="rounded-xl border border-[#2a2a2a] bg-[#121212] p-6 text-sm text-[#b3b3b3]">
-          <p>Chưa có hồ sơ gần khu vực Profile của bạn hoặc phù hợp ở thời điểm này.</p>
-          <button type="button" onClick={onRetry} className="mt-3 rounded-lg border border-[#555] px-3 py-2 text-white">Thử tìm lại</button>
-        </div>
-      ) : (
-        <div className="flex justify-center pb-2">
-          <ProfileCard key={activeProfile.customerId} profile={activeProfile} pending={swipePending}
-            onSkip={() => onSkip(activeProfile)} onLike={() => onLike(activeProfile)}
-            onReport={() => onReport(activeProfile)} />
-        </div>
-      )}
-    </section>
-  );
+        <h3>Chưa có bạn xem phim phù hợp</h3>
+        <p>Hiện chưa có thêm hồ sơ đang bật CineMeet để gợi ý cho bạn.</p>
+        <p className="cinemeet-empty-guidance">Bạn có thể cập nhật hồ sơ hoặc quay lại sau khi có người tham gia mới.</p>
+        <div className="cinemeet-empty-actions"><Link to="/account?edit=profile">Chỉnh sửa hồ sơ</Link><button type="button" onClick={onRetry}>Tìm lại hồ sơ</button></div>
+      </div> :
+      <ProfileCard key={active.customerId} profile={active} pending={swipePending} exitDirection={swipeDirection}
+        onSkip={() => onSkip(active)} onLike={() => onLike(active)} />}
+  </section>;
 }

@@ -2,6 +2,11 @@ import mongoose from 'mongoose';
 
 const locationSchema = new mongoose.Schema(
   {
+    geocodeStatus: { type: String, enum: ['PENDING', 'VERIFIED'], default: 'PENDING' },
+    geocodeProvider: String,
+    geocodedAt: Date,
+    normalizedAddress: String,
+    precision: String,
     address: {
       type: String,
       trim: true,

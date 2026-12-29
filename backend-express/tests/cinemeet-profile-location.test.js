@@ -1,122 +1,77 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import Customer from '../src/models/Customer.js';
 import ProfileCard from '../src/models/ProfileCard.js';
 import Location from '../src/models/Location.js';
-import Genre from '../src/models/Genre.js';
 import Cinema from '../src/models/Cinema.js';
-import Swipe from '../src/models/Swipe.js';
-import CineMeetReport from '../src/models/CineMeetReport.js';
+import '../src/models/Genre.js';
+import '../src/models/Movie.js';
 import * as cineMeet from '../src/services/cineMeet.service.js';
-import * as customerService from '../src/services/customer.service.js';
-import app from '../src/app.js';
+import { updateCustomerProfile } from '../src/services/customer.service.js';
+import { searchAddress } from '../src/services/geocodingProvider.js';
 
-test('Discover compares Profile locations and keeps address-only matches honest', async (t) => {
+test('Profile geocoding confirmation, privacy, invalidation and provider failures', async (t) => {
   const replica = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-  await mongoose.connect(replica.getUri(), { dbName: 'cinemeet_profile_location_test' });
-  const oldSecret = process.env.JWT_SECRET;
-  process.env.JWT_SECRET = 'cinemeet-profile-location-test-secret';
-  const server = http.createServer(app);
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await mongoose.connect(replica.getUri(), { dbName: 'cinemeet_profile_map_test' });
+  const oldFetch = globalThis.fetch;
+  const oldEnv = { ...process.env };
+  Object.assign(process.env, { JWT_SECRET: 'isolated-map-test', GEOCODING_PROVIDER: 'mapbox',
+    GEOCODING_API_KEY: 'test-only-key', MAPBOX_PERMANENT_GEOCODING: 'true' });
   t.after(async () => {
-    await new Promise((resolve) => server.close(resolve));
-    await mongoose.disconnect();
-    await replica.stop();
-    if (oldSecret === undefined) delete process.env.JWT_SECRET;
-    else process.env.JWT_SECRET = oldSecret;
-  });
-
-  const people = await Customer.create([
-    { email: 'profile-me@test.local', passwordHash: 'test', role: 'CUSTOMER', fullName: 'Me' },
-    { email: 'profile-near@test.local', passwordHash: 'test', role: 'CUSTOMER', fullName: 'Near' },
-    { email: 'profile-far@test.local', passwordHash: 'test', role: 'CUSTOMER', fullName: 'Far' },
-    { email: 'profile-area@test.local', passwordHash: 'test', role: 'CUSTOMER', fullName: 'Same district' },
-    { email: 'profile-missing@test.local', passwordHash: 'test', role: 'CUSTOMER', fullName: 'Missing' },
-  ]);
-  const [me, near, far, areaOnly, missing] = people;
-  const genre = await Genre.create({ name: 'Hành Động' });
-  const [myAddress, nearbyAddress, farAddress, areaAddress, cinemaAddress] = await Location.create([
-    { address: 'Địa chỉ của tôi', district: 'Thủ Đức', city: 'TP.HCM',
-      country: 'Vietnam', latitude: 11.02, longitude: 106.67 },
-    { address: 'Địa chỉ gần', district: 'Thủ Đức', city: 'TP.HCM',
-      country: 'Vietnam', latitude: 11.025, longitude: 106.675 },
-    { address: 'Địa chỉ xa', district: 'Quận 1', city: 'TP.HCM',
-      country: 'Vietnam', latitude: 11.14, longitude: 106.67 },
-    { address: 'Chỉ có địa chỉ', district: 'Thủ Đức', city: 'TP.HCM', country: 'Vietnam' },
-    { address: 'Rạp thử nghiệm', district: 'Thủ Đức', city: 'TP.HCM',
-      latitude: 11.02, longitude: 106.67 },
-  ]);
-  const cinema = await Cinema.create({ name: 'Rạp thử nghiệm', city: 'TP.HCM',
-    address: 'Rạp thử nghiệm', location: cinemaAddress._id });
-  const profiles = await ProfileCard.create(people.map((person) => ({ ownerCustomer: person._id,
-    cineMeetEnabled: true, isVisibleToCustomer: true, age: 24, favoriteGenres: [genre._id] })));
-  await Promise.all(people.map((person, index) => Customer.updateOne({ _id: person._id }, {
-    $set: { profileCard: profiles[index]._id, favoriteGenres: [genre._id],
-      ...(index < 4 ? { currentLocation: [myAddress, nearbyAddress, farAddress, areaAddress][index]._id } : {}) },
-  })));
-
-  const token = jwt.sign({ sub: me.email, role: 'CUSTOMER' }, process.env.JWT_SECRET);
-  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/cinemeet/discover`,
-    { headers: { Authorization: `Bearer ${token}` } });
-  assert.equal(response.status, 200);
-  const apiProfiles = await response.json();
-  assert.deepEqual(new Set(apiProfiles.map((profile) => profile.customerId)),
-    new Set([near._id.toString(), areaOnly._id.toString()]));
-  const areaProfile = apiProfiles.find((profile) => profile.customerId === areaOnly._id.toString());
-  assert.equal(areaProfile.distanceKm, null);
-  assert.equal(areaProfile.distanceLabel, 'Cùng quận/huyện');
-  for (const profile of apiProfiles) {
-    for (const privateField of ['latitude', 'longitude', 'point', 'address', 'sessionId']) {
-      assert.equal(privateField in profile, false);
+    globalThis.fetch = oldFetch;
+    for (const key of ['JWT_SECRET', 'GEOCODING_PROVIDER', 'GEOCODING_API_KEY', 'MAPBOX_PERMANENT_GEOCODING']) {
+      if (oldEnv[key] === undefined) delete process.env[key]; else process.env[key] = oldEnv[key];
     }
-  }
-  await Location.updateOne({ _id: farAddress._id }, { $set: { district: 'Thủ Đức' } });
-  assert.equal((await cineMeet.discover(me.email)).some((profile) =>
-    profile.customerId === far._id.toString()), false);
-  await Location.updateOne({ _id: farAddress._id }, { $set: { district: 'Quận 1' } });
-
-  await ProfileCard.updateOne({ ownerCustomer: near._id }, { $set: { isVisibleToCustomer: false } });
-  assert.deepEqual((await cineMeet.discover(me.email)).map((profile) => profile.customerId),
-    [areaOnly._id.toString()]);
-  await ProfileCard.updateOne({ ownerCustomer: near._id },
-    { $set: { isVisibleToCustomer: true, age: 17 } });
-  assert.deepEqual((await cineMeet.discover(me.email)).map((profile) => profile.customerId),
-    [areaOnly._id.toString()]);
-  await ProfileCard.updateOne({ ownerCustomer: near._id }, { $set: { age: 24 } });
-  await CineMeetReport.create({ reporter: near._id, reportedUser: me._id,
-    targetType: 'USER', reason: 'SPAM' });
-  assert.deepEqual((await cineMeet.discover(me.email)).map((profile) => profile.customerId),
-    [areaOnly._id.toString()]);
-  await CineMeetReport.deleteMany({});
-  await Swipe.create({ swiper: me._id, target: near._id, direction: 'RIGHT' });
-  assert.deepEqual((await cineMeet.discover(me.email)).map((profile) => profile.customerId),
-    [areaOnly._id.toString()]);
-  await Swipe.deleteMany({});
-
-  await customerService.updateCustomerProfile(me.email, { currentLocation: {
-    address: 'Địa chỉ mới', district: 'Thủ Đức', city: 'TP.HCM', country: 'Vietnam',
-  } });
-  const updatedAddress = await Location.findById(myAddress._id);
-  assert.equal(updatedAddress.latitude, 0);
-  assert.equal(updatedAddress.longitude, 0);
-  const afterEdit = await cineMeet.discover(me.email);
-  assert.equal(afterEdit.length, 2);
-  assert.ok(afterEdit.every((profile) => profile.distanceLabel === 'Cùng quận/huyện'));
-  assert.equal((await Cinema.findById(cinema._id)).location.toString(), cinemaAddress._id.toString());
-  assert.equal((await Location.findById(cinemaAddress._id)).address, 'Rạp thử nghiệm');
-  const sharedCinema = await Cinema.create({ name: 'Rạp chung vị trí cũ', city: 'TP.HCM',
-    address: 'Địa chỉ mới', location: myAddress._id });
-  await customerService.updateCustomerProfile(me.email, { currentLocation: {
-    address: 'Địa chỉ riêng', district: 'Thủ Đức', city: 'TP.HCM', country: 'Vietnam',
-  } });
-  assert.notEqual((await Customer.findById(me._id)).currentLocation.toString(), myAddress._id.toString());
-  assert.equal((await Location.findById(sharedCinema.location)).address, 'Địa chỉ mới');
-
-  await Customer.updateOne({ _id: me._id }, { $unset: { currentLocation: '' } });
-  await assert.rejects(cineMeet.discover(me.email), /cập nhật.*Profile/);
-  assert.deepEqual(await cineMeet.discover(missing.email).catch((error) => error.statusCode), 409);
+    await mongoose.disconnect(); await replica.stop();
+  });
+  const [me, near, far] = await Customer.create(['me', 'near', 'far'].map((name) => ({
+    email: `${name}@test.local`, passwordHash: 'test', role: 'CUSTOMER', fullName: name,
+  })));
+  await ProfileCard.create([me, near, far].map((person) => ({ ownerCustomer: person._id,
+    cineMeetEnabled: true, isVisibleToCustomer: true, age: 24 })));
+  const address = { address: '12 Nguyễn Huệ', ward: 'Bến Nghé', district: 'Quận 1', city: 'TP.HCM', country: 'Vietnam' };
+  let calls = 0;
+  let coordinates = [106.67, 11.02];
+  globalThis.fetch = async (url) => {
+    calls++;
+    assert.equal(url.searchParams.get('permanent'), 'true');
+    return { ok: true, json: async () => ({ features: [{ id: 'test-place',
+      geometry: { coordinates }, properties: { mapbox_id: 'test-place', feature_type: 'address',
+        full_address: '12 Nguyễn Huệ, Quận 1, TP.HCM' } }] }) };
+  };
+  const confirm = async (person, input = address) => {
+    const response = await searchAddress(person.email, input);
+    await updateCustomerProfile(person.email, { currentLocation: { ...input,
+      resolutionToken: response.candidates[0].resolutionToken } });
+    return response;
+  };
+  const resolution = await confirm(me);
+  coordinates = [106.675, 11.025]; await confirm(near);
+  coordinates = [106.67, 11.14]; await confirm(far);
+  const results = await cineMeet.discover(me.email);
+  assert.deepEqual(results.map((item) => item.customerId), [near._id.toString()]);
+  for (const field of ['latitude', 'longitude', 'point', 'address', 'sessionId', 'placeId']) assert.equal(field in results[0], false);
+  assert.equal(calls, 3);
+  await updateCustomerProfile(me.email, { profileCard: { bio: 'New bio' } });
+  assert.equal(calls, 3);
+  assert.equal((await cineMeet.discover(me.email)).length, 1);
+  await assert.rejects(updateCustomerProfile(near.email, { currentLocation: { ...address,
+    resolutionToken: resolution.candidates[0].resolutionToken } }), /không khớp/);
+  await assert.rejects(updateCustomerProfile(me.email, { currentLocation: { ...address,
+    address: 'Other', resolutionToken: resolution.candidates[0].resolutionToken } }), /không khớp/);
+  const ownLocation = (await Customer.findById(me._id)).currentLocation;
+  const cinema = await Cinema.create({ name: 'Shared', city: 'TP.HCM', address: 'Cinema', location: ownLocation });
+  await updateCustomerProfile(me.email, { currentLocation: { ...address, address: 'New street',
+    latitude: 11.02, longitude: 106.67, geocodeStatus: 'VERIFIED' } });
+  assert.equal((await Location.findById(cinema.location)).geocodeStatus, 'VERIFIED');
+  await assert.rejects(cineMeet.discover(me.email), /PROFILE_LOCATION_UNVERIFIED/);
+  await assert.rejects(searchAddress(me.email, { city: 'TP.HCM' }), /Bổ sung/);
+  globalThis.fetch = async () => { throw new Error('timeout'); };
+  await assert.rejects(searchAddress(me.email, address), /Bản đồ đang bận/);
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ features: [
+    { geometry: { coordinates: [0, 0] }, properties: { feature_type: 'country' } },
+  ] }) });
+  await assert.rejects(searchAddress(me.email, address), /Không xác định/);
 });

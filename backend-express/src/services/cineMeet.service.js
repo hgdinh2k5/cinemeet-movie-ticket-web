@@ -1,5 +1,4 @@
 import Customer from '../models/Customer.js';
-import Location from '../models/Location.js';
 import ProfileCard from '../models/ProfileCard.js';
 import Swipe from '../models/Swipe.js';
 import Match from '../models/Match.js';
@@ -17,32 +16,7 @@ import * as realtimePublisher from './cineMeetRealtime.service.js';
 import ApiError from '../utils/apiError.util.js';
 
 const DISCOVER_RESPONSE_LIMIT = 5;
-const DISCOVER_RADIUS_KM = 10;
-const MIN_COMPATIBILITY_SCORE = 40;
-const LEFT_SWIPE_COOLDOWN_DAYS = 3;
 const ALL_MATCH_STATUSES = [MatchStatus.ACTIVE, MatchStatus.BLOCKED, MatchStatus.CLOSED];
-const hasCoordinates = (location) => location &&
-  Number.isFinite(location.latitude) && Math.abs(location.latitude) <= 90 &&
-  Number.isFinite(location.longitude) && Math.abs(location.longitude) <= 180 &&
-  !(location.latitude === 0 && location.longitude === 0);
-const normalizeArea = (value) => String(value || '').trim().toLocaleLowerCase('vi-VN')
-  .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
-const areaKey = (location) => {
-  const city = normalizeArea(location?.city);
-  const district = normalizeArea(location?.district);
-  return city && district ? `${normalizeArea(location?.country || 'Vietnam')}|${city}|${district}` : null;
-};
-const distanceLabel = (km) => km < 1 ? 'Dưới 1 km'
-  : km <= 3 ? '1–3 km' : km <= 5 ? '3–5 km' : '5–10 km';
-const compareProfileLocations = (source, target) => {
-  if (hasCoordinates(source) && hasCoordinates(target)) {
-    const km = compatibilityService.distanceInKm(source, target);
-    return km <= DISCOVER_RADIUS_KM ? { km, label: distanceLabel(km) } : null;
-  }
-  const sourceArea = areaKey(source);
-  return sourceArea && sourceArea === areaKey(target)
-    ? { km: null, label: 'Cùng quận/huyện', distanceScoreOverride: 90 } : null;
-};
 
 const findCustomerByEmail = async (email) => {
   const customer = await Customer.findOne({ email });
@@ -90,7 +64,7 @@ const resolveFrequentCinemas = (customer, profile) => {
   return Array.from(set);
 };
 
-const buildCustomerContext = async (customer, location = null) => {
+const buildCustomerContext = async (customer) => {
   const [populatedCustomer, profile, histories] = await Promise.all([
     Customer.findById(customer._id)
       .populate('favoriteGenres')
@@ -107,12 +81,11 @@ const buildCustomerContext = async (customer, location = null) => {
   return {
     customer: populatedCustomer,
     profileCard: profile,
-    location,
     histories,
   };
 };
 
-const buildCustomerContexts = async (ids, activeOnly = false, locationByOwner = new Map()) => {
+const buildCustomerContexts = async (ids, activeOnly = false) => {
   if (ids.length === 0) return new Map();
   const [customers, profiles, histories] = await Promise.all([
     Customer.find({ _id: { $in: ids }, ...(activeOnly ? { status: AccountStatus.ACTIVE } : {}) })
@@ -132,7 +105,6 @@ const buildCustomerContexts = async (ids, activeOnly = false, locationByOwner = 
   }
   return new Map(customers.map((customer) => [customer._id.toString(), {
     customer, profileCard: profileByOwner.get(customer._id.toString()) || null,
-    location: locationByOwner.get(customer._id.toString()) || null,
     histories: historiesByOwner.get(customer._id.toString()) || [],
   }]));
 };
@@ -143,33 +115,33 @@ export const discover = async (email) => {
       !await ProfileCard.exists({ ownerCustomer: me._id, cineMeetEnabled: true })) {
     throw new ApiError(409, 'CineMeet không khả dụng cho tài khoản này');
   }
-  const myLocation = me.currentLocation ? await Location.findById(me.currentLocation).lean() : null;
-  if (!hasCoordinates(myLocation) && !areaKey(myLocation)) {
-    throw new ApiError(409, 'Hãy cập nhật ít nhất tỉnh/thành và quận/huyện trong Profile để dùng Discover');
-  }
-  const meCtx = await buildCustomerContext(me, hasCoordinates(myLocation) ? myLocation : null);
-  const cooldownThreshold = new Date(
-    Date.now() - LEFT_SWIPE_COOLDOWN_DAYS * 24 * 60 * 60 * 1000
-  );
-
-  const [reports, excludedSwipes, existingMatches, enabledProfiles] = await Promise.all([
+  const meCtx = await buildCustomerContext(me);
+  const [reports, swipes, existingMatches, enabledProfiles] = await Promise.all([
     CineMeetReport.find({ $or: [{ reporter: me._id }, { reportedUser: me._id }] }),
-    Swipe.find({
-      swiper: me._id,
-      $or: [{ direction: SwipeDirection.RIGHT },
-        { direction: SwipeDirection.LEFT, swipedAt: { $gt: cooldownThreshold } }],
-    }),
+    Swipe.find({ swiper: me._id }),
     Match.find({
       $or: [{ customerA: me._id }, { customerB: me._id }],
       status: { $in: ALL_MATCH_STATUSES },
     }),
-    ProfileCard.find({ cineMeetEnabled: true, isVisibleToCustomer: true, age: { $gte: 18 } }),
+    ProfileCard.find({
+      cineMeetEnabled: true,
+      isVisibleToCustomer: true,
+      // Registration uses 0 for an age that has not been supplied yet.
+      $or: [{ age: { $gte: 18 } }, { age: 0 }, { age: null }],
+    }),
   ]);
 
   const excludedIds = new Set([me._id.toString()]);
   reports.forEach((r) => excludedIds.add(
     r.reporter.toString() === me._id.toString() ? r.reportedUser.toString() : r.reporter.toString()));
-  excludedSwipes.forEach((s) => excludedIds.add(s.target.toString()));
+  const lastSkippedAt = new Map();
+  swipes.forEach((swipe) => {
+    const targetId = swipe.target.toString();
+    if (swipe.direction === SwipeDirection.RIGHT) excludedIds.add(targetId);
+    else if (swipe.direction === SwipeDirection.LEFT) {
+      lastSkippedAt.set(targetId, new Date(swipe.swipedAt).getTime() || 0);
+    }
+  });
   existingMatches.forEach((m) => {
     excludedIds.add(m.customerA.toString());
     excludedIds.add(m.customerB.toString());
@@ -179,31 +151,13 @@ export const discover = async (email) => {
     .map((p) => p.ownerCustomer.toString())
     .filter((id) => !excludedIds.has(id));
 
-  const eligibleCustomers = await Customer.find({ _id: { $in: enabledOwnerIds },
-    status: AccountStatus.ACTIVE, currentLocation: { $ne: null } }).select('_id currentLocation');
-  const profileLocations = await Location.find({
-    _id: { $in: eligibleCustomers.map((customer) => customer.currentLocation) },
-  }).lean();
-  const locationsById = new Map(profileLocations.map((location) => [location._id.toString(), location]));
-  const comparisons = new Map();
-  const locationForScore = new Map();
-  for (const customer of eligibleCustomers) {
-    const location = locationsById.get(customer.currentLocation.toString());
-    const comparison = compareProfileLocations(myLocation, location);
-    if (!comparison) continue;
-    const id = customer._id.toString();
-    comparisons.set(id, comparison);
-    locationForScore.set(id, comparison.km === null ? null : location);
-  }
-  const candidateContexts = await buildCustomerContexts([...comparisons.keys()], true, locationForScore);
+  const candidateContexts = await buildCustomerContexts(enabledOwnerIds, true);
 
   const items = [];
   for (const candCtx of candidateContexts.values()) {
     const cand = candCtx.customer;
-    const comparison = comparisons.get(cand._id.toString());
-    const score = compatibilityService.calculateScore(meCtx, candCtx,
-      { distanceScoreOverride: comparison.distanceScoreOverride });
-    if (score < MIN_COMPATIBILITY_SCORE) continue;
+    // Preferences order suggestions; they do not prevent discovering a new user.
+    const score = compatibilityService.calculateScore(meCtx, candCtx);
 
     items.push({
       customerId: cand._id.toString(),
@@ -211,20 +165,18 @@ export const discover = async (email) => {
       name: resolveDisplayName(candCtx.customer, candCtx.profileCard),
       age: candCtx.profileCard?.age ?? null,
       bio: candCtx.profileCard?.bio?.trim() || null,
-      distanceKm: comparison.km === null ? null : Math.max(1, Math.ceil(comparison.km)),
-      distanceLabel: comparison.label,
       favoriteGenres: resolveGenres(candCtx.customer, candCtx.profileCard, candCtx.histories),
       frequentCinemas: resolveFrequentCinemas(candCtx.customer, candCtx.profileCard),
       compatibilityScore: score,
-      _exactDistance: comparison.km ?? Number.POSITIVE_INFINITY,
     });
   }
 
   return items
-    .sort((a, b) => b.compatibilityScore - a.compatibilityScore ||
-      a._exactDistance - b._exactDistance || a.customerId.localeCompare(b.customerId))
-    .slice(0, DISCOVER_RESPONSE_LIMIT)
-    .map(({ _exactDistance, ...publicProfile }) => publicProfile);
+    // Show new profiles first, then revisit the oldest skipped profiles.
+    .sort((a, b) => (lastSkippedAt.get(a.customerId) ?? 0) - (lastSkippedAt.get(b.customerId) ?? 0) ||
+      (b.compatibilityScore ?? -1) - (a.compatibilityScore ?? -1) ||
+      a.customerId.localeCompare(b.customerId))
+    .slice(0, DISCOVER_RESPONSE_LIMIT);
 };
 
 const validateSwipeTarget = async (me, target) => {
@@ -253,15 +205,11 @@ export const swipeLeft = async (email, targetCustomerId) => {
     throw new ApiError(409, 'Bạn đã thích hồ sơ này');
   }
   const now = new Date();
-  const cooldownThreshold = new Date(now.getTime() - LEFT_SWIPE_COOLDOWN_DAYS * 86400000);
-  if (existing && existing.swipedAt > cooldownThreshold) {
-    throw new ApiError(409, 'Hồ sơ này đang trong thời gian tạm ẩn');
-  }
   try {
     if (existing) {
-      const changed = await Swipe.findOneAndUpdate({ _id: existing._id, direction: SwipeDirection.LEFT,
-        swipedAt: { $lte: cooldownThreshold } }, { $set: { swipedAt: now } }, { returnDocument: 'after' });
-      if (!changed) throw new ApiError(409, 'Hồ sơ này đang trong thời gian tạm ẩn');
+      const changed = await Swipe.findOneAndUpdate({ _id: existing._id, direction: SwipeDirection.LEFT },
+        { $set: { swipedAt: now } }, { returnDocument: 'after' });
+      if (!changed) throw new ApiError(409, 'Hồ sơ này đã được xử lý');
     } else {
       await Swipe.create({ swiper: me._id, target: target._id,
         direction: SwipeDirection.LEFT, swipedAt: now });
@@ -298,15 +246,10 @@ export const swipeRight = async (email, targetCustomerId) => {
   if (existingSwipe?.direction === SwipeDirection.RIGHT) {
     throw new ApiError(409, 'Bạn đã thích hồ sơ này');
   }
-  const cooldownThreshold = new Date(Date.now() - LEFT_SWIPE_COOLDOWN_DAYS * 86400000);
-  if (existingSwipe && existingSwipe.swipedAt > cooldownThreshold) {
-    throw new ApiError(409, 'Hồ sơ này đang trong thời gian tạm ẩn');
-  }
   let mySwipe;
   try {
     mySwipe = existingSwipe
-      ? await Swipe.findOneAndUpdate({ _id: existingSwipe._id, direction: SwipeDirection.LEFT,
-          swipedAt: { $lte: cooldownThreshold } },
+      ? await Swipe.findOneAndUpdate({ _id: existingSwipe._id, direction: SwipeDirection.LEFT },
         { $set: { direction: SwipeDirection.RIGHT, swipedAt: new Date() } }, { returnDocument: 'after' })
       : await Swipe.create({ swiper: me._id, target: target._id,
           direction: SwipeDirection.RIGHT, swipedAt: new Date() });

@@ -1,37 +1,16 @@
-export default function HistorySection({ activities }) {
-  return (
-    <section className="cinemeet-panel cinemeet-history-card">
-      <h2 className="text-base font-semibold text-white">Đã thích</h2>
+import ChatAvatar from "./ChatAvatar";
 
-      <div className="mt-4 max-h-56 space-y-2 overflow-y-auto pr-1 cinemeet-scroll">
-        {activities.length === 0 ? (
-          <div className="rounded-xl border border-[#2a2a2a] bg-[#121212] p-4 text-sm text-[#b3b3b3]">
-            Chưa có hoạt động nào.
-          </div>
-        ) : (
-          activities.map((item) => (
-            <div
-              key={item.id}
-              className="flex items-center justify-between rounded-xl border border-[#2a2a2a] bg-[#131313] p-3"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <div className="h-9 w-9 flex-shrink-0 overflow-hidden rounded-full bg-[#2a2a2a]">
-                  {item.avatar ? (
-                    <img src={item.avatar} alt={item.name} className="h-full w-full object-cover" />
-                  ) : null}
-                </div>
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-medium text-white">{item.name}</div>
-                  <div className="text-xs text-[#b3b3b3]">{item.relativeTime}</div>
-                </div>
-              </div>
-              <span className="ml-2 flex-shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-400">
-                Đã thích
-              </span>
-            </div>
-          ))
-        )}
-      </div>
-    </section>
-  );
+export default function HistorySection({ activities, loading, error, onRetry }) {
+  return <section className="cinemeet-panel cinemeet-history-card cm-history">
+    <div className="cm-side-heading"><div><p>NHỮNG LỜI QUAN TÂM</p><h2>Đã quan tâm</h2></div><span>{activities.length} hồ sơ</span></div>
+    <div className="cm-history-list cinemeet-scroll">
+      {loading ? <p className="cm-side-empty" role="status">Đang tải lịch sử…</p> :
+        error ? <div className="cm-side-empty is-error" role="alert"><p>{error}</p><button type="button" onClick={onRetry}>Thử lại</button></div> :
+        !activities.length ? <p className="cm-side-empty">Những người bạn quan tâm sẽ xuất hiện tại đây.</p> :
+        activities.map((item) => <article key={item.id} className="cm-history-person">
+          <ChatAvatar name={item.name || "Người dùng"} src={item.avatar} /><div><h3>{item.name}</h3><p>{item.relativeTime}</p></div>
+          <span className="cm-history-status"><i aria-hidden="true" />Đã quan tâm</span>
+        </article>)}
+    </div>
+  </section>;
 }

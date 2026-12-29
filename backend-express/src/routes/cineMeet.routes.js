@@ -78,15 +78,17 @@ router.post('/cinemeet/groups/:groupId/messages', async (req, res, next) => {
 
 // --- GroupBooking Controller Endpoints (VNPay) ---
 router.get('/cinemeet/group-bookings/match/:matchId', groupBookingController.getGroupForMatch);
+// Static provider callbacks must precede the dynamic groupId route.
+router.get('/cinemeet/group-bookings/vnpay-return', groupBookingController.handleVNPayReturn);
+router.get('/cinemeet/group-bookings/vnpay-ipn', groupBookingController.handleVNPayIPN);
 router.get('/cinemeet/group-bookings/:groupId', groupBookingController.getGroup);
 router.get('/cinemeet/group-bookings/:groupId/seats', groupBookingController.getGroupSeats);
+router.post('/cinemeet/group-bookings/:groupId/seats/reset', groupBookingController.resetSeats);
 router.post('/cinemeet/group-bookings/:groupId/seats/:seatId', groupBookingController.selectSeat);
 router.post(
   '/cinemeet/group-bookings/:groupId/payment/vnpay-url',
   groupBookingController.createVNPayUrl
 );
-router.get('/cinemeet/group-bookings/vnpay-return', groupBookingController.handleVNPayReturn);
-router.get('/cinemeet/group-bookings/vnpay-ipn', groupBookingController.handleVNPayIPN);
 router.get('/cinemeet/group-bookings/payment-attempts/:txnRef', groupBookingController.getPaymentAttemptStatus);
 router.delete('/cinemeet/group-bookings/:groupId', groupBookingController.cancelGroup);
 

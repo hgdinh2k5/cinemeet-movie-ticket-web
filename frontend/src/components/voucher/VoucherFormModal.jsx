@@ -230,7 +230,7 @@ export default function VoucherFormModal({ voucher, onClose, onSuccess }) {
         {/* Header */}
         <div className="modal-header">
           <h2 className="modal-title">
-            {isEditing ? " Chỉnh sửa Voucher" : " Tạo Voucher Mới"}
+            {isEditing ? " Chỉnh sửa Mã giảm giá" : " Tạo Mã giảm giá Mới"}
           </h2>
           <button className="modal-close" onClick={onClose}>
             ✕
@@ -249,7 +249,7 @@ export default function VoucherFormModal({ voucher, onClose, onSuccess }) {
 
             {/* Tên */}
             <div className="form-group">
-              <label className="form-label">Tên voucher</label>
+              <label className="form-label">Tên mã giảm giá</label>
               <input
                 className="form-input"
                 type="text"
@@ -263,7 +263,7 @@ export default function VoucherFormModal({ voucher, onClose, onSuccess }) {
 
             {/* Mã */}
             <div className="form-group">
-              <label className="form-label">Mã voucher</label>
+              <label className="form-label">Mã mã giảm giá</label>
               <input
                 className="form-input"
                 type="text"
@@ -284,7 +284,7 @@ export default function VoucherFormModal({ voucher, onClose, onSuccess }) {
                 name="description"
                 value={form.description}
                 onChange={handleChange}
-                placeholder="Mô tả ngắn gọn về voucher..."
+                placeholder="Mô tả ngắn gọn về mã giảm giá..."
               />
             </div>
 
@@ -545,7 +545,7 @@ export default function VoucherFormModal({ voucher, onClose, onSuccess }) {
                 ? "Đang lưu..."
                 : isEditing
                 ? "Cập nhật"
-                : "Tạo Voucher"}
+                : "Tạo Mã giảm giá"}
             </button>
           </div>
         </form>

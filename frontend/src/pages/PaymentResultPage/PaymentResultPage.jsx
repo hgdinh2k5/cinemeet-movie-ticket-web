@@ -87,7 +87,7 @@ export default function PaymentResultPage() {
         {isSuccess && bookingId && (
           <div className="bg-emerald-50/80 border border-emerald-200 rounded-2xl p-4 text-center space-y-2">
             <span className="text-xs uppercase font-bold tracking-wider text-emerald-700 block">
-              Mã đặt vé / Tra cứu Combo
+              Mã đặt vé / Tra cứu Đồ ăn kèm
             </span>
             <div className="flex items-center justify-center gap-2">
               <span className="text-3xl font-black text-emerald-800 font-mono tracking-wider">
@@ -116,7 +116,7 @@ export default function PaymentResultPage() {
               onClick={() => navigate('/my-tickets')}
               className="w-full flex justify-center items-center gap-2 py-3.5 px-6 rounded-xl text-base font-bold text-white shadow-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 hover:shadow-emerald-500/25 transition-all duration-300"
             >
-              <span> Xem vé của tôi & Combo</span>
+              <span> Xem vé của tôi & Đồ ăn kèm</span>
             </button>
           )}
 

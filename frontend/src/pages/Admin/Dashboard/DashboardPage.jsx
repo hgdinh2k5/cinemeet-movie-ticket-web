@@ -270,7 +270,7 @@ export default function DashboardPage() {
             </div>
 
             <div className="dashboard-chart-card">
-              <h3>Top phim doanh thu</h3>
+              <h3>Phim có doanh thu cao nhất</h3>
               <ResponsiveContainer width="100%" height={280}>
                 <BarChart data={charts.topMoviesByRevenue} layout="vertical">
                   <CartesianGrid strokeDasharray="3 3" stroke="#333" />
@@ -283,7 +283,7 @@ export default function DashboardPage() {
             </div>
 
             <div className="dashboard-chart-card">
-              <h3>Top phim bán vé</h3>
+              <h3>Phim bán vé nhiều nhất</h3>
               <ResponsiveContainer width="100%" height={280}>
                 <BarChart data={charts.topMoviesByTickets} layout="vertical">
                   <CartesianGrid strokeDasharray="3 3" stroke="#333" />

@@ -1,3 +1,5 @@
+import { displayStatus } from "../../../utils/displayLabels.js";
+import { confirmAction } from "../../../utils/feedback.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getAdminCinemas } from "../../../services/cinemaAdminService";
 import {
@@ -24,7 +26,7 @@ const STATUS_OPTIONS = [
 
 const SEAT_TYPE_LABELS = {
   STANDARD: "Ghế Thường",
-  VIP: "Ghế VIP",
+  VIP: "Ghế cao cấp",
   COUPLE: "Ghế Đôi",
   AISLE: "Lối đi",
 };
@@ -32,7 +34,7 @@ const SEAT_TYPE_LABELS = {
 const LAYOUT_PRESETS = [
   {
     key: "STANDARD_8X10",
-    label: "Standard 8×10",
+    label: "Tiêu chuẩn 8×10",
     description: "8 hàng × 10 cột · 1 lối đi giữa",
     rows: 8,
     cols: 10,
@@ -46,7 +48,7 @@ const LAYOUT_PRESETS = [
   },
   {
     key: "VIP_10X12",
-    label: "VIP 10×12",
+    label: "Cao cấp 10×12",
     description: "10 hàng × 12 cột · 2 lối đi",
     rows: 10,
     cols: 12,
@@ -349,7 +351,7 @@ export default function RoomManagementPage() {
       ? "Phòng này đã có lịch chiếu nên không thể xóa."
       : `Bạn có chắc muốn xóa phòng ${room.roomCode}?`;
 
-    if (!window.confirm(message)) return;
+    if (!await confirmAction(message)) return;
 
     try {
       await deleteAdminRoom(room.id);
@@ -492,7 +494,7 @@ export default function RoomManagementPage() {
                       <td>{room.seatCount}</td>
                       <td>
                         <span className={`room-status ${room.status?.toLowerCase()}`}>
-                          {ROOM_STATUS_LABELS[room.status] || room.status}
+                          {ROOM_STATUS_LABELS[room.status] || displayStatus(room.status)}
                         </span>
                       </td>
                       <td>
@@ -540,7 +542,7 @@ export default function RoomManagementPage() {
               <>
                 <div className="layout-stats-bar">
                   <span>Thường: <strong>{selectedSeatStats.STANDARD}</strong></span>
-                  <span>VIP: <strong>{selectedSeatStats.VIP}</strong></span>
+                  <span>Cao cấp: <strong>{selectedSeatStats.VIP}</strong></span>
                   <span>Ghế đôi: <strong>{selectedSeatStats.COUPLE}</strong></span>
                   <span>Lối đi: <strong>{selectedSeatStats.AISLE}</strong></span>
                 </div>
@@ -695,7 +697,7 @@ export default function RoomManagementPage() {
                 <div className="layout-stats-bar">
                   <span>Tổng ghế: <strong>{previewStats.total}</strong></span>
                   <span>Thường: <strong>{previewStats.STANDARD}</strong></span>
-                  <span>VIP: <strong>{previewStats.VIP}</strong></span>
+                  <span>Cao cấp: <strong>{previewStats.VIP}</strong></span>
                   <span>Ghế đôi: <strong>{previewStats.COUPLE}</strong></span>
                   <span>Lối đi: <strong>{previewStats.AISLE}</strong></span>
                 </div>

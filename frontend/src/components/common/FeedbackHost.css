@@ -1,0 +1,26 @@
+.ui-confirm-backdrop { position: fixed; inset: 0; z-index: 6000; display: grid; place-items: center; padding: 20px; background: #000a; backdrop-filter: blur(9px); }
+.ui-confirm-dialog, .ui-confirm-dialog *, .ui-toast, .ui-toast * { box-sizing: border-box; }
+.ui-confirm-dialog { width: min(430px, 100%); padding: 30px; border: 1px solid #ffffff14; border-radius: 22px; background: #19191c; color: #f7f5f6; box-shadow: 0 28px 100px #0008; animation: ui-feedback-in 180ms ease-out; }
+.ui-confirm-icon { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 20px; border: 1px solid #e5091426; border-radius: 15px; background: #e5091410; color: #f28a95; }
+.ui-confirm-icon svg { width: 25px; height: 25px; }
+.ui-confirm-eyebrow { color: #8c828d; font-size: 9px; font-weight: 700; letter-spacing: .18em; }
+.ui-confirm-dialog h2 { margin: 8px 0 12px; font-size: 23px; line-height: 1.35; font-weight: 700; letter-spacing: -.03em; }
+.ui-confirm-dialog p { margin: 0; color: #aaa4b0; font-size: 14px; line-height: 1.8; overflow-wrap: anywhere; }
+.ui-confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 27px; }
+.ui-confirm-actions button { min-height: 45px; padding: 11px 15px; border: 1px solid transparent; border-radius: 11px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.ui-confirm-actions .ui-confirm-cancel { background: #ffffff06; border-color: #ffffff14; color: #d6d1d9; }
+.ui-confirm-actions .ui-confirm-accept { background: #e50914; color: white; }
+.ui-confirm-actions .ui-confirm-cancel:hover { background: #ffffff0e; }
+.ui-confirm-actions .ui-confirm-accept:hover { background: #fa1d2c; }
+.ui-confirm-actions button:focus-visible, .ui-toast button:focus-visible { outline: 2px solid #f18b98; outline-offset: 3px; }
+.ui-toast-stack { position: fixed; z-index: 6500; top: 94px; right: 24px; display: grid; gap: 10px; width: min(390px, calc(100vw - 32px)); pointer-events: none; }
+.ui-toast { display: flex; align-items: center; gap: 11px; padding: 15px 12px 15px 16px; border: 1px solid #ffffff1a; border-radius: 14px; background: #202023; color: #e4dfe6; box-shadow: 0 12px 40px #0006; pointer-events: auto; animation: ui-feedback-in 180ms ease-out; }
+.ui-toast p { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.ui-toast-indicator { display: grid; place-items: center; flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; background: #ffffff09; color: #d4bd9e; font-size: 13px; }
+.ui-toast.is-success .ui-toast-indicator { background: #438f7522; color: #8dd8b9; }
+.ui-toast.is-error .ui-toast-indicator { background: #e5091420; color: #ff9baa; }
+.ui-toast button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #99939e; font-size: 22px; cursor: pointer; }
+.ui-toast button:hover { background: #ffffff0a; color: #fff; }
+@keyframes ui-feedback-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@media (max-width: 600px) { .ui-confirm-dialog { padding: 25px 22px; } .ui-toast-stack { top: 16px; right: 16px; } }
+@media (prefers-reduced-motion: reduce) { .ui-confirm-dialog, .ui-toast { animation: none; } }

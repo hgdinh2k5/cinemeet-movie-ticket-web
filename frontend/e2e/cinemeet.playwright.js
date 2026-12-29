@@ -4,6 +4,8 @@ const userId = '64b000000000000000000001';
 const profileId = '64b000000000000000000002';
 
 const mockCineMeet = async (page) => {
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation({ latitude: 10.85, longitude: 106.77, accuracy: 50 });
   await page.addInitScript(({ userId: id }) => {
     if (!localStorage.getItem('token')) localStorage.setItem('token', 'e2e-test-token');
     if (!localStorage.getItem('user')) localStorage.setItem('user', JSON.stringify({ id, role: 'CUSTOMER', fullName: 'Test user' }));
@@ -14,6 +16,7 @@ const mockCineMeet = async (page) => {
     let data = null;
     if (pathname === '/api/customers/me') data = { profileCard: { cineMeetEnabled: true },
       currentLocation: { city: 'TP.HCM', district: 'Thủ Đức' } };
+    else if (pathname === '/api/cinemeet/location') data = { status: 'updated' };
     else if (pathname === '/api/cinemeet/discover') data = [{ customerId: profileId,
       name: 'Bạn cùng gu', age: 24, bio: 'Thích xem phim cuối tuần', avatar: null,
       distanceKm: 3, distanceLabel: '1–3 km', favoriteGenres: ['Hành động'], frequentCinemas: ['Rạp A'],
@@ -27,6 +30,7 @@ const mockCineMeet = async (page) => {
 
 const waitForDiscover = async (page) => {
   await expect(page.getByTestId('cinemeet-refresh-location')).toBeVisible();
+
 };
 
 for (const width of [1440, 1024, 768, 430, 375, 320]) {
@@ -42,7 +46,7 @@ for (const width of [1440, 1024, 768, 430, 375, 320]) {
   });
 }
 
-test('Discover uses Profile even when browser geolocation is denied', async ({ page }) => {
+test('Profile matching does not request browser location', async ({ page }) => {
   const matchId = '64b000000000000000000003';
   let locationPosts = 0;
   await mockCineMeet(page);
@@ -65,13 +69,14 @@ test('Discover uses Profile even when browser geolocation is denied', async ({ p
   expect(locationPosts).toBe(0);
 });
 
-test('missing Profile location pauses Discover and keeps Match available', async ({ page }) => {
+test('missing device location pauses Discover', async ({ page }) => {
   await mockCineMeet(page);
   await page.route((url) => url.hostname === 'localhost' && url.port === '8081' &&
     url.pathname === '/api/cinemeet/discover', (route) => route.fulfill({ status: 409,
     contentType: 'application/json', body: JSON.stringify({ message: 'Thiếu vị trí Profile' }) }));
   await page.goto('/cinemeet');
-  await expect(page.getByText('Chưa có vị trí Profile.')).toBeVisible();
+  await waitForDiscover(page);
+  await expect(page.getByText('Xác nhận địa chỉ để bắt đầu', { exact: false })).toBeVisible();
   await expect(page.getByTestId(`cinemeet-profile-${profileId}`)).toHaveCount(0);
 });
 

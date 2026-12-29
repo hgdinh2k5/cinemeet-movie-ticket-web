@@ -1,3 +1,4 @@
+import { confirmAction } from "../../../utils/feedback.js";
 import { useState, useEffect, useCallback } from "react";
 import {
   getAdminMovies,
@@ -219,7 +220,7 @@ export default function MovieManagementPage() {
       ? `Phim "${movie.title}" đã có dữ liệu liên quan. Hệ thống sẽ chuyển sang trạng thái NGỪNG CHIẾU thay vì xóa. Bạn có chắc chắn?`
       : `Bạn chắc chắn muốn xóa phim "${movie.title}"? Hành động này không thể hoàn tác.`;
 
-    if (!window.confirm(confirmMessage)) return;
+    if (!await confirmAction(confirmMessage)) return;
 
     try {
       const res = await deleteAdminMovie(movie.id);
@@ -308,10 +309,10 @@ export default function MovieManagementPage() {
         {showAdvanced && (
           <div className="advanced-search-grid">
             <div className="adv-filter-group">
-              <label>ID Phim</label>
+              <label>Mã phim</label>
               <input
                 type="number"
-                placeholder="ID..."
+                placeholder="Nhập mã phim…"
                 value={filterId}
                 onChange={(e) => setFilterId(e.target.value)}
               />
@@ -338,7 +339,7 @@ export default function MovieManagementPage() {
               <label>Người tạo</label>
               <input
                 type="text"
-                placeholder="Email..."
+                placeholder="Thư điện tử của người tạo…"
                 value={filterCreatedBy}
                 onChange={(e) => setFilterCreatedBy(e.target.value)}
               />
@@ -402,7 +403,7 @@ export default function MovieManagementPage() {
 
             <div className="adv-actions-row">
               <button type="button" className="btn-adv-reset" onClick={handleResetAdvanced}>
-                Reset
+                Đặt lại
               </button>
             </div>
           </div>
@@ -430,7 +431,7 @@ export default function MovieManagementPage() {
             <table className="movie-table">
               <thead>
                 <tr>
-                  <th>Poster</th>
+                  <th>Áp phích</th>
                   <th>Tên phim</th>
                   <th>Thể loại</th>
                   <th>Thời lượng</th>

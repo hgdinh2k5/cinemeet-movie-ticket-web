@@ -1,139 +1,30 @@
 import { useState } from "react";
+import { displayStatus } from "../../utils/displayLabels";
+import { DEFAULT_POSTER, getPosterUrl } from "../../utils/movieUtils";
+import { notify } from "../../utils/feedback";
+import UiIcon from "../common/UiIcon";
 import "./TicketCard.css";
 
-const STATUS_LABELS = {
-  CONFIRMED: "Đã xác nhận",
-  PENDING: "Đang chờ",
-  CANCELLED: "Đã huỷ",
-  USED: "Đã sử dụng",
-  EXPIRED: "Hết hạn",
-};
-
-function formatCurrency(amount) {
-  return amount.toLocaleString("vi-VN") + " VNĐ";
-}
-
+const STATUS_LABELS = { CONFIRMED: "Đã xác nhận", PENDING: "Đang chờ", CANCELLED: "Đã hủy", USED: "Đã sử dụng", EXPIRED: "Hết hạn" };
 export default function TicketCard({ booking }) {
-  const {
-    bookingId,
-    movieTitle,
-    posterUrl,
-    showDate,
-    showtime,
-    cinemaName,
-    roomName,
-    seatLabels,
-    status,
-    totalAmount,
-    ticketCount,
-    bookingDate,
-  } = booking;
-
+  const { bookingId, movieTitle, posterUrl, showDate, showtime, cinemaName, roomName, seatLabels = [], status, totalAmount, ticketCount, bookingDate } = booking;
   const [copied, setCopied] = useState(false);
-
-  const handleCopy = (e) => {
-    e.stopPropagation();
-    if (bookingId) {
-      navigator.clipboard.writeText(String(bookingId));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
+  const [imageFailed, setImageFailed] = useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(String(bookingId)); setCopied(true); notify("Đã sao chép mã đơn.", { tone: "success" }); }
+    catch { notify("Chưa sao chép được. Bạn có thể chọn và sao chép mã đơn bên dưới.", { tone: "error" }); }
   };
-
-  return (
-    <div className="ticket-card" data-testid={`ticket-${booking.bookingId}`} data-status={status}>
-      {/* Poster */}
-      <div className="ticket-poster">
-        {posterUrl ? (
-          <img src={posterUrl} alt={movieTitle} loading="lazy" />
-        ) : (
-          <span className="ticket-poster-placeholder"></span>
-        )}
-      </div>
-
-      {/* Info */}
-      <div className="ticket-info">
-        <div className="ticket-header-meta">
-          <div className="ticket-booking-id-badge" title="Mã đơn dùng để tra cứu vé và nhận combo bắp nước">
-            <span className="booking-id-tag">MÃ ĐƠN:</span>
-            <span className="booking-id-value">#{bookingId}</span>
-            <button
-              type="button"
-              className="ticket-copy-btn"
-              onClick={handleCopy}
-              title="Sao chép mã đơn"
-            >
-              {copied ? "Đã chép" : "Sao chép"}
-            </button>
-          </div>
-          {bookingDate && <span className="ticket-booking-date">Đặt: {bookingDate}</span>}
-        </div>
-
-        <h3 className="ticket-movie-title">{movieTitle}</h3>
-
-        <div className="ticket-details-grid">
-          <div className="ticket-detail-row">
-            
-            <strong>{showDate}</strong>
-            <span>•</span>
-            <span>{showtime}</span>
-          </div>
-
-          <div className="ticket-detail-row">
-            
-            <strong>{cinemaName}</strong>
-            <span>•</span>
-            <span>{roomName}</span>
-          </div>
-
-          <div className="ticket-detail-row">
-            
-            <span>Ghế:</span>
-            <div className="ticket-seats">
-              {seatLabels?.map((seat) => (
-                <span key={seat} className="ticket-seat-tag">
-                  {seat}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div className="ticket-detail-row">
-            
-            <span>{ticketCount} vé</span>
-          </div>
-
-          {booking.combos && booking.combos.length > 0 && (
-            <div className="ticket-detail-row ticket-combos-row">
-              
-              <div className="ticket-combos-list">
-                {booking.combos.map((c) => (
-                  <div key={c.id} className="ticket-combo-item">
-                    <span className="combo-name-qty">{c.comboName} (x{c.quantity})</span>
-                    <span className={`combo-status-badge ${c.fulfillmentStatus?.toLowerCase()}`}>
-                      {c.fulfillmentStatus === "RECEIVED"
-                        ? "Đã nhận"
-                        : c.fulfillmentStatus === "PAID_NOT_RECEIVED"
-                        ? " Chờ nhận tại rạp"
-                        : c.fulfillmentStatus === "CANCELLED"
-                        ? " Đã hủy"
-                        : " Chưa thanh toán"}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-
-        <div className="ticket-footer">
-          <span className={`ticket-status ${status.toLowerCase()}`}>
-            {STATUS_LABELS[status] || status}
-          </span>
-          <span className="ticket-total">{formatCurrency(totalAmount)}</span>
-        </div>
-      </div>
-    </div>
-  );
+  return <article className="cx-ticket" data-testid={`ticket-${bookingId}`} data-status={status}>
+    <div className="cx-ticket-cover"><img src={imageFailed ? DEFAULT_POSTER : getPosterUrl(posterUrl)} alt={movieTitle} loading="lazy" onError={() => setImageFailed(true)} /></div>
+    <div className="cx-ticket-info"><div className="cx-ticket-topline"><span className={`cx-ticket-status is-${String(status).toLowerCase()}`}>{STATUS_LABELS[status] || displayStatus(status)}</span>
+      {bookingDate && <span className="cx-ticket-booked">Đặt ngày {bookingDate}</span>}</div>
+      <h2>{movieTitle}</h2><div className="cx-ticket-time"><UiIcon name="calendar" /><strong>{showDate}</strong><span>{showtime}</span></div>
+      <p className="cx-ticket-cinema"><UiIcon name="film" /><span>{cinemaName}{roomName && <small>{roomName}</small>}</span></p>
+      <div className="cx-ticket-seats"><span>Ghế của bạn</span><div>{seatLabels.map(seat => <strong key={seat}>{seat}</strong>)}</div></div>
+      {booking.combos?.length > 0 && <div className="cx-ticket-combos">{booking.combos.map(c => <div key={c.id}><span>{c.comboName} × {c.quantity}</span>
+        <small>{c.fulfillmentStatus === "RECEIVED" ? "Đã nhận" : c.fulfillmentStatus === "PAID_NOT_RECEIVED" ? "Chờ nhận tại rạp" : c.fulfillmentStatus === "CANCELLED" ? "Đã hủy" : "Chưa thanh toán"}</small></div>)}</div>}
+    </div><div className="cx-ticket-stub"><div><span className="cx-eyebrow">MÃ ĐƠN ĐẶT VÉ</span><code>{bookingId}</code>
+      <button type="button" onClick={copy} aria-label="Sao chép mã đơn" className="cx-ticket-copy"><UiIcon name={copied ? "check" : "copy"} />{copied ? "Đã sao chép" : "Sao chép mã"}</button></div>
+      <div className="cx-ticket-total"><span>{ticketCount ?? seatLabels.length} vé · Tổng thanh toán</span><strong>{Number(totalAmount || 0).toLocaleString("vi-VN")} <small>đ</small></strong></div></div>
+  </article>;
 }

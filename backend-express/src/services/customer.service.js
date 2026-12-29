@@ -8,6 +8,13 @@ import { AccountStatus } from '../constants/enums.js';
 import { uploadBufferToCloudinary } from '../config/cloudinary.js';
 import { buildDateRangeFilter } from '../utils/dateFilter.util.js';
 import ApiError from '../utils/apiError.util.js';
+const normalizeAddress = (input) => Object.fromEntries(
+  ['address', 'ward', 'district', 'city', 'country'].map((field) => {
+    const value = String(input?.[field] ?? '').trim().replace(/\s+/g, ' ');
+    if (value.length > 200 || /[\x00-\x1f]/.test(value)) throw new ApiError(400, 'Địa chỉ liên hệ không hợp lệ');
+    return [field, value];
+  }),
+);
 
 const toProfileCardResponse = (profile) => {
   if (!profile) return null;
@@ -41,6 +48,11 @@ const toCustomerResponse = (customer) => ({
         district: customer.currentLocation.district,
         city: customer.currentLocation.city,
         country: customer.currentLocation.country,
+        geocodeStatus: customer.currentLocation.geocodeStatus ?? 'PENDING',
+        normalizedAddress: customer.currentLocation.normalizedAddress,
+        geocodeProvider: customer.currentLocation.geocodeProvider,
+        latitude: customer.currentLocation.latitude,
+        longitude: customer.currentLocation.longitude,
       }
     : null,
 });
@@ -60,6 +72,7 @@ export const getCustomerByEmail = async (email) => {
 };
 
 export const updateCustomerProfile = async (email, updatedProfile) => {
+  if (updatedProfile.currentLocation) normalizeAddress(updatedProfile.currentLocation);
   const customer = await Customer.findOne({ email })
     .populate('profileCard')
     .populate('currentLocation');
@@ -128,7 +141,14 @@ export const updateCustomerProfile = async (email, updatedProfile) => {
     if (addressChanged) {
       location.latitude = 0;
       location.longitude = 0;
+      location.geocodeStatus = 'PENDING';
+      location.placeId = undefined;
+      location.geocodedAt = undefined;
+      location.geocodeProvider = undefined;
+      location.normalizedAddress = undefined;
+      location.precision = undefined;
     }
+    Object.assign(location, normalizeAddress(updatedProfile.currentLocation));
     await location.save();
     customer.currentLocation = location._id;
   }

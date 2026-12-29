@@ -34,6 +34,14 @@ export const selectSeat = async (req, res, next) => {
   }
 };
 
+export const resetSeats = async (req, res, next) => {
+  try {
+    res.json(await groupBookingService.resetSeats(req.user.email, req.params.groupId));
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const createVNPayUrl = async (req, res, next) => {
   try {
     const url = await groupBookingService.createVNPayUrl(req.user.email, req.params.groupId, req);

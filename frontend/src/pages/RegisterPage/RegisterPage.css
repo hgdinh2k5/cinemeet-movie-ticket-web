@@ -1,113 +1,24 @@
-.register-page {
-    min-height: 100vh;
-    min-height: 100dvh;
-    background: linear-gradient(135deg,#0f172a,#1e293b);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    padding: 24px 16px;
-    box-sizing: border-box;
-}
-
-.register-card {
-    width: 450px;
-    max-width: 100%;
-    background: #1e293b;
-    padding: 40px;
-    border-radius: 20px;
-    box-shadow: 0 0 30px rgba(0,0,0,.4);
-}
-
-.register-header {
-    text-align: center;
-    margin-bottom: 30px;
-}
-
-.register-header h1 {
-    color: #ef4444;
-    font-size: 40px;
-    margin-bottom: 10px;
-}
-
-.register-header p {
-    color: #94a3b8;
-}
-
-.input-group {
-    margin-bottom: 20px;
-}
-
-.input-group label {
-    display: block;
-    color: white;
-    margin-bottom: 8px;
-}
-
-.input-group input {
-    width: 100%;
-    padding: 14px;
-    border-radius: 10px;
-    border: 1px solid #475569;
-    background: #0f172a;
-    color: white;
-    box-sizing: border-box;
-}
-
-.input-group input:focus {
-    outline: none;
-    border-color: #ef4444;
-}
-
-.input-group input.input-invalid {
-    border-color: #ef4444 !important;
-    background: rgba(239, 68, 68, 0.1) !important;
-}
-
-.field-error-text {
-    display: block;
-    color: #ef4444;
-    font-size: 0.82rem;
-    margin-top: 6px;
-    font-weight: 500;
-}
-
-.register-btn {
-    width: 100%;
-    border: none;
-    background: #ef4444;
-    color: white;
-    padding: 15px;
-    border-radius: 10px;
-    cursor: pointer;
-    font-size: 16px;
-}
-
-.register-btn:hover {
-    background: #dc2626;
-}
-
-.register-btn:disabled {
-    cursor: not-allowed;
-    opacity: 0.65;
-}
-
-.login-link {
-    text-align: center;
-    margin-top: 25px;
-    color: #94a3b8;
-}
-
-.login-link a {
-    color: #ef4444;
-    text-decoration: none;
-    margin-left: 8px;
-}
-
-.error-box {
-    background: rgba(239,68,68,.2);
-    color: #ef4444;
-    border: 1px solid #ef4444;
-    padding: 12px;
-    border-radius: 10px;
-    margin-bottom: 20px;
-}
+.cx-auth-register-page .cx-auth-card { padding-block: 29px; }
+.cx-auth-register-page .cx-auth-card-header { margin-bottom: 25px; }
+.cx-auth-register-page .cx-auth-card-header h1 { margin-top: 0; }
+.cx-auth-register-page .cx-auth-field { margin-bottom: 17px; }
+.cx-auth-register-page .cx-auth-input input { font-size: 14px; }
+.cx-auth-register-page .cx-auth-register { padding-top: 20px; margin-top: 22px; }
+.cx-register-art { display: grid; place-items: center; position: relative; min-height: 440px; }
+.cx-register-art::before { content: ''; position: absolute; inset: 0 -30px; border-radius: 50%; background: radial-gradient(ellipse, #ad3e6520, transparent 65%); pointer-events: none; }
+.cx-register-ticket { position: relative; width: min(330px, 90%); padding: 30px; border: 1px solid #c18ba62b; border-radius: 23px; background: linear-gradient(155deg, #33202b, #18141c 75%); box-shadow: 0 25px 65px #0005; transform: rotate(-6deg); }
+.cx-register-ticket-brand { display: flex; justify-content: center; padding-block: 6px 30px; }
+.cx-register-ticket .cinemax-brand-content { display: inline-flex; align-items: center; gap: 9px; }
+.cx-register-ticket .cinemax-brand-mark { width: 38px; height: 38px; }
+.cx-register-ticket .cinemax-brand-type { display: grid; gap: 5px; }
+.cx-register-ticket .cinemax-wordmark { color: #f0dce8; font-size: 22px; font-weight: 800; letter-spacing: .09em; line-height: 1; }
+.cx-register-ticket .cinemax-wordmark > span { color: #ff7863; }
+.cx-register-ticket .cinemax-brand-caption { color: #a48b93; font-size: 6px; letter-spacing: .2em; line-height: 1; }
+.cx-register-frame { display: grid; place-items: center; min-height: 170px; border: 1px solid #d7a4bf1c; border-radius: 14px; background: radial-gradient(ellipse at center, #ad58742a, #5b2a4310); }
+.cx-register-frame .cx-icon { width: 62px; height: 62px; color: #c392ac; stroke-width: .8; }
+.cx-register-perforation { height: 1px; margin: 28px -30px; border-top: 1px dashed #d7a4bf33; }
+.cx-register-ticket-icons { display: flex; justify-content: space-between; align-items: center; padding: 0 6px 4px; color: #b37c9d; }
+.cx-register-ticket-icons > .cx-icon { width: 25px; height: 25px; stroke-width: 1.25; }
+.cx-register-ticket-icons > span { width: 115px; height: 22px; opacity: .6; background: repeating-linear-gradient(90deg, #ae849f 0 1px, transparent 1px 4px, #ae849f 4px 7px, transparent 7px 10px); }
+@media (max-width: 800px) { .cx-auth-register-page .cx-register-art { display: none; } }
+@media (max-width: 420px) { .cx-auth-register-page .cx-auth-card { padding-block: 25px; } .cx-auth-register-page .cx-auth-input input { font-size: 13px; } }

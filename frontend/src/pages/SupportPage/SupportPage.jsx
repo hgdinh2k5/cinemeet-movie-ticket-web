@@ -1,442 +1,105 @@
-import React, { useState, useEffect } from "react";
-import { useLocation } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import supportRequestService from "../../services/supportRequestService";
+import { displayStatus } from "../../utils/displayLabels";
 import Header from "../../components/layout/Header";
 import Footer from "../../components/layout/Footer";
+import UiIcon from "../../components/common/UiIcon";
+import useDialogFocus from "../../hooks/useDialogFocus";
 import "./SupportPage.css";
 
-const ISSUE_TYPES = [
-  "Tài khoản",
-  "Đặt vé",
-  "Thanh toán",
-  "Phim",
-  "Lỗi hệ thống",
-  "Khác",
-];
-
-const SupportPage = () => {
-  const location = useLocation();
-  const isAdminRoute = location.pathname.startsWith("/admin");
-
-  const [activeTab, setActiveTab] = useState("create"); // 'create' | 'history'
-  const [form, setForm] = useState({
-    title: "",
-    content: "",
-    issueType: "",
-  });
-
-  const [loading, setLoading] = useState(false);
-  const [successInfo, setSuccessInfo] = useState(null); // { id, message, status }
-  const [error, setError] = useState("");
-
-  const [myRequests, setMyRequests] = useState([]);
-  const [loadingRequests, setLoadingRequests] = useState(false);
-  const [selectedTicket, setSelectedTicket] = useState(null);
-
-  const fetchMyRequests = async () => {
-    setLoadingRequests(true);
-    try {
-      const data = await supportRequestService.getMyRequests();
-      setMyRequests(Array.isArray(data) ? data : []);
-    } catch {
-      // ignore
-    } finally {
-      setLoadingRequests(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchMyRequests();
-  }, []);
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setForm((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setSuccessInfo(null);
-    setError("");
-
-    if (!form.title.trim()) {
-      setError("Vui lòng nhập tiêu đề yêu cầu.");
-      return;
-    }
-
-    if (!form.issueType) {
-      setError("Vui lòng chọn loại vấn đề.");
-      return;
-    }
-
-    if (!form.content.trim()) {
-      setError("Vui lòng nhập nội dung yêu cầu.");
-      return;
-    }
-
-    if (form.content.length > 5000) {
-      setError("Nội dung yêu cầu không được vượt quá 5000 ký tự.");
-      return;
-    }
-
-    try {
-      setLoading(true);
-      const response = await supportRequestService.create(form);
-
-      if (response && (response.success || response.id)) {
-        setSuccessInfo({
-          id: response.id,
-          status: response.status || "Chờ xử lý",
-          message:
-            response.message || "Gửi yêu cầu hỗ trợ thành công",
-        });
-
-        setForm({
-          title: "",
-          content: "",
-          issueType: "",
-        });
-
-        fetchMyRequests();
-      }
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          "Gửi yêu cầu hỗ trợ thất bại. Vui lòng thử lại sau."
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleCancel = () => {
-    setForm({
-      title: "",
-      content: "",
-      issueType: "",
-    });
-    setSuccessInfo(null);
-    setError("");
-  };
-
-  const getStatusClass = (status) => {
-    switch (status) {
-      case "Chờ xử lý":
-        return "pending";
-      case "Đang xử lý":
-        return "processing";
-      case "Đã giải quyết":
-        return "resolved";
-      default:
-        return "rejected";
-    }
-  };
-
-  const formatDate = (dateStr) => {
-    if (!dateStr) return "—";
-    try {
-      const d = new Date(dateStr);
-      return d.toLocaleString("vi-VN", {
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-    } catch {
-      return dateStr;
-    }
-  };
-
-  const content = (
-    <div className="support-main-container">
-      <div className="support-header-section">
-        <h1> Trung Tâm Hỗ Trợ Khách Hàng</h1>
-        <p>
-          Bạn đang gặp vấn đề hoặc có thắc mắc cần giải đáp? Hãy gửi yêu cầu hỗ trợ,
-          đội ngũ chăm sóc khách hàng của chúng tôi sẽ phản hồi sớm nhất có thể.
-        </p>
-      </div>
-
-      <div className="support-tabs">
-        <button
-          type="button"
-          className={`support-tab-btn ${activeTab === "create" ? "active" : ""}`}
-          onClick={() => setActiveTab("create")}
-        >
-           Gửi yêu cầu mới
-        </button>
-        <button
-          type="button"
-          className={`support-tab-btn ${activeTab === "history" ? "active" : ""}`}
-          onClick={() => {
-            setActiveTab("history");
-            fetchMyRequests();
-          }}
-        >
-           Yêu cầu đã gửi{" "}
-          {myRequests.length > 0 && (
-            <span className="support-tab-badge">{myRequests.length}</span>
-          )}
-        </button>
-      </div>
-
-      {activeTab === "create" && (
-        <div className="support-card">
-          <h2>Gửi Yêu Cầu Hỗ Trợ</h2>
-
-          {successInfo && (
-            <div className="support-alert success">
-              <p>
-                <strong> {successInfo.message}!</strong>
-              </p>
-              <p>
-                Mã yêu cầu của bạn: <strong>#{successInfo.id}</strong> — Trạng thái
-                ban đầu: <strong>{successInfo.status}</strong>.
-              </p>
-              <div className="support-success-actions">
-                <span
-                  className="support-success-link"
-                  onClick={() => setActiveTab("history")}
-                >
-                   Chuyển đến danh sách yêu cầu của tôi để theo dõi tiến độ
-                </span>
-              </div>
-            </div>
-          )}
-
-          {error && <div className="support-alert error">{error}</div>}
-
-          <form onSubmit={handleSubmit}>
-            <div className="support-form-group">
-              <label>
-                Tiêu đề <span>*</span>
-              </label>
-              <input
-                type="text"
-                name="title"
-                className="support-form-control"
-                value={form.title}
-                onChange={handleChange}
-                maxLength={150}
-                placeholder="Nhập tiêu đề yêu cầu (ví dụ: Lỗi thanh toán đặt vé, Vấn đề đổi mật khẩu...)"
-              />
-            </div>
-
-            <div className="support-form-group">
-              <label>
-                Loại vấn đề <span>*</span>
-              </label>
-              <select
-                name="issueType"
-                className="support-form-control"
-                value={form.issueType}
-                onChange={handleChange}
-              >
-                <option value="">-- Chọn loại vấn đề --</option>
-                {ISSUE_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {type}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="support-form-group">
-              <label>
-                Nội dung yêu cầu <span>*</span>
-              </label>
-              <textarea
-                name="content"
-                className="support-form-control"
-                value={form.content}
-                onChange={handleChange}
-                maxLength={5000}
-                rows={7}
-                placeholder="Mô tả chi tiết vấn đề bạn đang gặp phải để chúng tôi có thể hỗ trợ nhanh nhất..."
-              />
-              <small className="support-char-count">
-                {form.content.length} / 5000 ký tự
-              </small>
-            </div>
-
-            <div className="support-btn-group">
-              <button
-                type="button"
-                className="btn-support-cancel"
-                onClick={handleCancel}
-                disabled={loading}
-              >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                className="btn-support-submit"
-                disabled={loading}
-              >
-                {loading ? "Đang gửi..." : "Gửi yêu cầu"}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {activeTab === "history" && (
-        <div className="support-card">
-          <h2>Danh Sách Yêu Cầu Của Tôi</h2>
-
-          {loadingRequests ? (
-            <div style={{ textAlign: "center", padding: "40px" }}>
-              <div className="spinner-border text-danger" role="status" />
-              <p className="mt-3 text-muted">Đang tải lịch sử yêu cầu...</p>
-            </div>
-          ) : myRequests.length === 0 ? (
-            <div style={{ textAlign: "center", padding: "50px 20px" }}>
-              <span style={{ fontSize: "3rem" }}></span>
-              <h3 className="mt-3">Bạn chưa có yêu cầu hỗ trợ nào.</h3>
-              <p className="text-muted">
-                Nếu gặp bất kỳ khó khăn nào trong quá trình sử dụng hệ thống, hãy gửi
-                yêu cầu hỗ trợ cho chúng tôi.
-              </p>
-              <button
-                type="button"
-                className="btn-support-submit mt-3"
-                onClick={() => setActiveTab("create")}
-              >
-                Tạo yêu cầu hỗ trợ ngay
-              </button>
-            </div>
-          ) : (
-            <div className="support-table-wrap">
-              <table className="support-table">
-                <thead>
-                  <tr>
-                    <th>Mã</th>
-                    <th>Tiêu đề</th>
-                    <th>Loại vấn đề</th>
-                    <th>Thời gian gửi</th>
-                    <th>Trạng thái</th>
-                    <th>Hành động</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {myRequests.map((req) => (
-                    <tr key={req.id}>
-                      <td>
-                        <strong>#{req.id}</strong>
-                      </td>
-                      <td>
-                        <strong>{req.title}</strong>
-                      </td>
-                      <td>
-                        <span className="badge-issue">{req.issueType}</span>
-                      </td>
-                      <td>{formatDate(req.createdAt)}</td>
-                      <td>
-                        <span
-                          className={`badge-status ${getStatusClass(req.status)}`}
-                        >
-                          {req.status || "Chờ xử lý"}
-                        </span>
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn-view-ticket"
-                          onClick={() => setSelectedTicket(req)}
-                        >
-                          Chi tiết
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Ticket Detail Modal */}
-      {selectedTicket && (
-        <div
-          className="support-modal-backdrop"
-          onClick={() => setSelectedTicket(null)}
-        >
-          <div
-            className="support-modal-card"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="support-modal-header">
-              <h3>Chi Tiết Yêu Cầu #{selectedTicket.id}</h3>
-              <button
-                type="button"
-                className="btn-modal-close"
-                onClick={() => setSelectedTicket(null)}
-              >
-                ✕
-              </button>
-            </div>
-
-            <h4 style={{ color: "#fff", marginBottom: "12px" }}>
-              {selectedTicket.title}
-            </h4>
-
-            <div className="support-modal-meta">
-              <span>
-                <strong>Loại:</strong> {selectedTicket.issueType}
-              </span>
-              <span>•</span>
-              <span>
-                <strong>Trạng thái:</strong>{" "}
-                <span
-                  className={`badge-status ${getStatusClass(selectedTicket.status)}`}
-                >
-                  {selectedTicket.status || "Chờ xử lý"}
-                </span>
-              </span>
-              <span>•</span>
-              <span>
-                <strong>Thời gian gửi:</strong> {formatDate(selectedTicket.createdAt)}
-              </span>
-            </div>
-
-            <div style={{ marginBottom: "8px", fontWeight: "600", color: "#9ca3af" }}>
-              Nội dung yêu cầu:
-            </div>
-            <div className="support-modal-content-box">
-              {selectedTicket.content}
-            </div>
-
-            <div style={{ textAlign: "right", marginTop: "25px" }}>
-              <button
-                type="button"
-                className="btn-support-cancel"
-                onClick={() => setSelectedTicket(null)}
-              >
-                Đóng
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-
-  if (isAdminRoute) {
-    return <div className="support-page-wrapper">{content}</div>;
-  }
-
-  return (
-    <div className="support-page-wrapper">
-      <Header />
-      {content}
-      <Footer />
-    </div>
-  );
+const ISSUE_TYPES = ["Tài khoản", "Đặt vé", "Thanh toán", "Phim", "Lỗi hệ thống", "Khác"];
+const emptyForm = { title: "", content: "", issueType: "" };
+const statusLabel = (status) => status && /[À-ỹ]/.test(status) ? status : displayStatus(status || "PENDING");
+const statusClass = (status) => {
+  const label = statusLabel(status).toLocaleLowerCase("vi-VN");
+  return /giải quyết|hoàn tất|đã xử lý/.test(label) ? "is-resolved" : /đang/.test(label) ? "is-processing" : "is-pending";
+};
+const formatDate = (value) => {
+  const date = new Date(value);
+  return !value || Number.isNaN(date.getTime()) ? "Chưa cập nhật" : date.toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 };
 
-export default SupportPage;
+export default function SupportPage() {
+  const isAdmin = useLocation().pathname.startsWith("/admin");
+  const [activeTab, setActiveTab] = useState("create");
+  const [form, setForm] = useState(emptyForm);
+  const [loading, setLoading] = useState(false);
+  const sending = useRef(false);
+  const [successInfo, setSuccessInfo] = useState(null);
+  const [error, setError] = useState("");
+  const [myRequests, setMyRequests] = useState([]);
+  const [loadingRequests, setLoadingRequests] = useState(true);
+  const [historyError, setHistoryError] = useState("");
+  const [selectedTicket, setSelectedTicket] = useState(null);
+  const fetchMyRequests = useCallback(async () => {
+    setLoadingRequests(true); setHistoryError("");
+    try { const data = await supportRequestService.getMyRequests(); setMyRequests(Array.isArray(data) ? data : []); }
+    catch { setHistoryError("Chưa tải được lịch sử yêu cầu. Vui lòng thử lại."); }
+    finally { setLoadingRequests(false); }
+  }, []);
+  useEffect(() => { fetchMyRequests(); }, [fetchMyRequests]);
+  const change = (event) => { const { name, value } = event.target; setForm((current) => ({ ...current, [name]: value })); setError(""); };
+  const submit = async (event) => {
+    event.preventDefault();
+    if (sending.current) return;
+    setSuccessInfo(null); setError("");
+    if (!form.title.trim()) { setError("Vui lòng nhập tiêu đề yêu cầu."); return; }
+    if (!form.issueType) { setError("Vui lòng chọn loại vấn đề."); return; }
+    if (!form.content.trim()) { setError("Vui lòng mô tả vấn đề cần hỗ trợ."); return; }
+    if (form.content.length > 5000) { setError("Nội dung không được vượt quá 5000 ký tự."); return; }
+    sending.current = true; setLoading(true);
+    try {
+      const response = await supportRequestService.create({ ...form, title: form.title.trim(), content: form.content.trim() });
+      if (!response || !(response.success || response.id)) throw new Error("Unconfirmed request");
+      setSuccessInfo({ id: response.id, status: response.status || "Chờ xử lý", message: response.message || "Đã gửi yêu cầu hỗ trợ" });
+      setForm(emptyForm); fetchMyRequests();
+    } catch (failure) { setError(failure.response?.data?.message || "Chưa gửi được yêu cầu. Thông tin vừa nhập vẫn được giữ lại."); }
+    finally { sending.current = false; setLoading(false); }
+  };
+  const openHistory = () => { setActiveTab("history"); fetchMyRequests(); };
+  return <div className={`cx-page cx-support-page ${isAdmin ? "cx-support-embedded" : ""}`}>
+    {!isAdmin ? <Header /> : null}
+    <main className="cx-container cx-support-main"><header className="cx-support-heading"><div><span className="cx-eyebrow">CÙNG BẠN TRỌN VẸN BUỔI XEM</span><h1>Bạn cần CINEMAX hỗ trợ?</h1><p>Gửi yêu cầu, theo dõi phản hồi và để chúng tôi giúp trải nghiệm của bạn suôn sẻ hơn.</p></div><span className="cx-support-emblem"><UiIcon name="headphones" /></span></header>
+      <div className="cx-support-layout"><aside className="cx-support-guide"><section className="cx-panel"><span className="cx-eyebrow">TRƯỚC KHI GỬI YÊU CẦU</span><h2>Một vài gợi ý nhỏ.</h2><p>Thông tin càng rõ ràng, chúng tôi càng dễ tìm đúng vấn đề bạn đang gặp.</p>
+        <ul><li><UiIcon name="ticket" /><div><strong>Liên quan đến đặt vé?</strong><p>Thêm mã đặt vé, tên phim và suất chiếu vào nội dung yêu cầu.</p></div></li>
+          <li><UiIcon name="message" /><div><strong>Gặp lỗi khi sử dụng?</strong><p>Mô tả thao tác và thông báo lỗi bạn nhìn thấy.</p></div></li></ul></section>
+        <section className="cx-panel cx-support-faq"><h2>Có thể bạn đang tìm</h2>
+          <details><summary>Tôi xem lại vé ở đâu?</summary><p>{isAdmin ? "Bạn có thể tra cứu thông tin trong mục quản lý đặt vé." : <>Mở <Link to="/my-tickets">Vé của tôi</Link> để kiểm tra những đơn đặt vé đã thanh toán.</>}</p></details>
+          <details><summary>Tôi theo dõi yêu cầu thế nào?</summary><p>Chọn “Yêu cầu đã gửi”, rồi mở yêu cầu để xem nội dung và trạng thái hiện tại.</p></details>
+          <details><summary>Tôi cần tìm phim và suất chiếu?</summary><p>{isAdmin ? "Thông tin phim và lịch chiếu được quản lý trong các mục tương ứng." : <>Khám phá <Link to="/movies">danh sách phim</Link> hoặc hỏi trợ lý CINEMAX để được gợi ý.</>}</p></details>
+        </section></aside>
+        <section className="cx-support-workspace"><nav className="cx-support-tabs" aria-label="Nội dung hỗ trợ"><button type="button" aria-pressed={activeTab === "create"} className={activeTab === "create" ? "is-active" : ""} onClick={() => setActiveTab("create")}><UiIcon name="send" />Gửi yêu cầu mới</button>
+          <button type="button" aria-pressed={activeTab === "history"} className={activeTab === "history" ? "is-active" : ""} onClick={openHistory}><UiIcon name="clock" />Yêu cầu đã gửi<span>{myRequests.length}</span></button></nav>
+          {activeTab === "create" ? <div className="cx-panel cx-support-form-card"><h2>Chúng tôi đang lắng nghe.</h2><p className="cx-support-form-intro">Chia sẻ vấn đề của bạn bên dưới.</p>
+            {successInfo ? <div className="cx-alert is-success" role="status"><UiIcon name="check" /><div><strong>{successInfo.message}</strong><p>Mã yêu cầu: #{successInfo.id} · {statusLabel(successInfo.status)}</p><button type="button" onClick={openHistory}>Theo dõi yêu cầu <UiIcon name="arrow" /></button></div></div> : null}
+            {error ? <p className="cx-alert" role="alert">{error}</p> : null}
+            <form onSubmit={submit} noValidate aria-busy={loading}><fieldset disabled={loading}>
+              <div className="cx-support-field-row"><div className="cx-field"><label htmlFor="support-title">Tiêu đề yêu cầu <span>*</span></label><input id="support-title" name="title" value={form.title} onChange={change} maxLength={150} placeholder="Ví dụ: Chưa nhận được vé sau thanh toán" /></div>
+                <div className="cx-field"><label htmlFor="support-issue">Loại vấn đề <span>*</span></label><select id="support-issue" name="issueType" value={form.issueType} onChange={change}><option value="">Chọn loại vấn đề</option>{ISSUE_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}</select></div></div>
+              <div className="cx-field"><label htmlFor="support-content">Nội dung cần hỗ trợ <span>{form.content.length}/5000</span></label><textarea id="support-content" name="content" rows={7} value={form.content} onChange={change} maxLength={5000} placeholder="Điều gì đã xảy ra? Bạn đang cần chúng tôi giúp gì?" /></div>
+            </fieldset><footer><p>Bạn có thể theo dõi trạng thái sau khi gửi.</p><div><button type="button" className="cx-button cx-button-secondary" disabled={loading} onClick={() => { setForm(emptyForm); setError(""); setSuccessInfo(null); }}>Xóa nội dung</button>
+              <button type="submit" className="cx-button cx-button-primary" disabled={loading}><UiIcon name="send" />{loading ? "Đang gửi…" : "Gửi yêu cầu"}</button></div></footer></form>
+          </div> : <div className="cx-panel cx-support-history"><div className="cx-support-history-heading"><h2>Những yêu cầu của bạn</h2><button type="button" className="cx-icon-button" onClick={fetchMyRequests} disabled={loadingRequests} aria-label="Làm mới danh sách yêu cầu"><UiIcon name="refresh" /></button></div>
+            {loadingRequests ? <div className="cx-state" role="status"><p>Đang tải lịch sử yêu cầu…</p></div> : historyError ? <div className="cx-state" role="alert"><p>{historyError}</p><button type="button" className="cx-button cx-button-secondary" onClick={fetchMyRequests}>Thử lại</button></div> :
+              !myRequests.length ? <div className="cx-state"><UiIcon name="message" /><h3>Chưa có yêu cầu hỗ trợ</h3><p>Mỗi yêu cầu bạn gửi sẽ được lưu tại đây để tiện theo dõi.</p><button type="button" className="cx-button cx-button-secondary" onClick={() => setActiveTab("create")}>Gửi yêu cầu đầu tiên</button></div> :
+                <div className="cx-support-request-list">{myRequests.map((request) => <button key={request.id} type="button" className="cx-support-request" onClick={() => setSelectedTicket(request)}>
+                  <span className="cx-support-request-icon"><UiIcon name="message" /></span><span className="cx-support-request-copy"><strong>{request.title}</strong><span>{request.issueType} · {formatDate(request.createdAt)}</span></span>
+                  <span className={`cx-support-status ${statusClass(request.status)}`}>{statusLabel(request.status)}</span><UiIcon name="right" /></button>)}</div>}
+          </div>}
+        </section>
+      </div>
+    </main>
+    {selectedTicket ? <SupportTicketDialog ticket={selectedTicket} onClose={() => setSelectedTicket(null)} /> : null}
+    {!isAdmin ? <Footer /> : null}
+  </div>;
+}
+
+function SupportTicketDialog({ ticket, onClose }) {
+  const ref = useDialogFocus(true, onClose);
+  return <div className="cx-support-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section ref={ref} className="cx-support-dialog" role="dialog" aria-modal="true" aria-labelledby="support-ticket-heading">
+    <header><span className="cx-eyebrow">YÊU CẦU #{ticket.id}</span><button type="button" className="cx-icon-button" onClick={onClose} aria-label="Đóng yêu cầu hỗ trợ"><UiIcon name="close" /></button></header>
+    <h2 id="support-ticket-heading">{ticket.title}</h2><div className="cx-support-ticket-meta"><span>{ticket.issueType}</span><span>{formatDate(ticket.createdAt)}</span><span className={`cx-support-status ${statusClass(ticket.status)}`}>{statusLabel(ticket.status)}</span></div>
+    <div className="cx-support-ticket-content">{ticket.content || "Chưa có nội dung chi tiết."}</div><footer><button type="button" className="cx-button cx-button-secondary" onClick={onClose}>Quay lại danh sách</button></footer>
+  </section></div>;
+}

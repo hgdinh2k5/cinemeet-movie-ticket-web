@@ -1,22 +1,18 @@
+import authStorage from "../../utils/authStorage.js";
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Link } from "react-router-dom";
 import Header from "../../components/layout/Header";
 import Footer from "../../components/layout/Footer";
 import { searchMovies } from "../../services/movieService";
 import { getGenres } from "../../services/genreService";
 import { recordMovieSearch } from "../../services/preferenceService";
-import {
-  DEFAULT_POSTER,
-  formatDuration,
-  formatDate,
-  getPosterUrl,
-  getAgeRatingLabel,
-} from "../../utils/movieUtils";
+import FilmCard from "../../components/movie/FilmCard";
+import UiIcon from "../../components/common/UiIcon";
 import {
   COUNTRY_OPTIONS,
   LANGUAGE_OPTIONS,
 } from "../../constants/movieFormConstants";
 import "./MovieSearchPage.css";
+import "./MovieCatalog.css";
 
 const SORT_OPTIONS = [
   { value: "releaseDate_desc", label: "Ngày chiếu: Mới nhất" },
@@ -88,6 +84,7 @@ export default function MovieSearchPage() {
       : "";
 
   // Pagination
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
@@ -157,9 +154,9 @@ export default function MovieSearchPage() {
       const hasSearch = Boolean(debouncedKeyword || selectedGenres.length);
       if (!hasSearch) lastRecordedSearch.current = "";
       if (hasSearch && page === 0 && lastRecordedSearch.current !== searchKey) {
-        const user = JSON.parse(localStorage.getItem("user") || "null");
+        const user = JSON.parse(authStorage.getItem("user") || "null");
         const ids = (res.data.content || []).slice(0, 5).map(movie => movie.id).filter(Boolean);
-        if (localStorage.getItem("token") && user?.role === "CUSTOMER" && ids.length) {
+        if (authStorage.getItem("token") && user?.role === "CUSTOMER" && ids.length) {
           lastRecordedSearch.current = searchKey;
           recordMovieSearch(ids).catch(() => {});
         }
@@ -228,27 +225,20 @@ export default function MovieSearchPage() {
   };
 
   return (
-    <div className="movie-search-page-container">
+    <div className="movie-search-page-container cx-page cx-catalog-page">
       <Header />
 
       <main className="search-main-content">
-        <div className="search-header-banner">
-          <div className="banner-overlay" />
-          <div className="container relative z-10 text-center py-10">
-            <h1 className="search-title-highlight" id="search-page-heading">
-              Khám Phá Phim Chiếu Rạp
-            </h1>
-            <p className="search-subtitle">
-              Tìm kiếm bộ phim yêu thích của bạn theo nhiều tiêu chí lọc nâng cao
-            </p>
-          </div>
-        </div>
-
-        <div className="container search-layout-grid">
+        <header className="cx-catalog-header cx-container"><div><span className="cx-eyebrow">TÌM CÂU CHUYỆN BẠN YÊU THÍCH</span>
+          <h1 id="search-page-heading">Cả một thế giới điện ảnh.</h1><p>Từ một thể loại quen đến một điều bất ngờ. Chọn phim theo cách của bạn.</p></div>
+          <span className="cx-catalog-header-icon" aria-hidden="true"><UiIcon name="film" /></span></header>
+        <div className="cx-container cx-mobile-filter-bar"><button type="button" className="cx-button cx-button-secondary" aria-expanded={filtersOpen}
+          aria-controls="catalog-filters" onClick={() => setFiltersOpen((open) => !open)}><UiIcon name="sliders" />{filtersOpen ? "Ẩn bộ lọc" : "Lọc và tìm phim"}</button></div>
+        <div className="cx-container search-layout-grid">
           {/* Sidebar Filters */}
-          <aside className="filters-sidebar-card">
+          <aside id="catalog-filters" className={`filters-sidebar-card ${filtersOpen ? "is-mobile-open" : ""}`}>
             <div className="sidebar-header">
-              <h2>Bộ lọc tìm kiếm</h2>
+              <h2><UiIcon name="sliders" />Bộ lọc phim</h2>
               <button
                 type="button"
                 className="reset-filter-btn"
@@ -267,7 +257,7 @@ export default function MovieSearchPage() {
                   type="text"
                   id="filter-keyword"
                   className="filter-input-text"
-                  placeholder="Tên phim, tiếng Anh..."
+                  placeholder="Nhập tên phim bạn muốn tìm…"
                   value={keyword}
                   onChange={(e) => setKeyword(e.target.value)}
                 />
@@ -448,7 +438,7 @@ export default function MovieSearchPage() {
           {/* Results List */}
           <section className="search-results-section">
             <div className="results-toolbar-header">
-              <div className="total-results-count">
+              <div className="total-results-count" aria-live="polite">
                 Tìm thấy <strong>{totalElements}</strong> kết quả
               </div>
               <div className="sort-by-container">
@@ -472,7 +462,7 @@ export default function MovieSearchPage() {
             </div>
 
             {error && (
-              <div className="search-results-error-banner">{error}</div>
+              <div className="search-results-error-banner" role="alert"><p>{error}</p><button type="button" className="cx-button cx-button-secondary" onClick={fetchMoviesList}>Thử lại</button></div>
             )}
 
             {loading ? (
@@ -499,80 +489,13 @@ export default function MovieSearchPage() {
                   className="btn btn-gold-outline mt-4"
                   onClick={handleResetFilters}
                 >
-                  Reset bộ lọc
+                  Đặt lại bộ lọc
                 </button>
               </div>
             ) : (
               <>
                 <div className="search-movies-grid">
-                  {movies.map((movie) => (
-                    <div key={movie.id} className="movie-card-premium">
-                      <div className="movie-card-poster-wrapper">
-                        <img
-                          src={getPosterUrl(movie.posterUrl)}
-                          alt={movie.title}
-                          className="movie-card-poster"
-                          loading="lazy"
-                          onError={(e) => {
-                            e.currentTarget.src = DEFAULT_POSTER;
-                          }}
-                        />
-                        <div className="movie-card-hover-overlay">
-                          <Link
-                            to={`/movies/${movie.id}`}
-                            className="btn btn-cinema btn-sm"
-                            id={`view-detail-${movie.id}`}
-                          >
-                            Chi tiết & Đặt vé
-                          </Link>
-                        </div>
-                        {movie.status === "COMING_SOON" && (
-                          <div className="movie-badge com-soon">Sắp chiếu</div>
-                        )}
-                        {movie.status === "NOW_SHOWING" && (
-                          <div className="movie-badge now-show">Đang chiếu</div>
-                        )}
-                        {movie.ageRestriction && (
-                          <div className="movie-age-badge-overlay">
-                            {movie.ageRestriction}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="movie-card-info">
-                        <h3 className="movie-card-title">
-                          <Link to={`/movies/${movie.id}`}>{movie.title}</Link>
-                        </h3>
-                        {movie.englishTitle && (
-                          <p className="movie-card-eng-title">
-                            {movie.englishTitle}
-                          </p>
-                        )}
-
-                        <div className="movie-meta-summary">
-                          <span>{formatDuration(movie.duration)}</span>
-                          <span> {formatDate(movie.releaseDate)}</span>
-                        </div>
-
-                        {movie.averageRating > 0 && (
-                          <div className="movie-card-rating">
-                            
-                            <span className="rating-value">
-                              {movie.averageRating.toFixed(1)}/5
-                            </span>
-                          </div>
-                        )}
-
-                        <div className="movie-card-genres">
-                          {movie.genres?.slice(0, 3).map((g, idx) => (
-                            <span key={idx} className="genre-tag">
-                              {g}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+                  {movies.map((movie) => <FilmCard key={movie.id} movie={movie} />)}
                 </div>
 
                 {/* Pagination */}

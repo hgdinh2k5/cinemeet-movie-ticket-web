@@ -1,3 +1,5 @@
+import { displaySeatType } from "../../utils/displayLabels.js";
+import authStorage from "../../utils/authStorage.js";
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { checkout, getShowtimeSeats } from '../../services/bookingService';
@@ -78,10 +80,10 @@ export default function ChatbotBookingConfirmModal({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const token = localStorage.getItem('token');
+  const token = authStorage.getItem('token');
   const user = useMemo(() => {
     try {
-      return token ? JSON.parse(localStorage.getItem('user') || 'null') : null;
+      return token ? JSON.parse(authStorage.getItem('user') || 'null') : null;
     } catch {
       return null;
     }
@@ -415,7 +417,7 @@ export default function ChatbotBookingConfirmModal({
             <h3>
               {step === 'REVIEW'
                 ? 'Kiểm tra lại thông tin trước khi thanh toán VNPay'
-                : 'Chọn ghế ngồi, combo & ưu đãi'}
+                : "Chọn ghế ngồi, đồ ăn kèm & ưu đãi"}
             </h3>
           </div>
           <button type="button" className="cb-modal-close" onClick={onClose} aria-label="Đóng">
@@ -529,7 +531,7 @@ export default function ChatbotBookingConfirmModal({
                   {selectedSeats.length > 0 ? (
                     selectedSeats.map((s) => (
                       <span key={s.id} className="cb-seat-chip">
-                        {s.label} ({s.seatType})
+                        {s.label} ({displaySeatType(s.seatType)})
                       </span>
                     ))
                   ) : (
@@ -575,8 +577,8 @@ export default function ChatbotBookingConfirmModal({
                     <div className="cb-mini-legend">
                       <span><i className="dot selected" /> Đang chọn</span>
                       <span><i className="dot standard" /> Ghế thường</span>
-                      <span><i className="dot vip" /> VIP</span>
-                      <span><i className="dot couple" /> Couple</span>
+                      <span><i className="dot vip" /> Cao cấp</span>
+                      <span><i className="dot couple" /> Ghế đôi</span>
                       <span><i className="dot booked" /> Đã bán / Đang giữ</span>
                     </div>
                   </div>
@@ -586,20 +588,20 @@ export default function ChatbotBookingConfirmModal({
               {/* Combos Section */}
               <div className="cb-confirm-section">
                 <div className="cb-section-head">
-                  <h5>Combo bắp nước</h5>
+                  <h5>Đồ ăn kèm bắp nước</h5>
                   {comboItemsList.length > 0 && (
                     <button
                       type="button"
                       className="cb-link-btn"
                       onClick={() => setShowAllCombos((v) => !v)}
                     >
-                      {showAllCombos ? 'Thu gọn' : '+ Thêm / đổi combo'}
+                      {showAllCombos ? 'Thu gọn' : "+ Thêm / đổi đồ ăn kèm"}
                     </button>
                   )}
                 </div>
 
                 {visibleCombos.length === 0 ? (
-                  <p className="cb-muted">Chưa chọn combo bắp nước nào.</p>
+                  <p className="cb-muted">Chưa chọn đồ ăn kèm bắp nước nào.</p>
                 ) : (
                   <div className="cb-combo-list">
                     {visibleCombos.map((c) => {
@@ -628,13 +630,13 @@ export default function ChatbotBookingConfirmModal({
 
               {/* Voucher Section */}
               <div className="cb-confirm-section">
-                <h5>Mã ưu đãi (Voucher)</h5>
+                <h5>Mã ưu đãi (Mã giảm giá)</h5>
                 <input
                   type="text"
                   className="cb-voucher-input"
                   value={voucherCode}
                   onChange={(e) => setVoucherCode(e.target.value)}
-                  placeholder="Nhập mã voucher (nếu có)"
+                  placeholder="Nhập mã mã giảm giá (nếu có)"
                 />
                 {applicableVouchers.length > 0 && (
                   <div className="cb-voucher-list">
@@ -661,7 +663,7 @@ export default function ChatbotBookingConfirmModal({
                   <span>{formatVnd(ticketSubtotal)}</span>
                 </div>
                 <div>
-                  <span>Combo bắp nước</span>
+                  <span>Đồ ăn kèm bắp nước</span>
                   <span>{formatVnd(comboSubtotal)}</span>
                 </div>
                 <div className="cb-total-row">
@@ -721,16 +723,16 @@ export default function ChatbotBookingConfirmModal({
                     <div className="cb-review-seats">
                       {selectedSeats.map((s) => (
                         <span key={s.id} className="cb-seat-chip">
-                          {s.label} ({s.seatType})
+                          {s.label} ({displaySeatType(s.seatType)})
                         </span>
                       ))}
                     </div>
                   </div>
                   <div className="cb-review-row">
-                    <span>Combo bắp nước</span>
+                    <span>Đồ ăn kèm bắp nước</span>
                     <div>
                       {selectedCombosList.length === 0 ? (
-                        <span className="cb-muted">Không chọn combo</span>
+                        <span className="cb-muted">Không chọn đồ ăn kèm</span>
                       ) : (
                         <ul className="cb-review-combo-list">
                           {selectedCombosList.map((c) => (
@@ -743,7 +745,7 @@ export default function ChatbotBookingConfirmModal({
                     </div>
                   </div>
                   <div className="cb-review-row">
-                    <span>Mã ưu đãi (Voucher)</span>
+                    <span>Mã ưu đãi (Mã giảm giá)</span>
                     <div>
                       {voucherCode.trim() ? (
                         <strong className="cb-gold-text">{voucherCode.trim().toUpperCase()}</strong>
@@ -772,7 +774,7 @@ export default function ChatbotBookingConfirmModal({
                   <span>{formatVnd(ticketSubtotal)}</span>
                 </div>
                 <div>
-                  <span>Combo bắp nước</span>
+                  <span>Đồ ăn kèm bắp nước</span>
                   <span>{formatVnd(comboSubtotal)}</span>
                 </div>
                 <div className="cb-total-row">
