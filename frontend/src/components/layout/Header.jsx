@@ -93,7 +93,7 @@ export default function Header() {
     navigate("/login");
   };
 
-  const mainLinks = (
+  const navigationLinks = (
     <>
       <NavLink to="/" end>Trang chủ</NavLink>
       {!isAdmin && (
@@ -104,6 +104,7 @@ export default function Header() {
         </>
       )}
       {isAdmin && <NavLink to="/admin">Bảng quản trị</NavLink>}
+      <NavLink to="/support">Hỗ trợ</NavLink>
     </>
   );
 
@@ -112,11 +113,7 @@ export default function Header() {
       <div className="header-content">
         <Link to="/" className="logo">CINEMAX</Link>
         <nav className="site-nav" aria-label="Điều hướng chính">
-          <div className="header-main-links">{mainLinks}</div>
-          <HeaderDropdown label="Khám phá" className="header-mobile-dropdown">
-            {mainLinks}
-            {!isLoggedIn && <NavLink to="/support">Hỗ trợ</NavLink>}
-          </HeaderDropdown>
+          {navigationLinks}
           {isLoggedIn ? (
             <HeaderDropdown label="Cá nhân">
               <div className="header-dropdown-caption">
@@ -136,12 +133,10 @@ export default function Header() {
                   )}
                 </>
               )}
-              <NavLink to="/support">Hỗ trợ</NavLink>
               <button type="button" className="header-logout" onClick={handleLogout}>Đăng xuất</button>
             </HeaderDropdown>
           ) : (
             <>
-              <NavLink className="header-support-link" to="/support">Hỗ trợ</NavLink>
               <NavLink className="header-login-link" to="/login">Đăng nhập</NavLink>
             </>
           )}
