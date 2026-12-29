@@ -218,7 +218,7 @@ test('CineMeet transaction, invitation, swipe and batch query regressions', asyn
 
   const location = objectId();
   await mongoose.connection.db.collection('locations').insertOne({ _id: location,
-    latitude: 10.85, longitude: 106.77 });
+    latitude: 10.85, longitude: 106.77, geocodeStatus: 'VERIFIED' });
   await Customer.updateOne({ _id: a._id }, { $set: { currentLocation: location } });
   const addCandidates = async (count, offset) => {
     const people = await Customer.create(Array.from({ length: count }, (_, i) => ({
@@ -243,10 +243,16 @@ test('CineMeet transaction, invitation, swipe and batch query regressions', asyn
     return { batchQueries: count, locationQueries };
   };
   const twoCandidateQueries = await countDiscoverQueries();
-  await addCandidates(18, 2);
+  await addCandidates(3, 2);
+  const fiveCandidateQueries = await countDiscoverQueries();
+  await addCandidates(15, 5);
   const twentyCandidateQueries = await countDiscoverQueries();
   t.diagnostic(`Discover queries (2/20 candidates): ${JSON.stringify(twoCandidateQueries)}/${JSON.stringify(twentyCandidateQueries)}`);
   assert.deepEqual(twentyCandidateQueries, twoCandidateQueries);
+  await addCandidates(30, 20);
+  const fiftyCandidateQueries = await countDiscoverQueries();
+  assert.deepEqual(fiftyCandidateQueries, fiveCandidateQueries);
+  t.diagnostic(`Discover queries (5/20/50): ${JSON.stringify(fiveCandidateQueries)}/${JSON.stringify(twentyCandidateQueries)}/${JSON.stringify(fiftyCandidateQueries)}`);
 
   const extraShowtimes = Array.from({ length: 19 }, () => ({ _id: objectId(), room, cinema, movie,
     basePrice: 120000, startTime: new Date(Date.now() + 3600000), status: 'AVAILABLE' }));

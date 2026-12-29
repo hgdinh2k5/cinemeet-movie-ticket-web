@@ -1,3 +1,5 @@
+import { displayStatus } from "../../../utils/displayLabels.js";
+import { confirmAction } from "../../../utils/feedback.js";
 import { useState, useEffect, useCallback } from "react";
 import {
   getAllUsers,
@@ -80,7 +82,7 @@ export default function UserManagementPage() {
 
   // ---- Hành động Khóa / Mở khóa ----
   const handleBlock = async (id) => {
-    if (!window.confirm("Bạn có chắc chắn muốn khóa tài khoản này?")) return;
+    if (!await confirmAction("Bạn có chắc chắn muốn khóa tài khoản này?")) return;
     try {
       await blockUser(id);
       setUsers((prevUsers) =>
@@ -94,7 +96,7 @@ export default function UserManagementPage() {
   };
 
   const handleUnblock = async (id) => {
-    if (!window.confirm("Bạn có chắc chắn muốn mở khóa tài khoản này?")) return;
+    if (!await confirmAction("Bạn có chắc chắn muốn mở khóa tài khoản này?")) return;
     try {
       await unblockUser(id);
       setUsers((prevUsers) =>
@@ -200,7 +202,7 @@ export default function UserManagementPage() {
                   <td>
                     <span className={`status-badge ${user.status?.toLowerCase() || ""}`}>
                       {user.status === "ACTIVE" ? " " : " "}
-                      {STATUS_LABELS[user.status] || user.status}
+                      {STATUS_LABELS[user.status] || displayStatus(user.status)}
                     </span>
                   </td>
 

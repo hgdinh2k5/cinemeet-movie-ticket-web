@@ -1,3 +1,5 @@
+import { displayStatus } from "../../../utils/displayLabels.js";
+import { confirmAction } from "../../../utils/feedback.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getAdminCinemas } from "../../../services/cinemaAdminService";
 import { getAdminMovies } from "../../../services/movieAdminService";
@@ -366,7 +368,7 @@ export default function ShowtimeManagementPage() {
       ? "Lịch chiếu đã có dữ liệu đặt vé. Hệ thống sẽ chuyển sang trạng thái Đã hủy."
       : `Bạn có chắc muốn xóa lịch chiếu "${showtime.movieTitle}" lúc ${formatDateTime(showtime.startTime)}?`;
 
-    if (!window.confirm(message)) return;
+    if (!await confirmAction(message)) return;
 
     try {
       await deleteAdminShowtime(showtime.id);
@@ -485,7 +487,7 @@ export default function ShowtimeManagementPage() {
                   <td>{formatCurrency(showtime.basePrice)}</td>
                   <td>
                     <span className={`showtime-status ${showtime.status?.toLowerCase()}`}>
-                      {STATUS_LABELS[showtime.status] || showtime.status}
+                      {STATUS_LABELS[showtime.status] || displayStatus(showtime.status)}
                     </span>
                   </td>
                   <td>

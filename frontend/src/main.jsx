@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import "./styles/cinema-theme.css";
 import "./styles/responsive.css";
+import "./styles/customer-ui.css";
 import App from "./App.jsx";
 
 const queryClient = new QueryClient({

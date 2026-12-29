@@ -3,6 +3,7 @@ import { Routes, Route } from "react-router-dom";
 
 import HomePage from "../pages/HomePage/HomePage";
 import ProtectedRoute from "./ProtectedRoute";
+const InformationPage = lazy(() => import("../pages/InformationPage/InformationPage"));
 const PreferencePage = lazy(() => import("../pages/PreferencePage/PreferencePage"));
 
 const MovieDetailPage = lazy(
@@ -72,6 +73,7 @@ export default function AppRoutes() {
     <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route path="/" element={<HomePage />} />
+        <Route path="/info/:slug" element={<InformationPage />} />
         <Route path="/movies" element={<MovieSearchPage />} />
         <Route path="/movies/:id" element={<MovieDetailPage />} />
         <Route path="/login" element={<LoginPage />} />

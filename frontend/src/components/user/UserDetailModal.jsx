@@ -1,3 +1,4 @@
+import { displayStatus } from "../../utils/displayLabels.js";
 import { useState, useEffect } from "react";
 import { getUserById } from "../../services/userAdminService";
 import "./UserDetailModal.css";
@@ -137,7 +138,7 @@ export default function UserDetailModal({ userId, onClose }) {
                   <p className="user-detail-email">{user.email || "Chưa cập nhật"}</p>
                   <span className={`user-detail-status-badge ${user.status?.toLowerCase() || ""}`}>
                     {user.status === "ACTIVE" ? " " : " "}
-                    {STATUS_LABELS[user.status] || user.status || "Chưa cập nhật"}
+                    {STATUS_LABELS[user.status] || displayStatus(user.status) || "Chưa cập nhật"}
                   </span>
                 </div>
               </div>

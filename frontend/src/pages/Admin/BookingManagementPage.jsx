@@ -1,3 +1,4 @@
+import { displayStatus } from "../../utils/displayLabels.js";
 import { useState, useEffect, useCallback } from "react";
 import {
   BarChart,
@@ -336,7 +337,7 @@ export default function BookingManagementPage() {
             <div className="booking-chart-card">
               <h3 className="booking-chart-title">
                 
-                Top phim bán vé tốt nhất
+                Phim bán vé nhiều nhất
               </h3>
               <ResponsiveContainer width="100%" height={380}>
                 <BarChart
@@ -353,7 +354,7 @@ export default function BookingManagementPage() {
                   <YAxis
                     type="category"
                     dataKey="movieTitle"
-                    width={140}
+                    width={170}
                     tick={{ fill: "#b0b0b8", fontSize: 11 }}
                   />
                   <Tooltip content={<MovieTooltip />} cursor={{ fill: "rgba(255,255,255,0.03)" }} />
@@ -449,7 +450,7 @@ export default function BookingManagementPage() {
                   {filteredBookings.length === 0 ? (
                     <tr>
                       <td colSpan={8} style={{ textAlign: "center", padding: "2rem", color: "var(--text-muted)" }}>
-                        Không có dữ liệu booking phù hợp.
+                        Không có đơn đặt vé phù hợp.
                       </td>
                     </tr>
                   ) : (
@@ -485,7 +486,7 @@ export default function BookingManagementPage() {
                         </td>
                         <td>
                           <span className={`booking-status ${b.status.toLowerCase()}`}>
-                            {STATUS_LABELS[b.status] || b.status}
+                            {STATUS_LABELS[b.status] || displayStatus(b.status)}
                           </span>
                         </td>
                       </tr>

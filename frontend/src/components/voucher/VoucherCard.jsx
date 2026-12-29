@@ -1,3 +1,4 @@
+import { displayStatus } from "../../utils/displayLabels.js";
 import "./VoucherCard.css";
 
 // ============================================
@@ -42,7 +43,7 @@ export default function VoucherCard({
           {voucher.code}
         </div>
         <span className={`status-badge ${voucher.status?.toLowerCase() || ""}`}>
-          {STATUS_LABELS[voucher.status] || voucher.status}
+          {STATUS_LABELS[voucher.status] || displayStatus(voucher.status)}
         </span>
       </div>
 

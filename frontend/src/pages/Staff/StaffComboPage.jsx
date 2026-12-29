@@ -81,10 +81,10 @@ export default function StaffComboPage() {
         {/* Page Title & Search Header */}
         <div className="staff-combo-header">
           <div className="staff-badge">
-            <span> STAFF PORTAL</span>
+            <span> KHU VỰC NHÂN VIÊN</span>
           </div>
-          <h1>5.1. Xác Nhận Khách Nhận Combo</h1>
-          <p>Tra cứu combo theo mã Booking hoặc mã Vé để giao cho khách hàng tại rạp</p>
+          <h1>5.1. Xác Nhận Khách Nhận Đồ ăn kèm</h1>
+          <p>Tra cứu đồ ăn kèm theo mã đặt vé hoặc mã Vé để giao cho khách hàng tại rạp</p>
 
           <form className="staff-search-box" onSubmit={handleSearch}>
             <div className="search-input-wrapper">
@@ -92,7 +92,7 @@ export default function StaffComboPage() {
               <input
                 type="text"
                 className="search-input"
-                placeholder="Nhập mã Booking (VD: 1001) hoặc Mã vé..."
+                placeholder="Nhập mã đặt vé (VD: 1001) hoặc Mã vé..."
                 value={bookingCodeInput}
                 onChange={(e) => setBookingCodeInput(e.target.value)}
               />
@@ -178,11 +178,11 @@ export default function StaffComboPage() {
 
             {/* Combo Items Section */}
             <div className="combos-section">
-              <h3> Danh Sách Combo Cần Giao</h3>
+              <h3> Danh Sách Đồ ăn kèm Cần Giao</h3>
 
               {(!order.combos || order.combos.length === 0) ? (
                 <div className="no-combos">
-                  <span>Booking này không mua kèm Combo nào.</span>
+                  <span>Đơn đặt vé này không mua kèm đồ ăn.</span>
                 </div>
               ) : (
                 <div className="combos-list">

@@ -20,15 +20,15 @@ export default function MovieModal({ movie, onClose }) {
         <p>{movie.description || movie.genre}</p>
         <div className="modal-rating">
           <div className="modal-rating-item">
-            <label>Rating</label>
+            <label>Phân loại</label>
             <value>{movie.rating || 'PG-13'}</value>
           </div>
           <div className="modal-rating-item">
-            <label>Duration</label>
-            <value>{movie.duration || '2h 30m'}</value>
+            <label>Thời lượng</label>
+            <value>{movie.duration ? `${movie.duration} phút` : 'Chưa cập nhật'}</value>
           </div>
           <div className="modal-rating-item">
-            <label>Genre</label>
+            <label>Thể loại</label>
             <value>{movie.genre}</value>
           </div>
         </div>

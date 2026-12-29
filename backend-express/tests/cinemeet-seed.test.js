@@ -24,7 +24,7 @@ test('CineMeet demo seed adds 50 users and stays idempotent', async (t) => {
 
   const first = await runSeed(10.8506);
   assert.match(first.stdout, /Đã thêm 55 tài khoản; tổng tài khoản demo: 55/);
-  assert.match(first.stdout, /Discover demo: 5 hồ sơ/);
+  assert.match(first.stdout, /Discover demo: cần xác nhận địa chỉ/);
   await mongoose.connect(env.MONGODB_URI);
   assert.equal(await Customer.countDocuments({ email: /^cinemeet\.demo\./ }), 55);
   assert.equal(await Location.countDocuments(), 55);
@@ -37,7 +37,7 @@ test('CineMeet demo seed adds 50 users and stays idempotent', async (t) => {
 
   const second = await runSeed(10.9);
   assert.match(second.stdout, /Đã thêm 0 tài khoản; tổng tài khoản demo: 55/);
-  assert.match(second.stdout, /Discover demo: 5 hồ sơ/);
+  assert.match(second.stdout, /Discover demo: cần xác nhận địa chỉ/);
   await mongoose.connect(env.MONGODB_URI);
   assert.equal(await Customer.countDocuments({ email: /^cinemeet\.demo\./ }), 55);
   assert.equal(await Location.countDocuments(), 55);

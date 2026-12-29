@@ -27,6 +27,7 @@ export const getCineMeetGroupForMatch = (matchId) =>
   api.get(`/cinemeet/group-bookings/match/${matchId}`); // Assuming we need to add this to backend
 export const selectGroupSeat = (groupId, seatId) =>
   api.post(`/cinemeet/group-bookings/${groupId}/seats/${seatId}`);
+export const resetGroupSeats = (groupId) => api.post(`/cinemeet/group-bookings/${groupId}/seats/reset`);
 export const getGroupVNPayUrl = (groupId) =>
   api.post(`/cinemeet/group-bookings/${groupId}/payment/vnpay-url`);
 export const getCineMeetPaymentStatus = (txnRef) =>

@@ -1,3 +1,5 @@
+import { displayStatus } from "../../utils/displayLabels.js";
+import { confirmAction } from "../../utils/feedback.js";
 import { useEffect, useMemo, useState } from "react";
 import {
   createAdminCinema,
@@ -130,7 +132,7 @@ export default function AdminCinemaPage() {
   };
 
   const handleDelete = async (cinema) => {
-    if (!window.confirm(`Bạn có chắc muốn xóa rạp "${cinema.name}"?`)) return;
+    if (!await confirmAction(`Bạn có chắc muốn xóa rạp "${cinema.name}"?`)) return;
 
     try {
       await deleteAdminCinema(cinema.id);
@@ -252,7 +254,7 @@ export default function AdminCinemaPage() {
                     <td>{cinema.address}</td>
                     <td>
                       <span className={`cinema-status ${cinema.status?.toLowerCase()}`}>
-                        {STATUS_LABELS[cinema.status] || cinema.status}
+                        {STATUS_LABELS[cinema.status] || displayStatus(cinema.status)}
                       </span>
                     </td>
                     <td>

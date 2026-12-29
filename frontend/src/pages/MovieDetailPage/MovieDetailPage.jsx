@@ -1,494 +1,102 @@
-import { useEffect, useState, useCallback } from "react";
+import authStorage from "../../utils/authStorage.js";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getMovieById } from "../../services/movieService";
 import favoriteService from "../../services/favoriteService";
 import { recordMovieInteraction } from "../../services/preferenceService";
+import { notify } from "../../utils/feedback";
+import { uniqueLabels } from "../../utils/displayLabels";
+import { DEFAULT_POSTER, formatDate, formatDuration, getPosterUrl, getYoutubeAutoplayEmbedUrl, getYoutubeThumbnailUrl,
+  getYoutubeVideoId, getAgeRatingLabel, MOVIE_STATUS_LABELS } from "../../utils/movieUtils";
 import Header from "../../components/layout/Header";
 import Footer from "../../components/layout/Footer";
-import {
-  formatDate,
-  formatDuration,
-  getPosterUrl,
-  getYoutubeAutoplayEmbedUrl,
-  getYoutubeThumbnailUrl,
-  getYoutubeVideoId,
-  getAgeRatingLabel,
-  MOVIE_STATUS_LABELS,
-} from "../../utils/movieUtils";
+import UiIcon from "../../components/common/UiIcon";
+import useDialogFocus from "../../hooks/useDialogFocus";
 import "./MovieDetailPage.css";
-
-const STATUS_VI = {
-  NOW_SHOWING: "Đang chiếu",
-  COMING_SOON: "Sắp chiếu",
-  ENDED: "Đã kết thúc",
-};
-
-function SectionHeading({ children }) {
-  return (
-    <div className="detail-section-heading">
-      <h2 className="detail-section-title">{children}</h2>
-      <span className="detail-section-line" />
-    </div>
-  );
-}
-
-function InfoRow({ icon, label, value }) {
-  if (!value || value === "—") return null;
-  return (
-    <div className="detail-info-row">
-      <div className="detail-info-text">
-        <span className="detail-info-label">{label}</span>
-        <span className="detail-info-value">{value}</span>
-      </div>
-    </div>
-  );
-}
-
-function DetailGridItem({ icon, label, value }) {
-  return (
-    <div className="detail-grid-item">
-      <div>
-        <span className="detail-grid-label">{label}</span>
-        <p className="detail-grid-value">{value || "—"}</p>
-      </div>
-    </div>
-  );
-}
-
-function TrailerModal({ embedUrl, title, onClose }) {
-  useEffect(() => {
-    const handleKey = (e) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", handleKey);
-    return () => {
-      document.body.style.overflow = "";
-      window.removeEventListener("keydown", handleKey);
-    };
-  }, [onClose]);
-
-  return (
-    <div
-      className="trailer-modal-backdrop"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Trailer ${title}`}
-    >
-      <div
-        className="trailer-modal-content"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <button
-          type="button"
-          className="trailer-modal-close"
-          onClick={onClose}
-          aria-label="Đóng trailer"
-        >
-          <i className="bi bi-x-lg" />
-        </button>
-        <div className="ratio ratio-16x9 trailer-modal-iframe-wrap">
-          <iframe
-            src={embedUrl}
-            title={`Trailer ${title}`}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            allowFullScreen
-          />
-        </div>
-      </div>
-    </div>
-  );
-}
 
 export default function MovieDetailPage() {
   const { id } = useParams();
-  useEffect(() => {
-    const user = JSON.parse(localStorage.getItem("user") || "null");
-    if (id && localStorage.getItem("token") && user?.role === "CUSTOMER") {
-      recordMovieInteraction(id).catch(() => {});
-    }
-  }, [id]);
   const [movie, setMovie] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState("");
   const [trailerOpen, setTrailerOpen] = useState(false);
   const [thumbError, setThumbError] = useState(false);
   const [isFavorite, setIsFavorite] = useState(false);
   const [favLoading, setFavLoading] = useState(false);
-  const [favToast, setFavToast] = useState(null);
-
-  const closeTrailer = useCallback(() => setTrailerOpen(false), []);
-
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
-    const fetchMovie = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const res = await getMovieById(id);
-        setMovie(res.data);
-        setThumbError(false);
-      } catch {
-        setError("Không tìm thấy phim hoặc đã xảy ra lỗi.");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchMovie();
-
-    const token = localStorage.getItem("token");
-    if (token) {
-      favoriteService
-        .checkFavorite(id)
-        .then((res) => setIsFavorite(Boolean(res?.isFavorite)))
-        .catch(() => {});
-    } else {
-      setIsFavorite(false);
+    let active = true;
+    setLoading(true); setError(""); setTrailerOpen(false); setThumbError(false); setIsFavorite(false);
+    getMovieById(id).then(({ data }) => { if (active) { setMovie(data); document.title = `${data.title} | CINEMAX`; } })
+      .catch(() => { if (active) setError("Chưa tìm thấy phim hoặc không thể tải thông tin lúc này."); })
+      .finally(() => { if (active) setLoading(false); });
+    if (authStorage.getItem("token")) {
+      favoriteService.checkFavorite(id).then((result) => { if (active) setIsFavorite(Boolean(result?.isFavorite)); }).catch(() => {});
+      try { const user = JSON.parse(authStorage.getItem("user") || "null"); if (user?.role === "CUSTOMER") recordMovieInteraction(id).catch(() => {}); } catch { /* Public movie details remain available. */ }
     }
-  }, [id]);
-
-  const handleToggleFavorite = async () => {
-    const token = localStorage.getItem("token");
-    if (!token) {
-      setFavToast({
-        type: "error",
-        text: "Vui lòng đăng nhập để thêm phim vào danh sách yêu thích.",
-      });
-      setTimeout(() => setFavToast(null), 3500);
-      return;
-    }
-
+    return () => { active = false; };
+  }, [id, retry]);
+  const toggleFavorite = async () => {
+    if (!authStorage.getItem("token")) { notify("Đăng nhập để lưu phim vào danh sách yêu thích."); return; }
     if (favLoading) return;
     setFavLoading(true);
-
     try {
-      if (isFavorite) {
-        await favoriteService.removeFavorite(id);
-        setIsFavorite(false);
-        setFavToast({
-          type: "info",
-          text: "Đã xóa phim khỏi danh sách yêu thích.",
-        });
-      } else {
-        await favoriteService.addFavorite(id);
-        setIsFavorite(true);
-        setFavToast({
-          type: "success",
-          text: "Thêm phim vào danh sách yêu thích thành công.",
-        });
-      }
-    } catch (err) {
-      setFavToast({
-        type: "error",
-        text:
-          err.response?.data?.message ||
-          "Thao tác yêu thích thất bại. Vui lòng thử lại sau.",
-      });
-    } finally {
-      setFavLoading(false);
-      setTimeout(() => setFavToast(null), 3500);
-    }
+      if (isFavorite) await favoriteService.removeFavorite(id); else await favoriteService.addFavorite(id);
+      setIsFavorite(!isFavorite);
+      notify(isFavorite ? "Đã bỏ lưu phim khỏi danh sách yêu thích." : "Đã lưu phim vào danh sách yêu thích.", { tone: "success" });
+    } catch (failure) { notify(failure.response?.data?.message || "Chưa thể cập nhật phim yêu thích. Bạn thử lại nhé.", { tone: "error" }); }
+    finally { setFavLoading(false); }
   };
-
-  if (loading) {
-    return (
-      <div className="movie-detail-page">
-        <Header />
-        <div className="detail-loading">
-          <div className="spinner-border text-danger" role="status">
-            <span className="visually-hidden">Đang tải...</span>
-          </div>
-        </div>
-        <Footer />
-      </div>
-    );
-  }
-
-  if (error || !movie) {
-    return (
-      <div className="movie-detail-page">
-        <Header />
-        <div className="detail-loading">
-          <p className="text-muted mb-4">{error}</p>
-          <Link to="/" className="btn btn-cinema">
-            Về trang chủ
-          </Link>
-        </div>
-        <Footer />
-      </div>
-    );
-  }
-
-  const bannerUrl = movie.bannerUrl || movie.posterUrl;
+  if (loading || error || !movie) return <div className="cx-page cx-detail-page"><Header /><main className="cx-container cx-detail-state"><div className="cx-state" role={error ? "alert" : "status"}>
+    <UiIcon name="film" /><h2>{error ? "Phim chưa sẵn sàng" : "Đang mở câu chuyện của bạn…"}</h2><p>{error || "Đang tải thông tin phim."}</p>
+    {error ? <div className="cx-detail-actions"><button type="button" className="cx-button cx-button-primary" onClick={() => setRetry((value) => value + 1)}>Thử lại</button><Link to="/movies" className="cx-button cx-button-secondary">Khám phá phim khác</Link></div> : null}
+  </div></main><Footer /></div>;
+  const genres = uniqueLabels(movie.genres);
   const videoId = getYoutubeVideoId(movie.trailerUrl);
-  const thumbnailUrl = videoId ? getYoutubeThumbnailUrl(movie.trailerUrl) : null;
-  const autoplayEmbedUrl = getYoutubeAutoplayEmbedUrl(movie.trailerUrl);
-  const hasYoutubeTrailer = Boolean(videoId && thumbnailUrl);
-
-  const statusClass =
-    movie.status === "NOW_SHOWING"
-      ? "status-now"
-      : movie.status === "COMING_SOON"
-        ? "status-soon"
-        : "status-ended";
-
-  const statusLabel =
-    STATUS_VI[movie.status] || MOVIE_STATUS_LABELS[movie.status];
-
-  const genresText = movie.genres?.length ? movie.genres.join(", ") : null;
-  const directorsText = movie.directorNames?.length
-    ? movie.directorNames.join(", ")
-    : null;
-  const actorsText = movie.actorNames?.length
-    ? movie.actorNames.join(", ")
-    : null;
-
-  const handleThumbError = () => {
-    if (videoId && !thumbError) {
-      setThumbError(true);
-    }
-  };
-
-  const effectiveThumb =
-    thumbError && videoId
-      ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`
-      : thumbnailUrl;
-
-  return (
-    <div className="movie-detail-page">
-      <Header />
-
-      {/* Hero: banner + poster + info */}
-      <section
-        className="detail-hero"
-        style={{ backgroundImage: `url(${getPosterUrl(bannerUrl)})` }}
-      >
-        <div className="detail-hero-overlay" />
-        <div className="container detail-hero-inner">
-          <nav aria-label="breadcrumb" className="detail-breadcrumb">
-            <ol className="breadcrumb mb-0">
-              <li className="breadcrumb-item">
-                <Link to="/">Trang chủ</Link>
-              </li>
-              <li className="breadcrumb-item active" aria-current="page">
-                {movie.title}
-              </li>
-            </ol>
-          </nav>
-
-          <div className="row g-4 g-lg-5 align-items-end detail-hero-row">
-            <div className="col-md-4 col-lg-3">
-              <div className="detail-poster-card">
-                <img
-                  src={getPosterUrl(movie.posterUrl)}
-                  alt={movie.title}
-                  className="detail-poster-img"
-                />
-              </div>
-            </div>
-
-            <div className="col-md-8 col-lg-9">
-              <div className="detail-hero-info">
-                <div className="detail-hero-badges">
-                  <span className={`detail-status-badge ${statusClass}`}>
-                    {statusLabel}
-                  </span>
-                  {movie.ageRestriction && (
-                    <span className="detail-age-badge">
-                      {movie.ageRestriction}
-                    </span>
-                  )}
-                </div>
-
-                <h1 className="detail-title">{movie.title}</h1>
-                {movie.englishTitle && (
-                  <p className="detail-english-title">{movie.englishTitle}</p>
-                )}
-
-                <div className="detail-quick-meta">
-                  {movie.ageRestriction && (
-                    <span className="quick-meta-chip">
-                      {getAgeRatingLabel(movie.ageRestriction)}
-                    </span>
-                  )}
-                  <span className="quick-meta-chip">
-                    {formatDuration(movie.duration)}
-                  </span>
-                  <span className="quick-meta-chip">
-                    {formatDate(movie.releaseDate)}
-                  </span>
-                  <span className={`quick-meta-chip quick-meta-status ${statusClass}`}>
-                    {statusLabel}
-                  </span>
-                </div>
-
-                <div className="detail-info-list">
-                  <InfoRow
-                    icon="bi-camera-reels"
-                    label="Đạo diễn"
-                    value={directorsText}
-                  />
-                  <InfoRow
-                    icon="bi-people"
-                    label="Diễn viên"
-                    value={actorsText}
-                  />
-                  <InfoRow
-                    icon="bi-geo-alt"
-                    label="Quốc gia"
-                    value={movie.country}
-                  />
-                  <InfoRow
-                    icon="bi-translate"
-                    label="Ngôn ngữ"
-                    value={movie.language}
-                  />
-                  <InfoRow
-                    icon="bi-tags"
-                    label="Thể loại"
-                    value={genresText}
-                  />
-                  <InfoRow
-                    icon="bi-star"
-                    label="Phân loại"
-                    value={
-                      movie.ageRestriction
-                        ? getAgeRatingLabel(movie.ageRestriction)
-                        : null
-                    }
-                  />
-                </div>
-
-                <div className="detail-actions mt-4">
-                  <Link
-                    to={`/booking/${movie.id}`}
-                    id="book-movie-now"
-                    data-testid="book-movie-now"
-                    className="btn btn-cinema btn-lg flex-grow-1"
-                    style={{ padding: '15px 40px', fontSize: '1.2rem', textTransform: 'uppercase', textAlign: 'center' }}
-                  >
-                     {movie.status === "COMING_SOON" ? "SẮP CHIẾU" : "ĐẶT VÉ NGAY"}
-                  </Link>
-                  <button
-                    type="button"
-                    className={`btn-favorite-toggle ${isFavorite ? "active" : ""}`}
-                    onClick={handleToggleFavorite}
-                    disabled={favLoading}
-                    title={isFavorite ? "Xóa khỏi danh sách yêu thích" : "Thêm vào danh sách yêu thích"}
-                  >
-                    <i className={`heart-icon bi ${isFavorite ? "bi-heart-fill text-danger" : "bi-heart"}`} />
-                    <span>{isFavorite ? "Đã yêu thích" : "Yêu thích"}</span>
-                  </button>
-                </div>
-                {favToast && (
-                  <div className={`detail-fav-toast ${favToast.type}`}>
-                    {favToast.text}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+  const trailerUrl = getYoutubeAutoplayEmbedUrl(movie.trailerUrl);
+  const thumbnail = thumbError && videoId ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg` : getYoutubeThumbnailUrl(movie.trailerUrl);
+  const ended = ["ENDED", "STOPPED"].includes(movie.status);
+  const metadata = [
+    ["Đạo diễn", movie.directorNames?.join(", ")], ["Diễn viên", movie.actorNames?.join(", ")],
+    ["Quốc gia", movie.country], ["Ngôn ngữ", movie.language], ["Khởi chiếu", formatDate(movie.releaseDate)],
+    ["Thời lượng", formatDuration(movie.duration)], ["Phân loại", movie.ageRestriction ? getAgeRatingLabel(movie.ageRestriction) : null],
+  ].filter(([, value]) => value && value !== "—");
+  return <div className="cx-page cx-detail-page"><Header />
+    <section className="cx-detail-hero" style={{ backgroundImage: `url(${getPosterUrl(movie.bannerUrl || movie.posterUrl)})` }}>
+      <div className="cx-container cx-detail-hero-inner"><nav className="cx-detail-breadcrumb" aria-label="Đường dẫn trang"><Link to="/">Trang chủ</Link><UiIcon name="right" /><Link to="/movies">Phim</Link><UiIcon name="right" /><span>{movie.title}</span></nav>
+        <div className="cx-detail-hero-grid"><div className="cx-detail-poster"><img src={getPosterUrl(movie.posterUrl)} alt={movie.title}
+          onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = DEFAULT_POSTER; }} /></div>
+          <div className="cx-detail-heading"><span className="cx-eyebrow">{MOVIE_STATUS_LABELS[movie.status] || "ĐIỆN ẢNH TẠI CINEMAX"}</span><h1>{movie.title}</h1>
+            {movie.englishTitle && movie.englishTitle !== movie.title ? <p className="cx-detail-original-title">{movie.englishTitle}</p> : null}
+            <div className="cx-detail-facts">{movie.ageRestriction ? <span className="cx-detail-age">{movie.ageRestriction}</span> : null}<span><UiIcon name="clock" />{formatDuration(movie.duration)}</span><span><UiIcon name="calendar" />{formatDate(movie.releaseDate)}</span></div>
+            {genres.length ? <div className="cx-detail-genres">{genres.map((genre) => <span key={genre}>{genre}</span>)}</div> : null}
+            {movie.directorNames?.length ? <p className="cx-detail-director">Một bộ phim của <strong>{movie.directorNames.join(", ")}</strong></p> : null}
+            <div className="cx-detail-actions">{!ended ? <Link to={`/booking/${movie.id}`} id="book-movie-now" data-testid="book-movie-now" className="cx-button cx-button-primary"><UiIcon name="ticket" />Chọn suất chiếu</Link> : <Link to="/movies" className="cx-button cx-button-primary">Khám phá phim khác</Link>}
+              {videoId ? <button type="button" className="cx-button cx-button-secondary" onClick={() => setTrailerOpen(true)}><UiIcon name="play" />Đoạn giới thiệu</button> : null}
+              <button type="button" className={`cx-button cx-detail-favorite ${isFavorite ? "is-saved" : ""}`} onClick={toggleFavorite} disabled={favLoading} aria-pressed={isFavorite} aria-label={isFavorite ? "Bỏ lưu phim yêu thích" : "Lưu phim yêu thích"}><UiIcon name="heart" />{isFavorite ? "Đã lưu" : "Lưu phim"}</button></div>
+          </div></div>
+      </div>
+    </section>
+    <main className="cx-container cx-detail-main"><div className="cx-detail-story">
+      <section className="cx-panel"><span className="cx-eyebrow">CÂU CHUYỆN TRÊN MÀN ẢNH</span><h2>Nội dung phim</h2><p className="cx-detail-description">{movie.description || "Nội dung phim đang được cập nhật."}</p></section>
+      <section className="cx-panel"><div className="cx-detail-section-title"><h2>Đoạn giới thiệu</h2><span>Trước khi đèn rạp tắt</span></div>
+        {videoId ? <button type="button" className="cx-trailer-preview" onClick={() => setTrailerOpen(true)} aria-label={`Xem đoạn giới thiệu ${movie.title}`}>
+          <img src={thumbnail} alt="" loading="lazy" onError={() => setThumbError(true)} /><span className="cx-trailer-play"><UiIcon name="play" /></span><span className="cx-trailer-label">Xem đoạn giới thiệu</span></button> :
+          <div className="cx-state"><UiIcon name="film" /><p>Phim chưa có đoạn giới thiệu. Bạn có thể quay lại sau.</p></div>}
       </section>
+    </div><aside className="cx-detail-aside"><section className="cx-panel"><span className="cx-eyebrow">ĐIỀU BẠN MUỐN BIẾT</span><h2>Thông tin bộ phim</h2><dl className="cx-detail-metadata">{metadata.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>
+      <section className="cx-panel cx-detail-booking-note"><UiIcon name="ticket" /><h3>{ended ? "Một câu chuyện khác đang chờ." : "Dành một buổi cho điện ảnh."}</h3><p>{ended ? "Phim đã kết thúc chiếu. Cùng khám phá những tựa phim khác tại CINEMAX." : "Chọn suất chiếu, tìm vị trí bạn thích và tận hưởng bộ phim theo cách của mình."}</p>
+        <Link to={ended ? "/movies" : `/booking/${movie.id}`} className="cx-button cx-button-primary">{ended ? "Khám phá phim" : "Xem suất chiếu"}<UiIcon name="arrow" /></Link></section>
+    </aside></main>
+    {trailerOpen && trailerUrl ? <TrailerDialog url={trailerUrl} title={movie.title} onClose={() => setTrailerOpen(false)} /> : null}<Footer />
+  </div>;
+}
 
-      <main className="container detail-body">
-        {/* Nội dung phim */}
-        <section className="detail-card">
-          <SectionHeading>NỘI DUNG PHIM</SectionHeading>
-          <p className="detail-description">
-            {movie.description || "Chưa có nội dung mô tả cho phim này."}
-          </p>
-        </section>
-
-        {/* Trailer */}
-        <section className="detail-card">
-          <SectionHeading>TRAILER</SectionHeading>
-          {hasYoutubeTrailer ? (
-            <button
-              type="button"
-              className="trailer-thumbnail-btn"
-              onClick={() => setTrailerOpen(true)}
-              aria-label="Phát trailer"
-            >
-              <img
-                src={effectiveThumb}
-                alt={`Thumbnail trailer ${movie.title}`}
-                className="trailer-thumbnail-img"
-                onError={handleThumbError}
-              />
-              <div className="trailer-thumbnail-overlay" />
-              <div className="trailer-play-btn">
-                
-              </div>
-            </button>
-          ) : (
-            <div className="trailer-placeholder">
-              <div className="trailer-placeholder-icon">
-                
-              </div>
-              <p>Chưa có trailer</p>
-            </div>
-          )}
-        </section>
-
-        {/* Thông tin chi tiết */}
-        <section className="detail-card">
-          <SectionHeading>THÔNG TIN CHI TIẾT</SectionHeading>
-          <div className="detail-info-grid">
-            <DetailGridItem
-              icon="bi-clock-history"
-              label="Thời lượng"
-              value={formatDuration(movie.duration)}
-            />
-            <DetailGridItem
-              icon="bi-calendar-check"
-              label="Ngày khởi chiếu"
-              value={formatDate(movie.releaseDate)}
-            />
-            <DetailGridItem
-              icon="bi-tags-fill"
-              label="Thể loại"
-              value={genresText}
-            />
-            <DetailGridItem
-              icon="bi-globe2"
-              label="Quốc gia"
-              value={movie.country}
-            />
-            <DetailGridItem
-              icon="bi-chat-square-text"
-              label="Ngôn ngữ"
-              value={movie.language}
-            />
-            <DetailGridItem
-              icon="bi-camera-reels-fill"
-              label="Đạo diễn"
-              value={directorsText}
-            />
-            <DetailGridItem
-              icon="bi-person-video2"
-              label="Diễn viên"
-              value={actorsText}
-            />
-            <DetailGridItem
-              icon="bi-building"
-              label="Nhà sản xuất"
-              value="—"
-            />
-          </div>
-        </section>
-      </main>
-
-      {trailerOpen && autoplayEmbedUrl && (
-        <TrailerModal
-          embedUrl={autoplayEmbedUrl}
-          title={movie.title}
-          onClose={closeTrailer}
-        />
-      )}
-
-      <Footer />
-    </div>
-  );
+function TrailerDialog({ url, title, onClose }) {
+  const ref = useDialogFocus(true, onClose);
+  useEffect(() => { const previous = document.body.style.overflow; document.body.style.overflow = "hidden"; return () => { document.body.style.overflow = previous; }; }, []);
+  return <div className="cx-trailer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <section ref={ref} className="cx-trailer-dialog" role="dialog" aria-modal="true" aria-label={`Đoạn giới thiệu ${title}`}><header><span>{title}</span><button type="button" className="cx-icon-button" onClick={onClose} aria-label="Đóng đoạn giới thiệu"><UiIcon name="close" /></button></header>
+      <div><iframe src={url} title={`Đoạn giới thiệu ${title}`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen /></div></section>
+  </div>;
 }

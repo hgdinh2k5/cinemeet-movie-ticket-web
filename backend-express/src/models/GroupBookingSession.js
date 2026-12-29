@@ -6,6 +6,7 @@ const groupBookingSessionSchema = new mongoose.Schema(
     conversationId: {
       type: String,
     },
+    seatSelectionVersion: { type: Number, default: 0 },
     expiresAt: {
       type: Date,
     },

@@ -11,7 +11,7 @@ export const discover = async (req, res, next) => {
 
 export const updateLocation = async (req, res, next) => {
   try {
-    res.json(await cineMeetLocationService.updateDeviceLocation(req.user.email, req.body));
+    res.status(410).json({ message: 'CineMeet không còn sử dụng vị trí.' });
   } catch (error) {
     next(error);
   }

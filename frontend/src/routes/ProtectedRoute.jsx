@@ -1,8 +1,9 @@
+import authStorage from "../utils/authStorage.js";
 import { Navigate } from "react-router-dom";
 
 export default function ProtectedRoute({ children, requiredRole }) {
-  const token = localStorage.getItem("token");
-  const user = JSON.parse(localStorage.getItem("user") || "null");
+  const token = authStorage.getItem("token");
+  const user = JSON.parse(authStorage.getItem("user") || "null");
 
   if (!token) {
     console.log("No token found. Redirecting to login.");

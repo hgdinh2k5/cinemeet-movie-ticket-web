@@ -1,3 +1,4 @@
+import { confirmAction, notify } from "../../utils/feedback.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Header from "../../components/layout/Header";
 import Footer from "../../components/layout/Footer";
@@ -16,11 +17,16 @@ import DiscoverSection from "./components/DiscoverSection";
 import HistorySection from "./components/HistorySection";
 import MatchSection from "./components/MatchSection";
 import ChatPanel from "./components/ChatPanel";
+import MatchPopup from "./components/MatchPopup";
+import CineMeetCurtain from "./components/CineMeetCurtain";
 import ReportModal from "./components/ReportModal";
 import MyReportsModal from "./components/MyReportsModal";
 import "./CineMeetPage.css";
+import "./CineMeetChat.css";
+import useDialogFocus from "../../hooks/useDialogFocus";
 
 const DISCOVER_REFILL_THRESHOLD = 2;
+const CURTAIN_DURATION_MS = 1200;
 const formatLikedAt = (value) =>
   value
     ? new Date(value).toLocaleString("vi-VN", {
@@ -41,26 +47,38 @@ export default function CineMeetPage() {
   const [activities, setActivities] = useState([]);
   const [loadingDiscover, setLoadingDiscover] = useState(true);
   const [loadingMatches, setLoadingMatches] = useState(true);
+  const [matchError, setMatchError] = useState("");
+  const [historyError, setHistoryError] = useState("");
+  const [historyLoading, setHistoryLoading] = useState(true);
   const [error, setError] = useState("");
-  const [locationStatus, setLocationStatus] = useState({ kind: "loading" });
+  const [discoverStatus, setDiscoverStatus] = useState({ kind: "idle" });
   const [popup, setPopup] = useState(null);
+  const popupRef = useDialogFocus(Boolean(popup), () => setPopup(null));
   const [activeChat, setActiveChat] = useState(null);
   const [discoverExhausted, setDiscoverExhausted] = useState(false);
   const [swipePending, setSwipePending] = useState(false);
+  const [swipeDirection, setSwipeDirection] = useState("");
   const [reportTarget, setReportTarget] = useState(null);
-  const [notice, setNotice] = useState("");
+  const stageRef = useRef(null);
+  const curtainTimerRef = useRef(null);
+  const curtainMovingRef = useRef(false);
+  const [curtainMoving, setCurtainMoving] = useState(false);
+  const [stageHeight, setStageHeight] = useState(null);
   const [myReports, setMyReports] = useState([]);
   const [reportsOpen, setReportsOpen] = useState(false);
   const [reportsLoading, setReportsLoading] = useState(false);
   const [reportsError, setReportsError] = useState("");
-  const discoverFetchInFlightRef = useRef(false);
+  const discoverFetchInFlightRef = useRef(null);
+  const matchesFetchInFlightRef = useRef(null);
+  const matchesGenerationRef = useRef(0);
   const swipeInFlightRef = useRef(false);
-  const locationGenerationRef = useRef(0);
+  const likedProfilesRef = useRef(new Set());
+  const discoverGenerationRef = useRef(0);
 
   const buildProfilePayload = (enabled) => ({ profileCard: { cineMeetEnabled: enabled } });
 
   const fetchDiscover = useCallback(async ({ append = false, silent = false } = {}) => {
-    const generation = locationGenerationRef.current;
+    const generation = discoverGenerationRef.current;
     if (discoverFetchInFlightRef.current === generation) {
       return [];
     }
@@ -71,8 +89,8 @@ export default function CineMeetPage() {
     }
     try {
       const { data } = await discoverProfiles();
-      if (generation !== locationGenerationRef.current) return [];
-      const incoming = data ?? [];
+      if (generation !== discoverGenerationRef.current) return [];
+      const incoming = (data ?? []).filter((profile) => !likedProfilesRef.current.has(String(profile.customerId)));
 
       setDiscoverList((prev) => {
         if (!append) {
@@ -84,37 +102,52 @@ export default function CineMeetPage() {
         return [...prev, ...newProfiles];
       });
       setDiscoverExhausted(incoming.length === 0);
-      setLocationStatus({ kind: "ready" });
+      setDiscoverStatus({ kind: "ready" });
       return incoming;
     } catch (err) {
-      if (generation === locationGenerationRef.current) {
-        if (err?.response?.status === 409) setLocationStatus({ kind: "missing-profile" });
-        else setError(err?.response?.data?.message ?? "Không tải được danh sách đề xuất CineMeet.");
+      if (generation === discoverGenerationRef.current) {
+        setDiscoverStatus({ kind: "error", message: err?.response?.data?.message ?? "Không tải được danh sách đề xuất CineMeet." });
       }
       return [];
     } finally {
       if (discoverFetchInFlightRef.current === generation) {
         discoverFetchInFlightRef.current = null;
       }
-      if (!silent && generation === locationGenerationRef.current) {
+      if (!silent && generation === discoverGenerationRef.current) {
         setLoadingDiscover(false);
       }
     }
   }, []);
 
-  const fetchMatches = useCallback(async () => {
-    setLoadingMatches(true);
+  const fetchMatches = useCallback(async ({ silent = false } = {}) => {
+    const generation = matchesGenerationRef.current;
+    if (matchesFetchInFlightRef.current === generation) return;
+    matchesFetchInFlightRef.current = generation;
+    if (!silent) {
+      setLoadingMatches(true);
+      setMatchError("");
+    }
     try {
       const { data } = await getMatches();
+      if (generation !== matchesGenerationRef.current) return;
       setMatches(data ?? []);
+      setMatchError("");
+      const peerIds = new Set((data ?? []).map((match) => String(match.peer?.customerId)));
+      peerIds.forEach((id) => likedProfilesRef.current.add(id));
+      setDiscoverList((current) => current.filter((profile) => !peerIds.has(String(profile.customerId))));
     } catch (err) {
-      setError(err?.response?.data?.message ?? "Không tải được danh sách match.");
+      if (!silent && generation === matchesGenerationRef.current) {
+        setMatchError(err?.response?.data?.message ?? "Không tải được danh sách kết nối.");
+      }
     } finally {
-      setLoadingMatches(false);
+      if (matchesFetchInFlightRef.current === generation) matchesFetchInFlightRef.current = null;
+      if (generation === matchesGenerationRef.current) setLoadingMatches(false);
     }
   }, []);
 
   const fetchLikes = useCallback(async () => {
+    setHistoryLoading(true);
+    setHistoryError("");
     try {
       const { data } = await getLikedProfiles();
       setActivities((data ?? []).map((profile) => ({
@@ -130,7 +163,9 @@ export default function CineMeetPage() {
         setActivities([]);
         return;
       }
-      setError(err?.response?.data?.message ?? "Không tải được danh sách đã thích.");
+      setHistoryError(err?.response?.data?.message ?? "Không tải được danh sách đã thích.");
+    } finally {
+      setHistoryLoading(false);
     }
   }, []);
 
@@ -173,8 +208,23 @@ export default function CineMeetPage() {
   }, [fetchDiscover, fetchLikes, fetchMatches]);
 
   useEffect(() => {
-    if (!cineMeetEnabled || locationStatus.kind !== "ready" || loadingDiscover ||
-        discoverExhausted || discoverFetchInFlightRef.current) {
+    if (!profileData || !cineMeetEnabled) return;
+    const refreshMatches = () => {
+      if (document.visibilityState === "visible") fetchMatches({ silent: true });
+    };
+    const timer = window.setInterval(refreshMatches, 10000);
+    window.addEventListener("focus", refreshMatches);
+    document.addEventListener("visibilitychange", refreshMatches);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshMatches);
+      document.removeEventListener("visibilitychange", refreshMatches);
+    };
+  }, [profileData, cineMeetEnabled, fetchMatches]);
+
+  useEffect(() => {
+    if (!cineMeetEnabled || discoverStatus.kind !== "ready" || loadingDiscover ||
+        discoverExhausted || discoverFetchInFlightRef.current !== null) {
       return;
     }
 
@@ -184,7 +234,7 @@ export default function CineMeetPage() {
     }
     return undefined;
   }, [cineMeetEnabled, discoverList.length, discoverExhausted, fetchDiscover,
-    loadingDiscover, locationStatus.kind]);
+    loadingDiscover, discoverStatus.kind]);
 
   const refreshCineMeetData = () => {
     fetchMatches();
@@ -192,11 +242,33 @@ export default function CineMeetPage() {
     fetchDiscover();
   };
 
+  const finishCurtainMotion = useCallback(() => {
+    window.clearTimeout(curtainTimerRef.current);
+    curtainMovingRef.current = false;
+    setCurtainMoving(false);
+  }, []);
+
+  const startCurtainMotion = useCallback(() => {
+    const measuredHeight = stageRef.current?.getBoundingClientRect().height;
+    if (measuredHeight) setStageHeight(previous => Math.max(previous || 0, measuredHeight));
+    window.clearTimeout(curtainTimerRef.current);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      finishCurtainMotion();
+      return;
+    }
+    curtainMovingRef.current = true;
+    setCurtainMoving(true);
+    // The transition end event owns completion. This is a fallback for a hidden
+    // tab or a transition removed by browser preferences while it is running.
+    curtainTimerRef.current = window.setTimeout(finishCurtainMotion, CURTAIN_DURATION_MS + 200);
+  }, [finishCurtainMotion]);
+
   const handleToggleCineMeet = async () => {
-    if (savingCineMeet || !profileData) {
+    if (savingCineMeet || curtainMovingRef.current || !profileData) {
       return;
     }
 
+    startCurtainMotion();
     const nextEnabled = !cineMeetEnabled;
     const previousEnabled = cineMeetEnabled;
     setSavingCineMeet(true);
@@ -205,10 +277,8 @@ export default function CineMeetPage() {
     setPopup(null);
 
     if (!nextEnabled) {
-      locationGenerationRef.current += 1;
-      setMatches([]);
-      setDiscoverList([]);
-      setActivities([]);
+      discoverGenerationRef.current += 1;
+      matchesGenerationRef.current += 1;
       setLoadingDiscover(false);
       setLoadingMatches(false);
     }
@@ -219,7 +289,7 @@ export default function CineMeetPage() {
       if (nextEnabled) {
         refreshCineMeetData();
       } else {
-        setLocationStatus({ kind: "loading" });
+        setDiscoverStatus({ kind: "idle" });
       }
     } catch (err) {
       setCineMeetEnabled(previousEnabled);
@@ -235,7 +305,7 @@ export default function CineMeetPage() {
       const activity = {
         id: `${Date.now()}-${Math.random()}`,
         customerId: profile.customerId,
-        name: profile.name ?? "Unknown",
+        name: profile.name ?? "Người dùng",
         avatar: profile.avatar ?? null,
         type,
         relativeTime: "Vừa xong",
@@ -247,17 +317,13 @@ export default function CineMeetPage() {
     });
   };
 
-  const handleRefreshProfileLocation = async () => {
-    try {
-      const { data } = await getProfile();
-      setProfileData(data);
-      locationGenerationRef.current += 1;
-      setDiscoverExhausted(false);
-      setDiscoverList([]);
-      await fetchDiscover();
-    } catch (err) {
-      setError(err?.response?.data?.message ?? "Không tải lại được vị trí Profile.");
-    }
+  const handleRefreshDiscover = async () => {
+    setError("");
+    setDiscoverStatus({ kind: "loading" });
+    discoverGenerationRef.current += 1;
+    setDiscoverExhausted(false);
+    setDiscoverList([]);
+    await fetchDiscover();
   };
 
   const handleSwipeLeft = async (profile) => {
@@ -266,6 +332,9 @@ export default function CineMeetPage() {
     setSwipePending(true);
     try {
       await swipeLeft(profile.customerId);
+      setDiscoverExhausted(false);
+      setSwipeDirection("left");
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) await new Promise((resolve) => window.setTimeout(resolve, 180));
       setDiscoverList((prev) => {
         const remainingProfiles = prev.filter((it) => it.customerId !== profile.customerId);
         return remainingProfiles;
@@ -274,6 +343,7 @@ export default function CineMeetPage() {
       setError(err?.response?.data?.message ?? "Không thể bỏ qua hồ sơ này.");
     } finally {
       swipeInFlightRef.current = false;
+      setSwipeDirection("");
       setSwipePending(false);
     }
   };
@@ -284,15 +354,20 @@ export default function CineMeetPage() {
     setSwipePending(true);
     try {
       const { data } = await swipeRight(profile.customerId);
+      likedProfilesRef.current.add(String(profile.customerId));
+      setSwipeDirection("right");
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) await new Promise((resolve) => window.setTimeout(resolve, 180));
       setDiscoverList((prev) => prev.filter((it) => it.customerId !== profile.customerId));
       pushActivity(profile, "like");
       if (data?.matched) {
         setPopup({
           matchId: data.matchId,
           conversationId: data.conversationId,
-          message: data.message ?? "It's a Match!",
+          message: data.message ?? "Hai bạn đã kết nối!",
           name: profile.name,
+          avatar: profile.avatar,
           favoriteGenres: profile.favoriteGenres ?? [],
+          customerId: profile.customerId,
         });
         fetchMatches();
       }
@@ -300,37 +375,46 @@ export default function CineMeetPage() {
       setError(err?.response?.data?.message ?? "Không thể thích hồ sơ này.");
     } finally {
       swipeInFlightRef.current = false;
+      setSwipeDirection("");
       setSwipePending(false);
     }
   };
 
   const handleBlockMatch = async (matchId) => {
+    const peer = matches.find((item) => item.matchId === matchId)?.peer;
+    if (!await confirmAction(`Bạn sẽ không nhận thêm tin nhắn từ ${peer?.name || "người này"}. Kết nối hiện tại sẽ dừng lại.`,
+      { title: "Chặn người dùng?", confirmText: "Chặn người này", cancelText: "Giữ kết nối" })) return;
     try {
       await blockMatch(matchId);
+      matchesGenerationRef.current += 1;
+      setMatches((current) => current.filter((item) => item.matchId !== matchId));
+      setActiveChat((current) => current?.matchId === matchId ? null : current);
+      notify("Đã chặn người dùng và dừng kết nối.", { tone: "success" });
       fetchMatches();
       setDiscoverExhausted(false);
       fetchDiscover();
     } catch (err) {
-      setError(err?.response?.data?.message ?? "Không thể chặn match.");
+      notify(err?.response?.data?.message ?? "Không thể chặn kết nối.", { tone: "error" });
     }
   };
 
   const handleCloseMatch = async (matchId) => {
+    const peer = matches.find((item) => item.matchId === matchId)?.peer;
+    if (!await confirmAction(`Kết nối với ${peer?.name || "người bạn này"} sẽ kết thúc. Hai bạn sẽ không thể tiếp tục cuộc trò chuyện này.`,
+      { title: "Kết thúc kết nối?", confirmText: "Kết thúc kết nối", cancelText: "Tiếp tục kết nối" })) return;
     try {
       await closeMatch(matchId);
+      matchesGenerationRef.current += 1;
+      setMatches((current) => current.filter((item) => item.matchId !== matchId));
+      setActiveChat((current) => current?.matchId === matchId ? null : current);
+      notify("Đã kết thúc kết nối.", { tone: "success" });
       fetchMatches();
       setDiscoverExhausted(false);
       fetchDiscover();
     } catch (err) {
-      setError(err?.response?.data?.message ?? "Không thể đóng match.");
+      notify(err?.response?.data?.message ?? "Không thể kết thúc kết nối.", { tone: "error" });
     }
   };
-
-  const reportProfile = (profile) => setReportTarget({
-    type: "USER",
-    userId: profile.customerId,
-    userName: profile.name,
-  });
 
   const reportMatch = (match) => setReportTarget({
     type: "USER",
@@ -338,10 +422,8 @@ export default function CineMeetPage() {
     userName: match.peer?.name,
   });
 
-  const showNotice = (message) => {
-    setNotice(message);
-    window.setTimeout(() => setNotice(""), 3500);
-  };
+  const showNotice = (message) => notify(message, { tone: "success" });
+  useEffect(() => () => window.clearTimeout(curtainTimerRef.current), []);
 
   const handleReportSuccess = (message, report) => {
     const hiddenUserId = report?.reportedUserId;
@@ -361,15 +443,14 @@ export default function CineMeetPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0d0d0d] text-white">
+    <div data-testid="cinemeet-page" className="min-h-screen bg-[#0d0d0d] text-white">
       <Header />
       <main className="container space-y-5 py-6">
         {error ? (
-          <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
             {error}
           </div>
         ) : null}
-        {notice ? <div data-testid="cinemeet-report-toast" className="cinemeet-report-toast" role="status">{notice}</div> : null}
 
         <section className={`cinemeet-toggle-card ${cineMeetEnabled ? "is-enabled" : "is-disabled"}`}>
           <div className="flex min-w-0 items-center gap-4">
@@ -382,11 +463,6 @@ export default function CineMeetPage() {
             </div>
             <div className="min-w-0">
               <h1 className="text-2xl font-bold text-white">CineMeet</h1>
-              <p className="mt-1 text-sm text-[#b3b3b3]">
-                {cineMeetEnabled
-                  ? "Đang hoạt động, hệ thống có thể ghép bạn với người cùng sở thích phim."
-                  : "Đang tắt, bật lên để mở lại khám phá và match của bạn."}
-              </p>
             </div>
           </div>
           <div className="cinemeet-toggle-actions">
@@ -398,8 +474,9 @@ export default function CineMeetPage() {
               data-testid="cinemeet-toggle"
               type="button"
               onClick={handleToggleCineMeet}
-              disabled={savingCineMeet || !profileData}
+              disabled={savingCineMeet || curtainMoving || !profileData}
               aria-pressed={cineMeetEnabled}
+              aria-label={cineMeetEnabled ? "Tắt CineMeet" : "Bật CineMeet"}
               className={`cinemeet-switch ${cineMeetEnabled ? "is-on" : "is-off"}`}
             >
               <span />
@@ -407,35 +484,37 @@ export default function CineMeetPage() {
           </div>
         </section>
 
-        <div className={`cinemeet-stage ${cineMeetEnabled ? "curtain-open" : "curtain-closed"}`}>
-          <div className="cinemeet-curtain" aria-hidden="true" />
-          {!cineMeetEnabled ? (
-            <div className="cinemeet-curtain-message">
+        <div ref={stageRef} style={{ "--cm-curtain-duration": `${CURTAIN_DURATION_MS}ms`, ...(stageHeight ? { minHeight: stageHeight, ...(curtainMoving ? { height: stageHeight } : {}) } : {}) }} className={`cinemeet-stage ${cineMeetEnabled ? "curtain-open" : "curtain-closed"}${curtainMoving ? " is-curtain-moving" : ""}`}>
+          <CineMeetCurtain open={cineMeetEnabled} onMotionStart={startCurtainMotion} onMotionEnd={finishCurtainMotion} />
+          <div className="cinemeet-curtain-message" aria-hidden={cineMeetEnabled}>
               <h2>CineMeet đang tắt</h2>
-              <p>Bật công tắc phía trên để kéo rèm mở lại phần khám phá và match.</p>
-            </div>
-          ) : null}
+              <p>Bật công tắc phía trên để kéo rèm mở lại phần khám phá và kết nối.</p>
+          </div>
 
-          <section className="cinemeet-layout">
+          <section className="cinemeet-layout" inert={!cineMeetEnabled} aria-hidden={!cineMeetEnabled}>
             <DiscoverSection
               profiles={discoverList}
               loading={loadingDiscover}
               swipePending={swipePending}
-              locationStatus={locationStatus}
-              onRefreshLocation={handleRefreshProfileLocation}
-              onRetry={handleRefreshProfileLocation}
+              swipeDirection={swipeDirection}
+              discoverStatus={discoverStatus}
+              onRetry={handleRefreshDiscover}
               onSkip={handleSwipeLeft}
               onLike={handleSwipeRight}
-              onReport={reportProfile}
             />
 
             <HistorySection
               activities={activities}
+              loading={historyLoading}
+              error={historyError}
+              onRetry={fetchLikes}
             />
 
             <MatchSection
               matches={matches}
               loading={loadingMatches}
+              error={matchError}
+              onRetry={fetchMatches}
               disabled={!cineMeetEnabled}
               onCloseMatch={handleCloseMatch}
               onBlockMatch={handleBlockMatch}
@@ -446,56 +525,16 @@ export default function CineMeetPage() {
         </div>
       </main>
 
-      {popup ? (
-        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-[#2a2a2a] bg-[#171717] p-5">
-            <h3 className="text-2xl font-bold text-white">It's a Match!</h3>
-            <p className="mt-2 text-sm text-[#b3b3b3]">Bạn và {popup.name} đã quan tâm lẫn nhau.</p>
-            <div className="mt-3">
-              <p className="mb-1.5 text-xs text-[#8f8f8f]">Thể loại phim {popup.name} yêu thích</p>
-              {popup.favoriteGenres?.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {popup.favoriteGenres.map((genre) => (
-                    <span
-                      key={`popup-genre-${genre}`}
-                      className="rounded-full border border-[#444] bg-[#252525] px-2 py-1 text-xs text-[#d6d6d6]"
-                    >
-                      {genre}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs text-[#777]">Chưa cập nhật</p>
-              )}
-            </div>
-            <div className="mt-4 flex gap-2">
-              <button
-                onClick={() => setPopup(null)}
-                className="rounded-lg border border-[#3a3a3a] bg-[#2a2a2a] px-3 py-2 text-sm text-white transition hover:bg-[#333]"
-              >
-                Tiếp tục tìm kiếm
-              </button>
-              <button
-                onClick={() => {
-                  const matched = matches.find((match) => match.matchId === popup.matchId);
-                  setActiveChat(matched ?? {
-                    matchId: popup.matchId,
-                    conversationId: popup.conversationId,
-                    peer: { name: popup.name },
-                  });
-                  setPopup(null);
-                }}
-                className="rounded-lg border border-[#e50914] bg-[#e50914] px-3 py-2 text-sm text-white transition hover:bg-[#ff1a26]"
-              >
-                Chat ngay
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {popup ? <MatchPopup popup={popup} profile={profileData} dialogRef={popupRef} onClose={() => setPopup(null)} onChat={() => {
+        const matched = matches.find((item) => item.matchId === popup.matchId);
+        setActiveChat(matched ?? { matchId: popup.matchId, conversationId: popup.conversationId,
+          peer: { name: popup.name, avatar: popup.avatar, customerId: popup.customerId } });
+        setPopup(null);
+      }} /> : null}
 
       {activeChat && cineMeetEnabled ? (
         <ChatPanel
+          key={activeChat.matchId}
           match={activeChat}
           onClose={() => setActiveChat(null)}
           onReport={setReportTarget}

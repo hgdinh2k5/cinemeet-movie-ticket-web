@@ -43,6 +43,9 @@ test('client payment aliases cannot set PAID and socket rooms require membership
   });
 
   const token = jwt.sign({ sub: 'test@example.com', role: 'CUSTOMER' }, process.env.JWT_SECRET);
+  const invalidCallback = await fetch(`${url}/api/cinemeet/group-bookings/vnpay-ipn?vnp_SecureHash=bad`);
+  assert.equal(invalidCallback.status, 200);
+  assert.equal((await invalidCallback.json()).RspCode, '97');
   for (const path of [`/api/cinemeet/groups/${groupId}/payment`,
     `/api/cinemeet/group-bookings/${groupId}/payment?status=PAID`]) {
     const response = await fetch(`${url}${path}`, { method: 'POST',

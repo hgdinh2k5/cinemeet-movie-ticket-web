@@ -1,3 +1,4 @@
+import authStorage from "../../utils/authStorage.js";
 import { NavLink, useNavigate } from "react-router-dom";
 import "./AdminSidebar.css";
 
@@ -5,8 +6,8 @@ export default function AdminSidebar({ isOpen, onToggle, onNavigate }) {
   const navigate = useNavigate();
 
   const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+    authStorage.removeItem("token");
+    authStorage.removeItem("user");
     navigate("/login");
   };
 
@@ -144,7 +145,7 @@ export default function AdminSidebar({ isOpen, onToggle, onNavigate }) {
             }
           >
 
-            Combo Bắp Nước
+            Đồ ăn kèm Bắp Nước
           </NavLink>
 
 

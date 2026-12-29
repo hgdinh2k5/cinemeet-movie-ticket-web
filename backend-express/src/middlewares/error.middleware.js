@@ -2,7 +2,7 @@ import ApiError from '../utils/apiError.util.js';
 
 export const globalErrorHandler = (err, req, res, next) => {
   if (err instanceof ApiError) {
-    return res.status(err.statusCode).json({ message: err.message });
+    return res.status(err.statusCode).json({ message: err.message, ...(err.code ? { code: err.code } : {}) });
   }
 
   if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {

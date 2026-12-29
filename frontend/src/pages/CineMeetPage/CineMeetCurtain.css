@@ -1,0 +1,12 @@
+.cinemeet-stage > .cm-theatre-curtain { position: absolute; inset: 0; z-index: 10; overflow: hidden; border-radius: inherit; pointer-events: none; contain: paint; }
+.cm-theatre-curtain .cm-theatre-panel { position: absolute; top: 0; bottom: 0; width: calc(50% + 1px); background: linear-gradient(180deg, #10010677, transparent 18%, #10010666), repeating-linear-gradient(90deg, #29050c 0%, #681828 7%, #3f0b17 13%, #23050c 20%); box-shadow: inset 0 15px 40px #0007, inset 0 -30px 50px #0006; backface-visibility: hidden; transform: translate3d(0, 0, 0); transition: transform var(--cm-curtain-duration, 1200ms) cubic-bezier(.45, 0, .2, 1); }
+.cm-theatre-left { left: 0; border-right: 1px solid #d4788c24; }
+.cm-theatre-right { right: 0; border-left: 1px solid #d4788c24; }
+.cm-theatre-curtain.is-open > .cm-theatre-left { transform: translate3d(-101%, 0, 0); }
+.cm-theatre-curtain.is-open > .cm-theatre-right { transform: translate3d(101%, 0, 0); }
+.cinemeet-stage.is-curtain-moving .cm-theatre-panel { will-change: transform; }
+.cinemeet-stage .cinemeet-layout { opacity: 1; filter: none; transform: none; transition: none; }
+.cinemeet-stage .cinemeet-curtain-message { display: block; visibility: hidden; opacity: 0; pointer-events: none; transform: translate(-50%, -50%); transition: opacity 180ms ease, visibility 0s linear 180ms; }
+.cinemeet-stage.curtain-open .cinemeet-curtain-message { display: block; visibility: hidden; opacity: 0; transition-delay: 0ms, 180ms; }
+.cinemeet-stage.curtain-closed .cinemeet-curtain-message { visibility: visible; opacity: 1; transform: translate(-50%, -50%); transition-delay: var(--cm-curtain-duration, 1200ms), var(--cm-curtain-duration, 1200ms); }
+@media (prefers-reduced-motion: reduce) { .cm-theatre-curtain .cm-theatre-panel, .cinemeet-stage .cinemeet-curtain-message { transition: none; transition-delay: 0ms; } }

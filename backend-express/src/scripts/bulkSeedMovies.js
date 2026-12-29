@@ -34,9 +34,9 @@ const MOVIES_DATA = [
     status: 'NOW_SHOWING',
   },
   {
-    title: 'Chị Dâu',
-    englishTitle: 'The Sister-in-Law',
-    description: 'Câu chuyện kịch tính xoay quanh những mâu thuẫn gia đình và bí mật ẩn giấu trong ngày giỗ lớn.',
+    title: 'Deadpool & Wolverine',
+    englishTitle: 'Deadpool & Wolverine',
+    description: 'Deadpool và Wolverine cùng bước vào một chuyến phiêu lưu đầy hành động và những màn đối đáp hài hước.',
     posterUrl: 'https://res.cloudinary.com/dybz8iuyt/image/upload/v1798247767/8cdWjvZQUExUUTzyp4t6EDMubfO_tk2idq.webp',
     bannerUrl: 'https://res.cloudinary.com/dybz8iuyt/image/upload/v1798247854/yDHYTfA3R0jFYba16jBB1ef8oIt_zwuaym.webp',
     trailerUrl: 'https://www.youtube.com/watch?v=73_1biulkYk',

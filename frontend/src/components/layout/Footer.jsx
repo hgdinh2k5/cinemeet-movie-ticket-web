@@ -1,46 +1,17 @@
-import './Footer.css'
+import { Link } from "react-router-dom";
+import CinemaBrand from "../common/CinemaBrand";
+import UiIcon from "../common/UiIcon";
+import "./Footer.css";
 
+const GROUPS = [
+  { title: "Cùng bạn xem phim", links: [["/info/about", "Về CINEMAX"], ["/info/help", "Trung tâm hỗ trợ"], ["/info/contact", "Liên hệ"], ["/info/faq", "Câu hỏi thường gặp"]] },
+  { title: "Thông tin & chính sách", links: [["/info/privacy", "Chính sách bảo mật"], ["/info/terms", "Điều khoản sử dụng"], ["/info/data", "Lưu trữ dữ liệu"]] },
+  { title: "Kết nối", links: [["/info/facebook", "Facebook"], ["/info/twitter", "X / Twitter"], ["/info/instagram", "Instagram"]] },
+];
 export default function Footer() {
-  return (
-    <footer className="footer">
-      <div className="footer-content">
-        <div className="footer-section">
-          <h4>About</h4>
-          <p>
-            Premium cinema booking experience with immersive interface.
-          </p>
-        </div>
-        <div className="footer-section">
-          <h4>Support</h4>
-          <ul>
-            <li><a href="/">Help Center</a></li>
-            <li><a href="/">Contact Us</a></li>
-            <li><a href="/">FAQs</a></li>
-          </ul>
-        </div>
-        <div className="footer-section">
-          <h4>Legal</h4>
-          <ul>
-            <li><a href="/">Privacy Policy</a></li>
-            <li><a href="/">Terms of Service</a></li>
-            <li><a href="/">Cookies</a></li>
-          </ul>
-        </div>
-        <div className="footer-section">
-          <h4>Follow Us</h4>
-          <ul>
-            <li><a href="/">Facebook</a></li>
-            <li><a href="/">Twitter</a></li>
-            <li><a href="/">Instagram</a></li>
-          </ul>
-        </div>
-
-      </div>
-
-      <div className="footer-bottom">
-        <p>&copy; 2026 CINEMAX. All rights reserved.</p>
-      </div>
-
-    </footer>
-  )
+  return <footer className="cx-site-footer"><div className="cx-container cx-footer-main">
+    <div className="cx-footer-brand"><Link to="/" aria-label="CINEMAX – Trang chủ"><CinemaBrand /></Link><p>Một bộ phim hay.<br />Một buổi xem đáng nhớ.</p>
+      <Link to="/movies" className="cx-footer-explore">Khám phá điện ảnh <UiIcon name="arrow" /></Link></div>
+    {GROUPS.map(group => <nav key={group.title} aria-label={group.title}><h2>{group.title}</h2><ul>{group.links.map(([to, label]) => <li key={to}><Link to={to}>{label}</Link></li>)}</ul></nav>)}
+    </div><div className="cx-container cx-footer-bottom"><p>© {new Date().getFullYear()} CINEMAX. Bảo lưu mọi quyền.</p><span>Chạm vào điện ảnh, kết nối cùng nhau.</span></div></footer>;
 }

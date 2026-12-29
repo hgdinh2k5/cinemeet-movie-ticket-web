@@ -1,3 +1,4 @@
+import authStorage from "../../utils/authStorage.js";
 import { useState, useEffect } from "react";
 import { Outlet, useNavigate } from "react-router-dom";
 import AdminSidebar from "./AdminSidebar";
@@ -16,8 +17,8 @@ export default function AdminLayout() {
 
   // Kiểm tra quyền admin khi mount
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    const userStr = localStorage.getItem("user");
+    const token = authStorage.getItem("token");
+    const userStr = authStorage.getItem("user");
 
     if (!token || !userStr) {
       navigate("/login");
@@ -37,7 +38,7 @@ export default function AdminLayout() {
   // Lấy thông tin user
   const getUserInfo = () => {
     try {
-      const userStr = localStorage.getItem("user");
+      const userStr = authStorage.getItem("user");
       if (userStr) return JSON.parse(userStr);
     } catch {
       // ignore

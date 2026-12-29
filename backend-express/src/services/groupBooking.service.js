@@ -30,6 +30,42 @@ const releaseSeatLock = async (showtimeId, seatId, customerId) => {
 
 const seatLabel = (seat) => `${seat.rowLabel}${seat.columnNumber}`;
 
+const adjacentSeats = (left, right) => Boolean(left && right &&
+  left.room?.toString() === right.room?.toString() && left.rowLabel === right.rowLabel &&
+  Math.abs(left.columnNumber - right.columnNumber) === 1);
+
+// All changes to a pair share a write on the group document. Concurrent
+// selections/payment requests therefore retry against the latest partner seat.
+const lockSeatSelection = async (groupId, customer, session) => {
+  const group = await GroupBookingSession.findOneAndUpdate({
+    _id: groupId, participants: customer._id,
+    status: { $in: [GroupBookingStatus.WAITING, GroupBookingStatus.PROCESSING] },
+    $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
+  }, { $inc: { seatSelectionVersion: 1 } }, { returnDocument: 'after', session })
+    .populate({ path: 'showtime', populate: { path: 'room' } });
+  if (!group) throw new ApiError(409, 'Nhóm không còn nhận thao tác đặt vé');
+  if (!group.showtime?.room || group.showtime.startTime <= new Date()) {
+    throw new ApiError(409, 'Suất chiếu không còn nhận đặt vé');
+  }
+  return group;
+};
+
+const hasLiveSeat = (member, now = new Date()) => Boolean(member?.seat &&
+  (member.status === GroupMemberStatus.PAID || (member.seatHold?.expiresAt > now &&
+    member.seatHold.seat?.toString() === member.seat._id?.toString() &&
+    member.seatHold.customer?.toString() === (member.customer?._id ?? member.customer)?.toString() &&
+    member.seatHold.groupBookingSession?.toString() === member.groupBookingSession?.toString())));
+
+const selectionMembers = async (groupId, session) => {
+  const members = await ParticipantPayment.find({ groupBookingSession: groupId }).session(session);
+  // Populate sequentially: operations on a transaction session cannot run in parallel.
+  for (const member of members) {
+    await member.populate({ path: 'seat', options: { session } });
+    await member.populate({ path: 'seatHold', options: { session } });
+  }
+  return members;
+};
+
 const findCustomer = async (email) => {
   const customer = await Customer.findOne({ email });
   if (!customer) throw new ApiError(404, 'Không tìm thấy thành viên');
@@ -51,15 +87,16 @@ const findAccessible = async (groupId, customer) => {
   return group;
 };
 
-const serializeGroup = (populatedGroup, members, profileByOwner) => {
+const serializeGroup = (populatedGroup, members, profileByOwner, paymentPending = false) => {
   const memberItems = members.map((m) => {
     const profile = profileByOwner.get(m.customer?._id?.toString());
     return {
       customerId: m.customer?._id ? m.customer._id.toString() : null,
       displayName: profile?.displayName || m.customer?.fullName || '',
       avatarUrl: profile?.avatarUrl || m.customer?.avatarUrl || null,
-      seatId: m.seat?._id ? m.seat._id.toString() : null,
-      seatLabel: m.seat ? seatLabel(m.seat) : null,
+      seatId: hasLiveSeat(m) ? m.seat._id.toString() : null,
+      seatLabel: hasLiveSeat(m) ? seatLabel(m.seat) : null,
+      seatHoldExpiresAt: hasLiveSeat(m) && m.status !== GroupMemberStatus.PAID ? m.seatHold.expiresAt : null,
       status: m.status,
       amount: m.amount,
     };
@@ -71,6 +108,7 @@ const serializeGroup = (populatedGroup, members, profileByOwner) => {
     matchId: populatedGroup.match ? populatedGroup.match.toString() : null,
     invitationId: populatedGroup.invitation ? populatedGroup.invitation.toString() : null,
     status: populatedGroup.status,
+    seatSelectionVersion: populatedGroup.seatSelectionVersion ?? 0,
     createdAt: populatedGroup.createdAt,
     expiresAt: populatedGroup.expiresAt,
     showtimeId: st?._id ? st._id.toString() : null,
@@ -80,6 +118,9 @@ const serializeGroup = (populatedGroup, members, profileByOwner) => {
     cinemaName: st?.cinema?.name || null,
     roomName: st?.room?.name || null,
     startTime: st?.startTime || null,
+    seatsAdjacent: members.length === 2 && members.every((m) => hasLiveSeat(m)) &&
+      adjacentSeats(members[0].seat, members[1].seat),
+    seatSelectionLocked: paymentPending,
     members: memberItems,
   };
 };
@@ -89,12 +130,14 @@ const toResponse = async (group) => {
     path: 'showtime', populate: [{ path: 'movie' }, { path: 'cinema' }, { path: 'room' }],
   });
   const members = await ParticipantPayment.find({ groupBookingSession: group._id })
-    .populate('customer').populate('seat');
+    .populate('customer').populate('seat').populate('seatHold');
   const profiles = await ProfileCard.find({ ownerCustomer: {
     $in: members.map((member) => member.customer?._id).filter(Boolean),
   } });
   const profileByOwner = new Map(profiles.map((profile) => [profile.ownerCustomer.toString(), profile]));
-  return serializeGroup(populatedGroup, members, profileByOwner);
+  const paymentPending = await CineMeetPaymentAttempt.exists({ groupBookingSession: group._id,
+    status: 'PENDING', expiresAt: { $gt: new Date() } });
+  return serializeGroup(populatedGroup, members, profileByOwner, Boolean(paymentPending));
 };
 
 const expireIfNeeded = async (group) => {
@@ -183,7 +226,7 @@ export const getMyGroups = async (email) => {
   if (groups.length === 0) return [];
   const groupIds = groups.map((group) => group._id);
   const members = await ParticipantPayment.find({ groupBookingSession: { $in: groupIds } })
-    .populate('customer').populate('seat');
+    .populate('customer').populate('seat').populate('seatHold');
   const profiles = await ProfileCard.find({ ownerCustomer: {
     $in: members.map((member) => member.customer?._id).filter(Boolean),
   } });
@@ -218,100 +261,107 @@ export const getGroup = async (email, groupId) => {
 
 export const selectSeat = async (email, groupId, seatId) => {
   const customer = await findCustomer(email);
-  const group = await requireActiveGroup(groupId, customer);
-  const member = await ParticipantPayment.findOne({
-    groupBookingSession: group._id,
-    customer: customer._id,
-  });
-  if (!member) throw new ApiError(404, 'Không tìm thấy trạng thái thành viên');
-  if (member.status === GroupMemberStatus.PAID) {
-    throw new ApiError(409, 'Vé đã thanh toán nên không thể đổi ghế');
-  }
-  if (await CineMeetPaymentAttempt.exists({ participantPayment: member._id,
-    status: 'PENDING', expiresAt: { $gt: new Date() } })) {
-    throw new ApiError(409, 'Giao dịch VNPay đang chờ xác nhận');
-  }
-
-  const seat = await Seat.findById(seatId);
-  if (!seat) throw new ApiError(404, 'Không tìm thấy ghế');
-
-  const showtime = group.showtime;
-  if (!seat.room || !showtime.room || seat.room.toString() !== showtime.room._id.toString()) {
-    throw new ApiError(400, 'Ghế không thuộc phòng chiếu của nhóm');
-  }
-  if (seat.status === SeatStatus.UNAVAILABLE) {
-    throw new ApiError(409, 'Ghế không khả dụng');
-  }
-
-  const now = new Date();
-  const activeHold = await SeatHold.findOne({
-    seat: seatId,
-    showtime: showtime._id,
-    expiresAt: { $gt: now },
-  });
-  if (activeHold && activeHold.customer.toString() !== customer._id.toString()) {
-    throw new ApiError(409, 'Ghế đang được người khác giữ');
-  }
-  if (activeHold && activeHold.groupBookingSession?.toString() !== group._id.toString()) {
-    throw new ApiError(409, 'Ghế đang được giữ cho nhóm khác');
-  }
-
-  const isBooked = await Ticket.exists({
-    seat: seatId,
-    showtime: showtime._id,
-    status: { $ne: TicketStatus.CANCELLED },
-  });
-  if (isBooked) {
-    throw new ApiError(409, 'Ghế đã được đặt');
-  }
-
-  const expiresAt = new Date(now.getTime() + SEAT_HOLD_MINUTES * 60 * 1000);
+  await requireActiveGroup(groupId, customer);
   await CineMeetSeatLock.init();
   try {
-    await CineMeetSeatLock.findOneAndUpdate(
-      { seat: seat._id, showtime: showtime._id, paid: false,
+    await mongoose.connection.transaction(async (session) => {
+      const group = await lockSeatSelection(groupId, customer, session);
+      const members = await selectionMembers(group._id, session);
+      if (members.length !== 2) throw new ApiError(409, 'Nhóm xem phim cần đúng hai thành viên');
+      const member = members.find((m) => m.customer.toString() === customer._id.toString());
+      const companion = members.find((m) => m.customer.toString() !== customer._id.toString());
+      if (!member) throw new ApiError(403, 'Bạn không thuộc nhóm này');
+      if (member.status === GroupMemberStatus.PAID) throw new ApiError(409, 'Vé đã thanh toán nên không thể đổi ghế');
+      const now = new Date();
+      if (await CineMeetPaymentAttempt.exists({ groupBookingSession: group._id,
+        status: 'PENDING', expiresAt: { $gt: now } }).session(session)) {
+        throw new ApiError(409, 'Một thành viên đang thanh toán. Hai bạn có thể đổi ghế sau khi giao dịch kết thúc.');
+      }
+      const seat = await Seat.findById(seatId).session(session);
+      if (!seat || seat.room?.toString() !== group.showtime.room._id.toString()) {
+        throw new ApiError(400, 'Ghế không thuộc phòng chiếu của nhóm');
+      }
+      if (seat.status === SeatStatus.UNAVAILABLE) throw new ApiError(409, 'Ghế không khả dụng');
+      const companionSeat = hasLiveSeat(companion, now) ? companion.seat : null;
+      if (companionSeat && !adjacentSeats(seat, companionSeat)) {
+        throw new ApiError(409, `Người đi cùng đang chọn ghế ${seatLabel(companionSeat)}. Vui lòng chọn ghế ngay bên cạnh, cùng hàng và không qua lối đi.`);
+      }
+      const tickets = await Ticket.find({ showtime: group.showtime._id,
+        status: { $ne: TicketStatus.CANCELLED } }).session(session);
+      const holds = await SeatHold.find({ showtime: group.showtime._id, expiresAt: { $gt: now } }).session(session);
+      const locks = await CineMeetSeatLock.find({ showtime: group.showtime._id,
+        $or: [{ paid: true }, { expiresAt: { $gt: now } }] }).session(session);
+      const booked = new Set(tickets.map((ticket) => ticket.seat.toString()));
+      const blocked = new Set([...holds, ...locks].filter((hold) =>
+        hold.customer?.toString() !== customer._id.toString() ||
+        hold.groupBookingSession?.toString() !== group._id.toString()).map((hold) => hold.seat.toString()));
+      if (booked.has(seat._id.toString()) || blocked.has(seat._id.toString())) throw new ApiError(409, 'Ghế đã được đặt hoặc đang được người khác giữ');
+      if (!companionSeat) {
+        const neighbors = await Seat.find({ room: seat.room, rowLabel: seat.rowLabel,
+          columnNumber: { $in: [seat.columnNumber - 1, seat.columnNumber + 1] },
+          status: { $ne: SeatStatus.UNAVAILABLE } }).session(session);
+        if (!neighbors.some((neighbor) => !booked.has(neighbor._id.toString()) && !blocked.has(neighbor._id.toString()))) {
+          throw new ApiError(409, 'Ghế này không còn ghế trống liền bên cạnh. Hãy chọn một cặp ghế khác.');
+        }
+      }
+      const expiresAt = new Date(Math.min(now.getTime() + SEAT_HOLD_MINUTES * 60000,
+        group.expiresAt?.getTime() ?? Infinity));
+      await CineMeetSeatLock.findOneAndUpdate({ seat: seat._id, showtime: group.showtime._id, paid: false,
         $or: [{ expiresAt: { $lte: now } }, { customer: customer._id, groupBookingSession: group._id }] },
       { $set: { customer: customer._id, groupBookingSession: group._id, expiresAt, paid: false } },
-      { upsert: true, returnDocument: 'after' }
-    );
+      { upsert: true, returnDocument: 'after', session });
+      const oldSeatId = member.seat?._id;
+      const oldHoldId = member.seatHold?._id;
+      const hold = await SeatHold.findOneAndUpdate({ seat: seat._id, showtime: group.showtime._id,
+        customer: customer._id, groupBookingSession: group._id },
+      { $set: { holdTime: now, expiresAt } }, { upsert: true, returnDocument: 'after', session });
+      member.seat = seat._id;
+      member.seatHold = hold._id;
+      member.status = GroupMemberStatus.UNPAID;
+      member.amount = group.showtime.basePrice;
+      await member.save({ session });
+      if (oldHoldId && oldHoldId.toString() !== hold._id.toString()) {
+        await SeatHold.deleteOne({ _id: oldHoldId, customer: customer._id, groupBookingSession: group._id }).session(session);
+        await CineMeetSeatLock.deleteOne({ seat: oldSeatId, showtime: group.showtime._id,
+          customer: customer._id, groupBookingSession: group._id, paid: false }).session(session);
+      }
+      group.status = GroupBookingStatus.PROCESSING;
+      await group.save({ session });
+    });
   } catch (error) {
-    if (error.code === 11000) throw new ApiError(409, 'Ghế đang được người khác giữ');
+    if (error.code === 11000) throw new ApiError(409, 'Ghế vừa được người khác chọn. Vui lòng chọn lại.');
     throw error;
   }
+  const response = await toResponse({ _id: groupId });
+  realtimePublisher.publishGroup(groupId, 'GROUP_UPDATED', response);
+  return response;
+};
 
-  const previousSeat = member.seat;
-  const previousHold = member.seatHold;
-  try {
-    let hold = activeHold;
-    if (!hold) {
-      hold = new SeatHold({
-        seat: seat._id,
-        customer: customer._id,
-        showtime: showtime._id,
-        groupBookingSession: group._id,
-        holdTime: now,
-      });
+export const resetSeats = async (email, groupId) => {
+  const customer = await findCustomer(email);
+  await requireActiveGroup(groupId, customer);
+  await mongoose.connection.transaction(async (session) => {
+    const group = await lockSeatSelection(groupId, customer, session);
+    const members = await ParticipantPayment.find({ groupBookingSession: group._id }).session(session);
+    if (members.some((member) => member.status === GroupMemberStatus.PAID) ||
+        await CineMeetPaymentAttempt.exists({ groupBookingSession: group._id,
+          status: 'PENDING', expiresAt: { $gt: new Date() } }).session(session)) {
+      throw new ApiError(409, 'Không thể chọn lại cặp ghế khi đã thanh toán hoặc đang có giao dịch chờ xác nhận.');
     }
-    hold.expiresAt = expiresAt;
-    await hold.save();
-    member.seat = seat._id;
-    member.seatHold = hold._id;
-    member.amount = showtime.basePrice;
-    await member.save();
-    if (previousHold && previousHold.toString() !== hold._id.toString()) {
-      await SeatHold.findByIdAndDelete(previousHold);
-      await releaseSeatLock(showtime._id, previousSeat, customer._id);
+    await SeatHold.deleteMany({ groupBookingSession: group._id,
+      _id: { $in: members.map((member) => member.seatHold).filter(Boolean) } }).session(session);
+    await CineMeetSeatLock.deleteMany({ groupBookingSession: group._id, paid: false }).session(session);
+    for (const member of members) {
+      member.seat = null;
+      member.seatHold = null;
+      member.status = GroupMemberStatus.UNPAID;
+      await member.save({ session });
     }
-  } catch (error) {
-    await releaseSeatLock(showtime._id, seat._id, customer._id);
-    throw error;
-  }
-
-  group.status = GroupBookingStatus.PROCESSING;
-  await group.save();
-
-  const response = await toResponse(group);
-  realtimePublisher.publishGroup(group._id.toString(), 'GROUP_UPDATED', response);
+    group.status = GroupBookingStatus.WAITING;
+    await group.save({ session });
+  });
+  const response = await toResponse({ _id: groupId });
+  realtimePublisher.publishGroup(groupId, 'GROUP_UPDATED', response);
   return response;
 };
 
@@ -345,46 +395,47 @@ const createBookingAndTicket = async (group, member, session) => {
 
 export const createVNPayUrl = async (email, groupId, req) => {
   const customer = await findCustomer(email);
-  const group = await requireActiveGroup(groupId, customer);
-  const member = await ParticipantPayment.findOne({
-    groupBookingSession: group._id,
-    customer: customer._id,
-  });
-
-  if (member.status === GroupMemberStatus.PAID) {
-    throw new ApiError(409, 'Đã thanh toán rồi');
-  }
-  if (!member.seat || !member.seatHold) {
-    throw new ApiError(400, 'Chưa chọn ghế');
-  }
-  const validHold = await SeatHold.findOne({ _id: member.seatHold, seat: member.seat,
-    customer: customer._id, showtime: group.showtime._id, expiresAt: { $gt: new Date() } });
-  if (!validHold) throw new ApiError(409, 'Ghế đã hết thời gian giữ');
-  if (validHold.expiresAt.getTime() - Date.now() < 30000) {
-    throw new ApiError(409, 'Thời gian giữ ghế sắp hết, vui lòng chọn lại ghế');
-  }
-  if (await CineMeetPaymentAttempt.exists({ participantPayment: member._id,
-    status: 'PENDING', expiresAt: { $gt: new Date() } })) {
-    throw new ApiError(409, 'Giao dịch VNPay đang chờ xác nhận');
-  }
-  if (!await CineMeetSeatLock.exists({ showtime: group.showtime._id, seat: member.seat,
-    customer: customer._id, groupBookingSession: group._id, paid: false,
-    expiresAt: { $gt: new Date() } })) {
-    throw new ApiError(409, 'Ghế không còn được giữ');
-  }
-
-  const txnRef = `CM${crypto.randomUUID().replace(/-/g, '')}`;
-  const orderInfo = `Thanh toan ve nhom CineMeet ${groupId}`;
-  const returnUrl =
-    process.env.VNPAY_CINEMEET_RETURN_URL ||
-    'http://localhost:8081/api/cinemeet/group-bookings/vnpay-return';
-
-  const paymentUrl = vnPayService.createPaymentUrl(req, member.amount, orderInfo, txnRef,
-    returnUrl, validHold.expiresAt);
+  await requireActiveGroup(groupId, customer);
   await CineMeetPaymentAttempt.init();
-  await CineMeetPaymentAttempt.create({ txnRef, groupBookingSession: group._id,
-    customer: customer._id, participantPayment: member._id, seat: member.seat,
-    amount: member.amount, currency: 'VND', expiresAt: validHold.expiresAt });
+  let paymentUrl;
+  await mongoose.connection.transaction(async (session) => {
+    const group = await lockSeatSelection(groupId, customer, session);
+    const members = await selectionMembers(group._id, session);
+    const member = members.find((m) => m.customer.toString() === customer._id.toString());
+    if (!member) throw new ApiError(403, 'Bạn không thuộc nhóm này');
+    if (member.status === GroupMemberStatus.PAID) throw new ApiError(409, 'Đã thanh toán rồi');
+    if (members.length !== 2 || !members.every((m) => hasLiveSeat(m) &&
+        m.seat.room?.toString() === group.showtime.room._id.toString() &&
+        (m.status === GroupMemberStatus.PAID || m.seatHold.showtime?.toString() === group.showtime._id.toString())) ||
+        !adjacentSeats(members[0].seat, members[1].seat)) {
+      throw new ApiError(409, 'Cả hai cần chọn và giữ hai ghế liền nhau trước khi thanh toán.');
+    }
+    const now = new Date();
+    for (const person of members) {
+      const paid = person.status === GroupMemberStatus.PAID;
+      if (!paid && person.seatHold.expiresAt.getTime() - now.getTime() < 30000) {
+        throw new ApiError(409, 'Thời gian giữ ghế sắp hết. Hai bạn vui lòng chọn lại ghế.');
+      }
+      if (!await CineMeetSeatLock.exists({ showtime: group.showtime._id, seat: person.seat._id,
+        customer: person.customer, groupBookingSession: group._id,
+        ...(paid ? { paid: true } : { paid: false, expiresAt: { $gt: now } }) }).session(session)) {
+        throw new ApiError(409, 'Một trong hai ghế không còn được giữ. Vui lòng chọn lại.');
+      }
+    }
+    if (await CineMeetPaymentAttempt.exists({ participantPayment: member._id,
+      status: 'PENDING', expiresAt: { $gt: now } }).session(session)) {
+      throw new ApiError(409, 'Giao dịch VNPay đang chờ xác nhận');
+    }
+    const txnRef = `CM${crypto.randomUUID().replace(/-/g, '')}`;
+    const returnUrl = process.env.VNPAY_CINEMEET_RETURN_URL ||
+      'http://localhost:8081/api/cinemeet/group-bookings/vnpay-return';
+    paymentUrl = vnPayService.createPaymentUrl(req, member.amount,
+      `Thanh toan ve nhom CineMeet ${groupId}`, txnRef, returnUrl, member.seatHold.expiresAt);
+    await CineMeetPaymentAttempt.create([{ txnRef, groupBookingSession: group._id,
+      customer: customer._id, participantPayment: member._id, seat: member.seat._id,
+      amount: member.amount, currency: 'VND', expiresAt: member.seatHold.expiresAt }], { session });
+  });
+  realtimePublisher.publishGroup(groupId, 'GROUP_UPDATED', await toResponse({ _id: groupId }));
   return paymentUrl;
 };
 
@@ -554,6 +605,8 @@ export const getGroupSeats = async (email, groupId) => {
     return {
       id: idStr,
       label: seatLabel(seat),
+      rowLabel: seat.rowLabel,
+      columnNumber: seat.columnNumber,
       seatType: seat.seatType || null,
       available,
     };
