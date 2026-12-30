@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import User from '../models/User.js';
 import Showtime from '../models/Showtime.js';
 import Seat from '../models/Seat.js';
+import SeatHold from '../models/SeatHold.js';
 import Ticket from '../models/Ticket.js';
 import Booking from '../models/Booking.js';
 import BookingCombo from '../models/BookingCombo.js';
@@ -10,14 +11,23 @@ import Payment from '../models/Payment.js';
 import Customer from '../models/Customer.js';
 import {
   BookingStatus,
+  CinemaStatus,
   ComboFulfillmentStatus,
   PaymentMethod,
   PaymentStatus,
   Role,
+  RoomStatus,
   ShowtimeStatus,
   TicketStatus,
 } from '../constants/enums.js';
 import * as vnPayService from './vnpay.service.js';
+import { syncFinishedShowtimes, syncShowtimeAvailability } from './showtime.service.js';
+import { expirePendingBookings } from './booking.service.js';
+import {
+  calculateSeatsTotal,
+  getPriceBySeatType,
+  normalizeSeatSurcharges,
+} from '../utils/seatPricing.util.js';
 import ApiError from '../utils/apiError.util.js';
 
 const resolveStaffContext = async (email, requestedCinemaId = null) => {
@@ -38,9 +48,10 @@ const resolveStaffContext = async (email, requestedCinemaId = null) => {
 };
 
 export const getBranchShowtimes = async (staffEmail) => {
+  await syncFinishedShowtimes();
   const { cinemaId } = await resolveStaffContext(staffEmail);
   const filter = {
-    status: ShowtimeStatus.AVAILABLE,
+    status: { $in: [ShowtimeStatus.AVAILABLE, ShowtimeStatus.ONGOING] },
     startTime: { $gte: new Date(Date.now() - 30 * 60000) },
   };
   if (cinemaId) {
@@ -53,7 +64,12 @@ export const getBranchShowtimes = async (staffEmail) => {
     .populate('room')
     .sort({ startTime: 1 });
 
-  return showtimes.map((st) => ({
+  return showtimes
+    .filter(
+      (st) =>
+        st.cinema?.status === CinemaStatus.ACTIVE && st.room?.status === RoomStatus.ACTIVE
+    )
+    .map((st) => ({
     id: st._id.toString(),
     movieId: st.movie?._id?.toString() || null,
     movieTitle: st.movie?.title || '',
@@ -67,6 +83,8 @@ export const getBranchShowtimes = async (staffEmail) => {
     startTime: st.startTime,
     endTime: st.endTime,
     basePrice: st.basePrice,
+    seatSurcharges: normalizeSeatSurcharges(st.seatSurcharges),
+    priceBySeatType: getPriceBySeatType(st),
   }));
 };
 
@@ -205,26 +223,61 @@ export const createWalkInBooking = async (staffEmail, request, req) => {
     throw new ApiError(400, 'Vui lòng chọn suất chiếu và ít nhất 1 ghế');
   }
 
-  const showtime = await Showtime.findById(showtimeId);
+  const showtime = await Showtime.findById(showtimeId)
+    .populate('cinema', 'status')
+    .populate('room', 'status');
   if (!showtime) throw new ApiError(404, 'Không tìm thấy suất chiếu');
 
-  if (cinemaId && showtime.cinema.toString() !== cinemaId) {
+  const showtimeCinemaId = showtime.cinema?._id
+    ? showtime.cinema._id.toString()
+    : showtime.cinema.toString();
+  const showtimeRoomId = showtime.room?._id
+    ? showtime.room._id.toString()
+    : showtime.room.toString();
+
+  if (cinemaId && showtimeCinemaId !== cinemaId) {
     throw new ApiError(403, 'Suất chiếu không thuộc chi nhánh bạn đang làm việc');
   }
+  if (![ShowtimeStatus.AVAILABLE, ShowtimeStatus.ONGOING].includes(showtime.status)) {
+    throw new ApiError(409, 'Suất chiếu không còn nhận bán vé');
+  }
+  if (showtime.startTime < new Date(Date.now() - 30 * 60000)) {
+    throw new ApiError(409, 'Suất chiếu đã quá thời gian bán vé tại quầy');
+  }
+  if (
+    showtime.cinema?.status !== CinemaStatus.ACTIVE ||
+    showtime.room?.status !== RoomStatus.ACTIVE
+  ) {
+    throw new ApiError(409, 'Rạp hoặc phòng chiếu hiện đang tạm ngưng hoạt động');
+  }
 
-  const requestedSeatIds = seatIds.map(String);
-  const seats = await Seat.find({ _id: { $in: requestedSeatIds }, room: showtime.room });
+  await expirePendingBookings(showtimeId);
+
+  const requestedSeatIds = [...new Set(seatIds.map(String))];
+  const seats = await Seat.find({ _id: { $in: requestedSeatIds }, room: showtimeRoomId });
   if (seats.length !== requestedSeatIds.length) {
     throw new ApiError(400, 'Một số ghế không hợp lệ hoặc không thuộc phòng chiếu');
   }
 
-  const bookedTickets = await Ticket.find({
-    showtime: showtimeId,
-    status: { $in: [TicketStatus.CONFIRMED, TicketStatus.ISSUED, TicketStatus.USED] },
-  });
+  const [bookedTickets, activeHolds] = await Promise.all([
+    Ticket.find({
+      showtime: showtimeId,
+      status: {
+        $in: [TicketStatus.PENDING, TicketStatus.CONFIRMED, TicketStatus.ISSUED, TicketStatus.USED],
+      },
+    }),
+    SeatHold.exists({
+      showtime: showtimeId,
+      seat: { $in: requestedSeatIds },
+      expiresAt: { $gt: new Date() },
+    }),
+  ]);
   const bookedSet = new Set(bookedTickets.map((t) => t.seat.toString()));
   if (requestedSeatIds.some((id) => bookedSet.has(id))) {
-    throw new ApiError(409, 'Một số ghế đã có người đặt');
+    throw new ApiError(409, 'Một số ghế đã có người đặt hoặc đang chờ thanh toán');
+  }
+  if (activeHolds) {
+    throw new ApiError(409, 'Một số ghế đang được khách hàng giữ chỗ trực tuyến');
   }
 
   let comboTotal = 0;
@@ -254,10 +307,11 @@ export const createWalkInBooking = async (staffEmail, request, req) => {
       fullName: customerName?.trim() || 'Khách tại quầy',
       email: 'walkin@cinemax.local',
       passwordHash: 'walkin',
+      role: Role.CUSTOMER,
     });
   }
 
-  const totalAmount = showtime.basePrice * seats.length + comboTotal;
+  const totalAmount = calculateSeatsTotal(showtime, seats) + comboTotal;
   const isCash = paymentMethod === PaymentMethod.CASH;
   const fnbStatus = pendingCombos.length > 0 ? 'PENDING' : 'NONE';
 
@@ -297,6 +351,7 @@ export const createWalkInBooking = async (staffEmail, request, req) => {
       status: isCash ? TicketStatus.CONFIRMED : TicketStatus.PENDING,
     }))
   );
+  await syncShowtimeAvailability(showtime._id);
 
   const txnRef = vnPayService.getRandomNumber(8);
   await Payment.create({

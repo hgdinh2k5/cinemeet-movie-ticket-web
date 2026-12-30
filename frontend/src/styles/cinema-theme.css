@@ -1,5 +1,6 @@
 /* Cinema theme — Bootstrap 5 overrides */
 :root {
+  color-scheme: dark;
   --cinema-black: #0f0f0f;
   --cinema-dark: #161616;
   --cinema-red: #e50914;
@@ -160,7 +161,13 @@ h1, h2, h3, h4, h5, h6 {
   outline: none !important;
 }
 
-/* Styling dropdown options */
+/* Styling dropdown options globally for dark theme */
+select {
+  color-scheme: dark;
+}
+
+select option,
+select optgroup,
 .voucher-filter-select option,
 .movie-filter-select option,
 .room-filter-select option,

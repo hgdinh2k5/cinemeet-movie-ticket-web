@@ -12,8 +12,7 @@ import { buildDateRangeFilter } from '../utils/dateFilter.util.js';
 import { evictSlowStatsCache } from './dashboard.service.js';
 import ApiError from '../utils/apiError.util.js';
 
-const YOUTUBE_URL_PATTERN =
-  /^(https?:\/\/)?(www\.)?(youtube\.com\/(watch\?v=|embed\/|shorts\/)|youtu\.be\/)[\w-]{11}.*$/i;
+const VALID_MEDIA_URL_PATTERN = /^(https?:\/\/.+|\/.+)$/i;
 
 const escapeRegex = (str) => String(str).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -218,7 +217,7 @@ const validateMovieRequest = (request, isCreate) => {
     throw new ApiError(400, 'Tên phim không được để trống');
   }
   if (!request?.posterUrl || !request.posterUrl.trim()) {
-    throw new ApiError(400, 'Poster URL không được để trống');
+    throw new ApiError(400, 'Vui lòng tải lên ảnh áp phích');
   }
   if (!Array.isArray(request?.genreIds) || request.genreIds.length === 0) {
     throw new ApiError(400, 'Vui lòng chọn ít nhất một thể loại');
@@ -245,9 +244,9 @@ const validateMovieRequest = (request, isCreate) => {
   if (
     request.trailerUrl &&
     request.trailerUrl.trim() &&
-    !YOUTUBE_URL_PATTERN.test(request.trailerUrl.trim())
+    !VALID_MEDIA_URL_PATTERN.test(request.trailerUrl.trim())
   ) {
-    throw new ApiError(400, 'Trailer URL không hợp lệ. Vui lòng dùng link Youtube hợp lệ');
+    throw new ApiError(400, 'Đường dẫn video giới thiệu không hợp lệ');
   }
 };
 

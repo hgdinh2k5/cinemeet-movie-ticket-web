@@ -139,6 +139,17 @@ test('1. Security: /api/upload requires ADMIN and rejects non-image files', asyn
   form.append('file', new Blob(['not an image'], { type: 'text/plain' }), 'evil.txt');
   const badFile = await apiFetch('/api/upload', { method: 'POST', token: adminToken, body: form });
   assert.equal(badFile.status, 400);
+
+  const unauthVideo = await apiFetch('/api/upload/video', { method: 'POST' });
+  assert.equal(unauthVideo.status, 401);
+
+  const customerVideo = await apiFetch('/api/upload/video', { method: 'POST', token: customerToken });
+  assert.equal(customerVideo.status, 403);
+
+  const badVideoForm = new FormData();
+  badVideoForm.append('file', new Blob(['not a video'], { type: 'image/png' }), 'poster.png');
+  const badVideo = await apiFetch('/api/upload/video', { method: 'POST', token: adminToken, body: badVideoForm });
+  assert.equal(badVideo.status, 400);
 });
 
 test('2. Security: /api/movies/search?adminContext=true only shows ENDED movies to ADMIN', async () => {
@@ -666,4 +677,639 @@ test('16. Showtime rejects past startTime (400) and overlapping slot (409)', asy
     },
   });
   assert.equal(overlapRes.status, 409);
+});
+
+test('17. Movie create accepts uploaded video trailer URLs and rejects invalid protocols', async () => {
+  const genre = await Genre.findOne();
+  const created = await apiFetch('/api/movies', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      title: 'Phim Upload Video',
+      posterUrl: 'https://res.cloudinary.com/demo/image/upload/poster.jpg',
+      bannerUrl: 'https://res.cloudinary.com/demo/image/upload/banner.jpg',
+      trailerUrl: 'https://res.cloudinary.com/demo/video/upload/trailer.mp4',
+      duration: 115,
+      releaseDate: '2026-08-01',
+      genreIds: [genre._id.toString()],
+      status: MovieStatus.COMING_SOON,
+    },
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.data.trailerUrl, 'https://res.cloudinary.com/demo/video/upload/trailer.mp4');
+
+  const badTrailer = await apiFetch('/api/movies', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      title: 'Phim Bad Trailer',
+      posterUrl: 'https://res.cloudinary.com/demo/image/upload/poster.jpg',
+      trailerUrl: 'javascript:alert(1)',
+      duration: 115,
+      releaseDate: '2026-08-01',
+      genreIds: [genre._id.toString()],
+      status: MovieStatus.COMING_SOON,
+    },
+  });
+  assert.equal(badTrailer.status, 400);
+});
+
+test('18. Showtime rejects 0-seat room, pre-releaseDate scheduling, and non-AVAILABLE initial status', async () => {
+  const emptyRoom = await Room.create({
+    name: 'Phong 0 Ghe',
+    roomCode: 'P0',
+    seatCount: 0,
+    roomType: 'STANDARD_2D',
+    status: 'ACTIVE',
+    cinema: cinema._id,
+  });
+
+  const zeroSeatRes = await apiFetch('/api/admin/showtimes', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      movieId: movieNow._id.toString(),
+      cinemaId: cinema._id.toString(),
+      roomId: emptyRoom._id.toString(),
+      startTime: '2028-08-01T10:00+07:00',
+      basePrice: 85000,
+    },
+  });
+  assert.equal(zeroSeatRes.status, 400);
+  assert.match(zeroSeatRes.data.message, /sơ đồ ghế/i);
+
+  const genre = await Genre.findOne();
+  const futureMovie = await Movie.create({
+    title: 'Phim 2029',
+    duration: 120,
+    releaseDate: new Date('2029-05-01T00:00:00.000Z'),
+    status: MovieStatus.COMING_SOON,
+    genres: [genre._id],
+  });
+
+  const preReleaseRes = await apiFetch('/api/admin/showtimes', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      movieId: futureMovie._id.toString(),
+      cinemaId: cinema._id.toString(),
+      roomId: room._id.toString(),
+      startTime: '2029-04-15T10:00+07:00',
+      basePrice: 85000,
+    },
+  });
+  assert.equal(preReleaseRes.status, 400);
+  assert.match(preReleaseRes.data.message, /ngày khởi chiếu/i);
+
+  const badStatusRes = await apiFetch('/api/admin/showtimes', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      movieId: movieNow._id.toString(),
+      cinemaId: cinema._id.toString(),
+      roomId: room._id.toString(),
+      startTime: '2028-08-05T10:00+07:00',
+      basePrice: 85000,
+      status: 'FINISHED',
+    },
+  });
+  assert.equal(badStatusRes.status, 400);
+});
+
+test('19. Showtime auto-finishes past slots, blocks reopening FINISHED, and checks overlap when reopening CANCELLED', async () => {
+  const pastShowtime = await Showtime.create({
+    movie: movieNow._id,
+    cinema: cinema._id,
+    room: room._id,
+    startTime: new Date('2025-02-01T10:00:00.000Z'),
+    endTime: new Date('2025-02-01T12:15:00.000Z'),
+    basePrice: 85000,
+    status: 'AVAILABLE',
+  });
+
+  const ongoingShowtime = await Showtime.create({
+    movie: movieNow._id,
+    cinema: cinema._id,
+    room: room._id,
+    startTime: new Date(Date.now() - 20 * 60000),
+    endTime: new Date(Date.now() + 90 * 60000),
+    basePrice: 85000,
+    status: 'AVAILABLE',
+  });
+
+  const listRes = await apiFetch('/api/admin/showtimes', {
+    token: adminToken,
+  });
+  assert.equal(listRes.status, 200);
+  const synced = listRes.data.find((s) => s.id === pastShowtime._id.toString());
+  assert.equal(synced.status, 'FINISHED');
+  const syncedOngoing = listRes.data.find((s) => s.id === ongoingShowtime._id.toString());
+  assert.equal(syncedOngoing.status, 'ONGOING');
+
+  // Cannot revert ONGOING back to AVAILABLE
+  const revertOngoing = await apiFetch(`/api/admin/showtimes/${ongoingShowtime._id}`, {
+    method: 'PUT',
+    token: adminToken,
+    body: {
+      movieId: movieNow._id.toString(),
+      cinemaId: cinema._id.toString(),
+      roomId: room._id.toString(),
+      startTime: ongoingShowtime.startTime.toISOString(),
+      basePrice: 85000,
+      status: 'AVAILABLE',
+    },
+  });
+  assert.equal(revertOngoing.status, 400);
+
+  const reopenFinished = await apiFetch(`/api/admin/showtimes/${pastShowtime._id}`, {
+    method: 'PUT',
+    token: adminToken,
+    body: {
+      movieId: movieNow._id.toString(),
+      cinemaId: cinema._id.toString(),
+      roomId: room._id.toString(),
+      startTime: '2025-02-01T17:00+07:00',
+      basePrice: 85000,
+      status: 'AVAILABLE',
+    },
+  });
+  assert.equal(reopenFinished.status, 400);
+
+  // Create showtime A, cancel it, create overlapping showtime B, then try reopening A -> 409
+  const stA = await apiFetch('/api/admin/showtimes', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      movieId: movieNow._id.toString(),
+      cinemaId: cinema._id.toString(),
+      roomId: room._id.toString(),
+      startTime: '2028-09-01T10:00+07:00',
+      basePrice: 85000,
+    },
+  });
+  assert.equal(stA.status, 201);
+
+  const cancelA = await apiFetch(`/api/admin/showtimes/${stA.data.id}`, {
+    method: 'PUT',
+    token: adminToken,
+    body: {
+      movieId: movieNow._id.toString(),
+      cinemaId: cinema._id.toString(),
+      roomId: room._id.toString(),
+      startTime: '2028-09-01T10:00+07:00',
+      basePrice: 85000,
+      status: 'CANCELLED',
+    },
+  });
+  assert.equal(cancelA.status, 200);
+
+  const stB = await apiFetch('/api/admin/showtimes', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      movieId: movieNow._id.toString(),
+      cinemaId: cinema._id.toString(),
+      roomId: room._id.toString(),
+      startTime: '2028-09-01T10:30+07:00',
+      basePrice: 85000,
+    },
+  });
+  assert.equal(stB.status, 201);
+
+  const reopenConflict = await apiFetch(`/api/admin/showtimes/${stA.data.id}`, {
+    method: 'PUT',
+    token: adminToken,
+    body: {
+      movieId: movieNow._id.toString(),
+      cinemaId: cinema._id.toString(),
+      roomId: room._id.toString(),
+      startTime: '2028-09-01T10:00+07:00',
+      basePrice: 85000,
+      status: 'AVAILABLE',
+    },
+  });
+  assert.equal(reopenConflict.status, 409);
+});
+
+test('20. Cancelling a showtime releases SeatHold, cancels PENDING bookings, and notifies CONFIRMED customers', async () => {
+  const { default: SeatHold } = await import('../src/models/SeatHold.js');
+  const { default: Notification } = await import('../src/models/Notification.js');
+
+  const stRes = await apiFetch('/api/admin/showtimes', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      movieId: movieNow._id.toString(),
+      cinemaId: cinema._id.toString(),
+      roomId: room._id.toString(),
+      startTime: '2028-10-01T14:00+07:00',
+      basePrice: 90000,
+    },
+  });
+  assert.equal(stRes.status, 201);
+  const stId = stRes.data.id;
+
+  const pendingBooking = await Booking.create({
+    customer: customerUser._id,
+    showtime: stId,
+    totalAmount: 90000,
+    status: BookingStatus.PENDING,
+  });
+  const confirmedBooking = await Booking.create({
+    customer: customerUser._id,
+    showtime: stId,
+    totalAmount: 90000,
+    status: BookingStatus.CONFIRMED,
+  });
+  await Ticket.create({
+    ticketCode: 'TK-PEND-CANCEL',
+    booking: pendingBooking._id,
+    customer: customerUser._id,
+    showtime: stId,
+    seat: seatA1._id,
+    status: TicketStatus.PENDING,
+  });
+  await SeatHold.create({
+    showtime: stId,
+    seat: seatA2._id,
+    customer: customerUser._id,
+    expiresAt: new Date(Date.now() + 10 * 60000),
+  });
+
+  const delRes = await apiFetch(`/api/admin/showtimes/${stId}`, {
+    method: 'DELETE',
+    token: adminToken,
+  });
+  assert.equal(delRes.status, 204);
+
+  const [updatedSt, updatedPending, remainingHolds, notifs] = await Promise.all([
+    Showtime.findById(stId),
+    Booking.findById(pendingBooking._id),
+    SeatHold.countDocuments({ showtime: stId }),
+    Notification.find({ user: customerUser._id, type: 'SHOWTIME_CHANGED' }),
+  ]);
+  assert.equal(updatedSt.status, 'CANCELLED');
+  assert.equal(updatedPending.status, BookingStatus.CANCELLED);
+  assert.equal(remainingHolds, 0);
+  assert.equal(notifs.length >= 1, true);
+  assert.ok(confirmedBooking);
+});
+
+test('21. POS blocks held/cancelled seats and auto-marks showtime SOLD_OUT when room fills', async () => {
+  const { default: SeatHold } = await import('../src/models/SeatHold.js');
+  const posRoom = await Room.create({
+    name: 'Phong POS 2 Ghe',
+    roomCode: 'POS2',
+    seatCount: 2,
+    roomType: 'STANDARD_2D',
+    status: 'ACTIVE',
+    cinema: cinema._id,
+  });
+  const [pSeat1, pSeat2] = await Seat.create([
+    { room: posRoom._id, rowLabel: 'A', columnNumber: 1, seatType: 'STANDARD', status: 'AVAILABLE' },
+    { room: posRoom._id, rowLabel: 'A', columnNumber: 2, seatType: 'STANDARD', status: 'AVAILABLE' },
+  ]);
+
+  const stRes = await apiFetch('/api/admin/showtimes', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      movieId: movieNow._id.toString(),
+      cinemaId: cinema._id.toString(),
+      roomId: posRoom._id.toString(),
+      startTime: '2028-11-01T14:00+07:00',
+      basePrice: 80000,
+    },
+  });
+  assert.equal(stRes.status, 201);
+  const stId = stRes.data.id;
+
+  // Hold seat 1 online -> POS must reject selling seat 1 (409)
+  await SeatHold.create({
+    showtime: stId,
+    seat: pSeat1._id,
+    customer: customerUser._id,
+    expiresAt: new Date(Date.now() + 10 * 60000),
+  });
+
+  const heldAttempt = await apiFetch('/api/staff/pos/walk-in-booking', {
+    method: 'POST',
+    token: adminToken,
+    body: { showtimeId: stId, seatIds: [pSeat1._id.toString()], paymentMethod: 'CASH' },
+  });
+  assert.equal(heldAttempt.status, 409);
+
+  // Release hold & sell both seats via POS -> showtime auto-flips to SOLD_OUT
+  await SeatHold.deleteMany({ showtime: stId });
+  const sellAll = await apiFetch('/api/staff/pos/walk-in-booking', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      showtimeId: stId,
+      seatIds: [pSeat1._id.toString(), pSeat2._id.toString()],
+      paymentMethod: 'CASH',
+    },
+  });
+  assert.equal(sellAll.status, 201);
+
+  const updatedSt = await Showtime.findById(stId);
+  assert.equal(updatedSt.status, 'SOLD_OUT');
+});
+
+test('22. Room and Cinema block maintenance/closed status when active future showtimes exist', async () => {
+  const activeRoom = await Room.create({
+    name: 'Phong Co Lich Tuong Lai',
+    roomCode: 'FUT1',
+    seatCount: 1,
+    roomType: 'STANDARD_2D',
+    status: 'ACTIVE',
+    cinema: cinema._id,
+  });
+  await Seat.create({
+    room: activeRoom._id,
+    rowLabel: 'A',
+    columnNumber: 1,
+    seatType: 'STANDARD',
+    status: 'AVAILABLE',
+  });
+
+  const stRes = await apiFetch('/api/admin/showtimes', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      movieId: movieNow._id.toString(),
+      cinemaId: cinema._id.toString(),
+      roomId: activeRoom._id.toString(),
+      startTime: '2028-12-01T14:00+07:00',
+      basePrice: 80000,
+    },
+  });
+  assert.equal(stRes.status, 201);
+
+  const roomMaint = await apiFetch(`/api/admin/rooms/${activeRoom._id}`, {
+    method: 'PUT',
+    token: adminToken,
+    body: {
+      cinemaId: cinema._id.toString(),
+      name: 'Phong Co Lich Tuong Lai',
+      layoutPreset: 'STANDARD_8X10',
+      roomType: 'STANDARD_2D',
+      status: 'MAINTENANCE',
+    },
+  });
+  assert.equal(roomMaint.status, 400);
+
+  const cinemaClose = await apiFetch(`/api/admin/cinemas/${cinema._id}`, {
+    method: 'PUT',
+    token: adminToken,
+    body: {
+      name: cinema.name,
+      city: cinema.city,
+      address: cinema.address,
+      status: 'CLOSED',
+    },
+  });
+  assert.equal(cinemaClose.status, 400);
+});
+
+test('23. Seat surcharges (STANDARD +0, VIP +20k, COUPLE +40k) calculate accurately in seats API and POS', async () => {
+  const mixRoom = await Room.create({
+    name: 'Phong Mix Loai Ghe',
+    roomCode: 'MIX1',
+    seatCount: 3,
+    roomType: 'STANDARD_2D',
+    status: 'ACTIVE',
+    cinema: cinema._id,
+  });
+  const [sStd, sVip, sCouple] = await Seat.create([
+    { room: mixRoom._id, rowLabel: 'A', columnNumber: 1, seatType: 'STANDARD', status: 'AVAILABLE' },
+    { room: mixRoom._id, rowLabel: 'B', columnNumber: 1, seatType: 'VIP', status: 'AVAILABLE' },
+    { room: mixRoom._id, rowLabel: 'C', columnNumber: 1, seatType: 'COUPLE', status: 'AVAILABLE' },
+  ]);
+
+  const stRes = await apiFetch('/api/admin/showtimes', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      movieId: movieNow._id.toString(),
+      cinemaId: cinema._id.toString(),
+      roomId: mixRoom._id.toString(),
+      startTime: '2029-01-10T14:00+07:00',
+      basePrice: 80000,
+    },
+  });
+  assert.equal(stRes.status, 201);
+  assert.deepEqual(stRes.data.priceBySeatType, {
+    STANDARD: 80000,
+    VIP: 100000,
+    COUPLE: 120000,
+  });
+
+  const seatsRes = await apiFetch(`/api/bookings/showtimes/${stRes.data.id}/seats`, {
+    token: customerToken,
+  });
+  assert.equal(seatsRes.status, 200);
+  const priceMap = Object.fromEntries(seatsRes.data.seats.map((s) => [s.seatType, s.price]));
+  assert.equal(priceMap.STANDARD, 80000);
+  assert.equal(priceMap.VIP, 100000);
+  assert.equal(priceMap.COUPLE, 120000);
+
+  // POS booking 1 STANDARD (80k) + 1 VIP (100k) + 1 COUPLE (120k) = 300,000đ
+  const posRes = await apiFetch('/api/staff/pos/walk-in-booking', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      showtimeId: stRes.data.id,
+      seatIds: [sStd._id.toString(), sVip._id.toString(), sCouple._id.toString()],
+      paymentMethod: 'CASH',
+    },
+  });
+  assert.equal(posRes.status, 201);
+  assert.equal(posRes.data.totalAmount, 300000);
+});
+
+test('24. Operating hours (Option B): blocks startTime in 00:00-07:59, allows 23:30 late showtime, next-slot skips 00:xx', async () => {
+  const afterMidnight = await apiFetch('/api/admin/showtimes', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      movieId: movieNow._id.toString(),
+      cinemaId: cinema._id.toString(),
+      roomId: room._id.toString(),
+      startTime: '2029-02-01T00:30+07:00',
+      basePrice: 85000,
+    },
+  });
+  assert.equal(afterMidnight.status, 400);
+  assert.match(afterMidnight.data.message, /00:00/);
+
+  const earlyMorning = await apiFetch('/api/admin/showtimes', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      movieId: movieNow._id.toString(),
+      cinemaId: cinema._id.toString(),
+      roomId: room._id.toString(),
+      startTime: '2029-02-01T07:55+07:00',
+      basePrice: 85000,
+    },
+  });
+  assert.equal(earlyMorning.status, 400);
+
+  // 23:30 start (ends 01:45 next day) MUST be allowed under Option B
+  const lateNight = await apiFetch('/api/admin/showtimes', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      movieId: movieNow._id.toString(),
+      cinemaId: cinema._id.toString(),
+      roomId: room._id.toString(),
+      startTime: '2029-02-01T23:30+07:00',
+      basePrice: 95000,
+    },
+  });
+  assert.equal(lateNight.status, 201);
+});
+
+test('25. Bulk showtime preview, create (skipping conflicts/00:00-07:59), and clone day', async () => {
+  const bulkRoom = await Room.create({
+    name: 'Phong Bulk Test',
+    roomCode: 'BLK1',
+    seatCount: 2,
+    roomType: 'STANDARD_2D',
+    status: 'ACTIVE',
+    cinema: cinema._id,
+  });
+  await Seat.create([
+    { room: bulkRoom._id, rowLabel: 'A', columnNumber: 1, seatType: 'STANDARD', status: 'AVAILABLE' },
+    { room: bulkRoom._id, rowLabel: 'A', columnNumber: 2, seatType: 'VIP', status: 'AVAILABLE' },
+  ]);
+
+  // Preview 2 days x [02:00 (invalid < 08:00), 10:00 (valid), 11:00 (intra-batch conflict), 14:00 (valid)]
+  const previewRes = await apiFetch('/api/admin/showtimes/bulk/preview', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      movieId: movieNow._id.toString(),
+      cinemaId: cinema._id.toString(),
+      roomIds: [bulkRoom._id.toString()],
+      fromDate: '2029-03-01',
+      toDate: '2029-03-02',
+      mode: 'TIMES',
+      startTimes: ['02:00', '10:00', '11:00', '14:00'],
+      basePrice: 90000,
+      seatSurcharges: { STANDARD: 0, VIP: 25000, COUPLE: 45000 },
+    },
+  });
+  assert.equal(previewRes.status, 200);
+  assert.equal(previewRes.data.summary.total, 8);
+  assert.equal(previewRes.data.summary.valid, 4); // 10:00 & 14:00 across 2 days
+  assert.equal(previewRes.data.summary.skipped, 4); // 02:00 & 11:00 across 2 days
+
+  // Create bulk
+  const createRes = await apiFetch('/api/admin/showtimes/bulk', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      movieId: movieNow._id.toString(),
+      cinemaId: cinema._id.toString(),
+      roomIds: [bulkRoom._id.toString()],
+      fromDate: '2029-03-01',
+      toDate: '2029-03-02',
+      mode: 'TIMES',
+      startTimes: ['02:00', '10:00', '11:00', '14:00'],
+      basePrice: 90000,
+      seatSurcharges: { STANDARD: 0, VIP: 25000, COUPLE: 45000 },
+      skipConflicts: true,
+    },
+  });
+  assert.equal(createRes.status, 201);
+  assert.equal(createRes.data.createdCount, 4);
+  assert.equal(createRes.data.skippedCount, 4);
+
+  // Clone from 2029-03-01 to 2029-03-03..2029-03-04 (2 showtimes x 2 days = 4 created)
+  const cloneRes = await apiFetch('/api/admin/showtimes/bulk/clone', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      cinemaId: cinema._id.toString(),
+      roomIds: [bulkRoom._id.toString()],
+      sourceDate: '2029-03-01',
+      targetFromDate: '2029-03-03',
+      targetToDate: '2029-03-04',
+      dryRun: false,
+    },
+  });
+  assert.equal(cloneRes.status, 201);
+  assert.equal(cloneRes.data.createdCount, 4);
+});
+
+test('26. Showtime rounding: AUTO bulk mode auto-rounds to 15m and respects slotsPerDay + next-slot rounds to 15m', async () => {
+  const genre = await Genre.findOne();
+  const oddMovie = await Movie.create({
+    title: 'Phim 94 Phut',
+    duration: 94,
+    releaseDate: new Date('2026-01-01T00:00:00.000Z'),
+    status: MovieStatus.NOW_SHOWING,
+    genres: [genre._id],
+  });
+  const roundRoom = await Room.create({
+    name: 'Phong Round',
+    roomCode: 'RND1',
+    seatCount: 2,
+    roomType: 'STANDARD_2D',
+    status: 'ACTIVE',
+    cinema: cinema._id,
+  });
+  await Seat.create([
+    { room: roundRoom._id, rowLabel: 'A', columnNumber: 1, seatType: 'STANDARD', status: 'AVAILABLE' },
+    { room: roundRoom._id, rowLabel: 'A', columnNumber: 2, seatType: 'VIP', status: 'AVAILABLE' },
+  ]);
+
+  // 94m + 15m = 109m, auto-rounds to :00/:15/:30/:45, limited to 5 slots/day
+  const preview5Slots = await apiFetch('/api/admin/showtimes/bulk/preview', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      movieId: oddMovie._id.toString(),
+      cinemaId: cinema._id.toString(),
+      roomIds: [roundRoom._id.toString()],
+      fromDate: '2029-04-01',
+      toDate: '2029-04-01',
+      mode: 'AUTO',
+      firstStartTime: '09:30',
+      lastStartTime: '23:30',
+      gapMinutes: 15,
+      slotsPerDay: 5,
+      basePrice: 90000,
+    },
+  });
+  assert.equal(preview5Slots.status, 200);
+  const times5 = preview5Slots.data.validItems.map((i) =>
+    new Date(new Date(i.startTime).getTime() + 7 * 3600000).toISOString().slice(11, 16)
+  );
+  assert.deepEqual(times5, ['09:30', '11:30', '13:30', '15:30', '17:30']);
+
+  // Create the 09:30 slot (ends 11:19), then check next-slot returns 11:30 (auto 15m rounding)
+  const st0930 = await apiFetch('/api/admin/showtimes', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      movieId: oddMovie._id.toString(),
+      cinemaId: cinema._id.toString(),
+      roomId: roundRoom._id.toString(),
+      startTime: '2029-04-02T09:30+07:00',
+      basePrice: 90000,
+    },
+  });
+  assert.equal(st0930.status, 201);
+
+  const nextSlot = await apiFetch(
+    `/api/admin/showtimes/next-slot?roomId=${roundRoom._id}&date=2029-04-02&movieId=${oddMovie._id}`,
+    { token: adminToken }
+  );
+  assert.equal(nextSlot.status, 200);
+  const nextVn = new Date(new Date(nextSlot.data.suggestedStartTime).getTime() + 7 * 3600000);
+  assert.equal(nextVn.toISOString().slice(11, 16), '11:30');
+  assert.equal(nextVn.getUTCSeconds(), 0);
 });

@@ -23,6 +23,7 @@ import {
 import * as realtimePublisher from './cineMeetRealtime.service.js';
 import * as vnPayService from './vnpay.service.js';
 import * as bookingService from './booking.service.js';
+import { getSeatPrice } from '../utils/seatPricing.util.js';
 import ApiError from '../utils/apiError.util.js';
 
 const GROUP_EXPIRATION_HOURS = 2;
@@ -348,7 +349,7 @@ export const selectSeat = async (email, groupId, seatId) => {
       member.seat = seat._id;
       member.seatHold = hold._id;
       member.status = GroupMemberStatus.UNPAID;
-      member.amount = group.showtime.basePrice;
+      member.amount = getSeatPrice(group.showtime, seat.seatType);
       await member.save({ session });
       if (oldHoldId && oldHoldId.toString() !== hold._id.toString()) {
         await SeatHold.deleteOne({ _id: oldHoldId, customer: customer._id, groupBookingSession: group._id }).session(session);

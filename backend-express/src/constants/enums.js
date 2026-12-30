@@ -207,6 +207,7 @@ export const SeatType = Object.freeze({
 
 export const ShowtimeStatus = Object.freeze({
   AVAILABLE: 'AVAILABLE',
+  ONGOING: 'ONGOING',
   SOLD_OUT: 'SOLD_OUT',
   CANCELLED: 'CANCELLED',
   FINISHED: 'FINISHED',

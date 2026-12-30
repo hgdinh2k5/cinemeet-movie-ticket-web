@@ -17,6 +17,7 @@ const addDays = (base, offset) => {
 
 export default function FilterBar({
   onFilterChange,
+  onReset,
   cinemas = [],
   showCinema = false,
   statusOptions = [],
@@ -100,6 +101,7 @@ export default function FilterBar({
     setSearchInput("");
     setDebouncedSearch("");
     setSearchParams(new URLSearchParams(), { replace: true });
+    onReset?.();
     if (!hadParams) {
       onFilterChange?.({
         search: "",

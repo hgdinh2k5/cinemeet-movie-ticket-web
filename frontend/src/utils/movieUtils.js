@@ -72,6 +72,28 @@ export function getYoutubeThumbnailUrl(url) {
   return `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`;
 }
 
+export function getTrailerMedia(url) {
+  if (!url || !url.trim()) return null;
+  const trimmed = url.trim();
+  const videoId = getYoutubeVideoId(trimmed);
+  if (videoId) {
+    return {
+      type: "youtube",
+      videoId,
+      embedUrl: `https://www.youtube.com/embed/${videoId}`,
+      autoplayUrl: `https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0`,
+      thumbnailUrl: `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`,
+    };
+  }
+  if (/^(https?:\/\/.+|\/.+)$/i.test(trimmed)) {
+    return {
+      type: "video",
+      src: trimmed,
+    };
+  }
+  return null;
+}
+
 export function getPosterUrl(posterUrl) {
   return posterUrl && posterUrl.trim() ? posterUrl.trim() : DEFAULT_POSTER;
 }
