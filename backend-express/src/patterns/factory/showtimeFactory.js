@@ -1,5 +1,6 @@
 import Showtime from '../../models/Showtime.js';
 import { ShowtimeStatus } from '../../constants/enums.js';
+import { parseVietnamDateTime } from '../../utils/dateFilter.util.js';
 
 const ROOM_BUFFER_MINUTES = 15;
 
@@ -11,7 +12,7 @@ export class DefaultShowtimeFactory {
   }
 
   updateShowtime(showtime, request, movie, cinemaId, roomId) {
-    const startTime = new Date(request.startTime);
+    const startTime = parseVietnamDateTime(request.startTime) || new Date(request.startTime);
     const endTime = new Date(
       startTime.getTime() + ((movie.duration || 0) + ROOM_BUFFER_MINUTES) * 60000
     );

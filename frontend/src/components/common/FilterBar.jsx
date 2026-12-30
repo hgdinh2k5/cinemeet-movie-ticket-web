@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import "./FilterBar.css";
 
@@ -50,7 +50,20 @@ export default function FilterBar({
     }
   }, [debouncedSearch, searchParams, setSearchParams]);
 
+  const hasMountedRef = useRef(false);
+
   useEffect(() => {
+    const hasActiveParams = Boolean(
+      debouncedSearch.trim() ||
+        cinemaId !== "ALL" ||
+        status !== "ALL" ||
+        fromDate ||
+        toDate
+    );
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      if (!hasActiveParams) return;
+    }
     onFilterChange?.({
       search: debouncedSearch.trim(),
       cinemaId,
@@ -78,9 +91,24 @@ export default function FilterBar({
   };
 
   const handleReset = () => {
+    const hadParams =
+      Boolean(debouncedSearch.trim()) ||
+      cinemaId !== "ALL" ||
+      status !== "ALL" ||
+      Boolean(fromDate) ||
+      Boolean(toDate);
     setSearchInput("");
     setDebouncedSearch("");
     setSearchParams(new URLSearchParams(), { replace: true });
+    if (!hadParams) {
+      onFilterChange?.({
+        search: "",
+        cinemaId: "ALL",
+        status: "ALL",
+        fromDate: "",
+        toDate: "",
+      });
+    }
   };
 
   return (

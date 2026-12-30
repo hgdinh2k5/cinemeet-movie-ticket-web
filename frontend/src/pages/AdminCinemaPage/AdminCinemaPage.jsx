@@ -1,6 +1,6 @@
 import { displayStatus } from "../../utils/displayLabels.js";
 import { confirmAction } from "../../utils/feedback.js";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   createAdminCinema,
   deleteAdminCinema,
@@ -41,26 +41,30 @@ export default function AdminCinemaPage() {
   const [toast, setToast] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
 
-  useEffect(() => {
-    fetchCinemas();
-  }, []);
-
-  const showToast = (message, type = "success") => {
+  const showToast = useCallback((message, type = "success") => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
-  };
+  }, []);
 
-  const fetchCinemas = async () => {
-    try {
-      setLoading(true);
-      const response = await getAdminCinemas();
-      setCinemas(response.data || []);
-    } catch (err) {
-      showToast(getApiErrorMessage(err, "Không thể tải danh sách rạp chiếu"), "error");
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        setLoading(true);
+        const response = await getAdminCinemas();
+        if (!cancelled) setCinemas(response.data || []);
+      } catch (err) {
+        if (!cancelled) {
+          showToast(getApiErrorMessage(err, "Không thể tải danh sách rạp chiếu"), "error");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [showToast]);
 
   const filteredCinemas = useMemo(() => {
     const keyword = query.trim().toLowerCase();

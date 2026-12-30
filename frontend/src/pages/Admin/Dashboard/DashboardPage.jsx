@@ -104,7 +104,7 @@ export default function DashboardPage() {
       const res = await getDashboardCharts(params);
       return res.data;
     },
-    enabled: appliedFilter.period !== "CUSTOM" || (appliedFilter.fromDate && appliedFilter.toDate),
+    enabled: appliedFilter.period !== "CUSTOM" || Boolean(appliedFilter.fromDate && appliedFilter.toDate),
   });
 
   const handleApplyFilter = (e) => {

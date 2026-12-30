@@ -199,7 +199,8 @@
   border: 1px solid rgba(16, 185, 129, 0.2);
 }
 
-.user-detail-status-badge.blocked {
+.user-detail-status-badge.blocked,
+.user-detail-status-badge.locked {
   background: rgba(239, 68, 68, 0.12);
   color: #f87171;
   border: 1px solid rgba(239, 68, 68, 0.2);

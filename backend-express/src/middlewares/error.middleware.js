@@ -11,6 +11,14 @@ export const globalErrorHandler = (err, req, res, next) => {
     });
   }
 
+  if (err.name === 'MulterError') {
+    const message =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? 'File tải lên vượt quá giới hạn 10MB'
+        : 'Lỗi tải file lên. Vui lòng kiểm tra lại file.';
+    return res.status(400).json({ message });
+  }
+
   if (err.name === 'ValidationError') {
     const firstError = Object.values(err.errors)[0];
     return res.status(400).json({

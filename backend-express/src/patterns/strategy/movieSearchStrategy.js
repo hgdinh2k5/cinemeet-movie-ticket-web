@@ -6,10 +6,14 @@ const escapeRegex = (str) => String(str).trim().replace(/[.*+?^${}()|[\]\\]/g, '
 
 export class SearchByIdStrategy {
   isApplicable(req) {
-    return Boolean(req.id && mongoose.Types.ObjectId.isValid(req.id));
+    return Boolean(req.id && String(req.id).trim());
   }
   getFilter(req) {
-    return { _id: new mongoose.Types.ObjectId(req.id) };
+    const rawId = String(req.id).trim();
+    if (!mongoose.Types.ObjectId.isValid(rawId)) {
+      return { _id: null };
+    }
+    return { _id: new mongoose.Types.ObjectId(rawId) };
   }
 }
 

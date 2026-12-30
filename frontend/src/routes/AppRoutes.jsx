@@ -44,7 +44,7 @@ const RoomManagementPage = lazy(
   () => import("../pages/Admin/RoomManagement/RoomManagementPage")
 );
 const ShowtimeManagementPage = lazy(
-  () => import("../pages/Admin/ShowtimeManagement/ShowtimeManagementPage")
+  () => import("../pages/Admin/ShowTimeManagement/ShowtimeManagementPage")
 );
 const UserManagementPage = lazy(
   () => import("../pages/Admin/CustomerManagement/CustomerManagementPage")
@@ -116,7 +116,14 @@ export default function AppRoutes() {
           }
         />
 
-        <Route path="/admin" element={<AdminLayout />}>
+        <Route
+          path="/admin"
+          element={
+            <ProtectedRoute requiredRole="ADMIN">
+              <AdminLayout />
+            </ProtectedRoute>
+          }
+        >
           <Route index element={<DashboardPage />} />
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="bookings" element={<BookingManagementPage />} />
@@ -129,7 +136,6 @@ export default function AppRoutes() {
           <Route path="users" element={<UserManagementPage />} />
           <Route path="cinemeet-reports" element={<CineMeetReportManagementPage />} />
           <Route path="combos" element={<ComboManagementPage />} />
-          <Route path="support" element={<SupportPage />} />
         </Route>
       </Routes>
     </Suspense>

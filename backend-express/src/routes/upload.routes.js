@@ -1,10 +1,10 @@
 import { Router } from 'express';
-import multer from 'multer';
 import * as uploadController from '../controllers/upload.controller.js';
+import { requireRole } from '../middlewares/auth.middleware.js';
+import { upload } from '../middlewares/upload.middleware.js';
 
 const router = Router();
-const upload = multer({ storage: multer.memoryStorage() });
 
-router.post('/', upload.single('file'), uploadController.uploadImage);
+router.post('/', requireRole('ADMIN'), upload.single('file'), uploadController.uploadImage);
 
 export default router;

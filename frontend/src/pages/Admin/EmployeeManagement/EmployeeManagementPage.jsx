@@ -1,6 +1,7 @@
 import { displayStatus } from "../../../utils/displayLabels.js";
 import { confirmAction } from "../../../utils/feedback.js";
 import { useCallback, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   changeEmployeePassword,
@@ -142,7 +143,7 @@ function EmployeeAvatar({ employee }) {
 
 export default function EmployeeManagementPage() {
   const queryClient = useQueryClient();
-  const [searchInput, setSearchInput] = useState("");
+  const [, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState("");
   const [searchType, setSearchType] = useState("all");
   const [roleFilter, setRoleFilter] = useState("ALL");
@@ -185,7 +186,6 @@ export default function EmployeeManagementPage() {
 
   const handleSharedFilterChange = useCallback((shared) => {
     setSearch(shared.search || "");
-    setSearchInput(shared.search || "");
     setCinemaFilter(shared.cinemaId || "ALL");
     setStatusFilter(shared.status || "ALL");
     setPage(0);
@@ -247,21 +247,16 @@ export default function EmployeeManagementPage() {
     queryClient.invalidateQueries({ queryKey: ["dashboard", "overview"] });
   };
 
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
-    setPage(0);
-    setSearch(searchInput);
-  };
-
   const handleResetFilters = () => {
-    setSearchInput("");
     setSearch("");
     setSearchType("all");
     setRoleFilter("ALL");
+    setCinemaFilter("ALL");
     setStatusFilter("ALL");
     setSortBy("createdAt");
     setSortDirection("desc");
     setPage(0);
+    setSearchParams(new URLSearchParams(), { replace: true });
   };
 
   const openCreateModal = () => {
@@ -422,41 +417,28 @@ export default function EmployeeManagementPage() {
         onFilterChange={handleSharedFilterChange}
         cinemas={cinemas}
         showCinema
-        statusOptions={[
-          { value: "ALL", label: "Tất cả trạng thái" },
-          { value: "ACTIVE", label: "Đang hoạt động" },
-          { value: "LOCKED", label: "Đã khóa" },
-        ]}
+        statusOptions={STATUS_OPTIONS}
         showStatus
         showDateRange={false}
-        searchPlaceholder="Tìm theo tên, email hoặc số điện thoại..."
+        searchPlaceholder={searchPlaceholder}
       />
 
       <div className="employee-toolbar">
-        <form className="employee-search" onSubmit={handleSearchSubmit}>
-          <select
-            value={searchType}
-            onChange={(e) => setSearchType(e.target.value)}
-            className="employee-filter-select employee-search-type"
-            aria-label="Loại tìm kiếm"
-          >
-            {SEARCH_TYPE_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          <input
-            type="text"
-            placeholder={searchPlaceholder}
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            className="employee-search-input"
-          />
-          <button type="submit" className="employee-search-btn">
-            Tìm
-          </button>
-        </form>
+        <select
+          value={searchType}
+          onChange={(e) => {
+            setSearchType(e.target.value);
+            setPage(0);
+          }}
+          className="employee-filter-select employee-search-type"
+          aria-label="Loại tìm kiếm"
+        >
+          {SEARCH_TYPE_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
 
         <select
           value={roleFilter}
@@ -469,22 +451,6 @@ export default function EmployeeManagementPage() {
         >
           <option value="ALL">Tất cả vai trò</option>
           {ROLE_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-
-        <select
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value);
-            setPage(0);
-          }}
-          className="employee-filter-select"
-          aria-label="Lọc trạng thái"
-        >
-          {STATUS_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>
               {opt.label}
             </option>

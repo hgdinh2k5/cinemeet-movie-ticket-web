@@ -80,11 +80,20 @@ function toDateTimeInputValue(value) {
   return shifted.toISOString().slice(0, 16);
 }
 
+function toVietnamIso(value) {
+  if (!value) return "";
+  const raw = String(value).trim();
+  if (!raw) return "";
+  if (/(Z|[+-]\d{2}:\d{2})$/i.test(raw)) return raw;
+  return `${raw}+07:00`;
+}
+
 function formatDateTime(value) {
   if (!value) return "—";
   return new Intl.DateTimeFormat("vi-VN", {
     dateStyle: "short",
     timeStyle: "short",
+    timeZone: "Asia/Ho_Chi_Minh",
   }).format(new Date(value));
 }
 
@@ -122,36 +131,6 @@ export default function ShowtimeManagementPage() {
     setTimeout(() => setToast(null), 3000);
   }, []);
 
-  const fetchLookups = useCallback(async () => {
-    try {
-      const [cinemaResponse, roomResponse, movieResponse] = await Promise.all([
-        getAdminCinemas(),
-        getAdminRooms(),
-        getAdminMovies({ page: 0, size: 200, sortDirection: "desc" }),
-      ]);
-
-      const cinemaList = cinemaResponse.data || [];
-      const roomList = roomResponse.data || [];
-      const movieList = (movieResponse.data?.content || []).filter((movie) => movie.status !== "ENDED");
-
-      setCinemas(cinemaList);
-      setRooms(roomList);
-      setMovies(movieList);
-      setForm((current) => ({
-        ...current,
-        ...(current.cinemaId ? {} : buildCreateForm({
-          movies: movieList,
-          cinemas: cinemaList,
-          rooms: roomList,
-          preferredCinemaId: filters.cinemaId,
-        })),
-      }));
-    } catch (err) {
-      console.error("Không thể tải dữ liệu nền cho lịch chiếu:", err);
-      showToast("Không thể tải dữ liệu phim, rạp hoặc phòng", "error");
-    }
-  }, [filters.cinemaId, showToast]);
-
   const fetchShowtimes = useCallback(async () => {
     try {
       setLoading(true);
@@ -175,17 +154,116 @@ export default function ShowtimeManagementPage() {
   }, [filters, showToast]);
 
   useEffect(() => {
-    fetchLookups();
-  }, [fetchLookups]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const [cinemaResponse, roomResponse, movieResponse] = await Promise.all([
+          getAdminCinemas(),
+          getAdminRooms(),
+          getAdminMovies({ page: 0, size: 200, sortDirection: "desc" }),
+        ]);
+        if (cancelled) return;
+
+        const cinemaList = cinemaResponse.data || [];
+        const roomList = roomResponse.data || [];
+        const movieList = (movieResponse.data?.content || []).filter((movie) => movie.status !== "ENDED");
+
+        setCinemas(cinemaList);
+        setRooms(roomList);
+        setMovies(movieList);
+        setForm((current) => ({
+          ...current,
+          ...(current.cinemaId
+            ? {}
+            : buildCreateForm({
+                movies: movieList,
+                cinemas: cinemaList,
+                rooms: roomList,
+                preferredCinemaId: "ALL",
+              })),
+        }));
+      } catch (err) {
+        if (!cancelled) {
+          console.error("Không thể tải dữ liệu nền cho lịch chiếu:", err);
+          showToast("Không thể tải dữ liệu phim, rạp hoặc phòng", "error");
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [showToast]);
 
   useEffect(() => {
-    fetchShowtimes();
-  }, [fetchShowtimes]);
+    let cancelled = false;
+    (async () => {
+      try {
+        setLoading(true);
+        const params = {};
+        if (filters.movieId !== "ALL") params.movieId = filters.movieId;
+        if (filters.cinemaId !== "ALL") params.cinemaId = filters.cinemaId;
+        if (filters.roomId !== "ALL") params.roomId = filters.roomId;
+        if (filters.fromDate) params.fromDate = filters.fromDate;
+        if (filters.toDate) params.toDate = filters.toDate;
+        if (filters.search) params.search = filters.search;
+        if (filters.status !== "ALL") params.status = filters.status;
+
+        const response = await getAdminShowtimes(params);
+        if (!cancelled) setShowtimes(response.data || []);
+      } catch (err) {
+        if (!cancelled) {
+          console.error("Không thể tải danh sách lịch chiếu:", err);
+          showToast("Không thể tải danh sách lịch chiếu", "error");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [filters, showToast]);
 
   const formRooms = useMemo(() => {
     if (!form.cinemaId) return [];
-    return rooms.filter((room) => getRoomCinemaId(room) === String(form.cinemaId) && isActiveRoom(room));
-  }, [form.cinemaId, rooms]);
+    const active = rooms.filter(
+      (room) => getRoomCinemaId(room) === String(form.cinemaId) && isActiveRoom(room)
+    );
+    if (
+      editingShowtime?.roomId &&
+      String(editingShowtime.cinemaId) === String(form.cinemaId) &&
+      !active.some((r) => String(r.id) === String(editingShowtime.roomId))
+    ) {
+      const existing = rooms.find((r) => String(r.id) === String(editingShowtime.roomId));
+      if (existing) return [existing, ...active];
+      return [
+        {
+          id: editingShowtime.roomId,
+          roomCode: editingShowtime.roomCode || "",
+          name: editingShowtime.roomName || "Phòng hiện tại",
+        },
+        ...active,
+      ];
+    }
+    return active;
+  }, [form.cinemaId, rooms, editingShowtime]);
+
+  const modalMovies = useMemo(() => {
+    if (
+      editingShowtime?.movieId &&
+      !movies.some((m) => String(m.id) === String(editingShowtime.movieId))
+    ) {
+      return [
+        {
+          id: editingShowtime.movieId,
+          title: editingShowtime.movieTitle || "Phim hiện tại",
+          duration: editingShowtime.movieDuration || 0,
+        },
+        ...movies,
+      ];
+    }
+    return movies;
+  }, [movies, editingShowtime]);
 
   const filterRooms = useMemo(() => {
     if (filters.cinemaId === "ALL") return rooms;
@@ -193,13 +271,14 @@ export default function ShowtimeManagementPage() {
   }, [filters.cinemaId, rooms]);
 
   const selectedMovie = useMemo(
-    () => movies.find((movie) => String(movie.id) === String(form.movieId)),
-    [form.movieId, movies]
+    () => modalMovies.find((movie) => String(movie.id) === String(form.movieId)),
+    [form.movieId, modalMovies]
   );
 
   const previewEndTime = useMemo(() => {
     if (!form.startTime || !selectedMovie?.duration) return "";
-    const endTime = new Date(form.startTime);
+    const endTime = new Date(toVietnamIso(form.startTime));
+    if (Number.isNaN(endTime.getTime())) return "";
     endTime.setMinutes(endTime.getMinutes() + selectedMovie.duration + 15);
     return `${formatDateTime(endTime.toISOString())} (đã +15p dọn phòng)`;
   }, [form.startTime, selectedMovie]);
@@ -341,7 +420,7 @@ export default function ShowtimeManagementPage() {
       movieId: form.movieId,
       cinemaId: form.cinemaId,
       roomId: form.roomId,
-      startTime: form.startTime,
+      startTime: toVietnamIso(form.startTime),
       basePrice: Number(form.basePrice),
       status: form.status,
     };
@@ -534,10 +613,10 @@ export default function ShowtimeManagementPage() {
                   required
                 >
                   <option value="">Chọn phim</option>
-                  {movies.length === 0 ? (
+                  {modalMovies.length === 0 ? (
                     <option value="" disabled>Không có phim đang chiếu/sắp chiếu</option>
                   ) : null}
-                  {movies.map((movie) => (
+                  {modalMovies.map((movie) => (
                     <option key={movie.id} value={movie.id}>
                       {movie.title} ({movie.duration} phút)
                     </option>
@@ -660,7 +739,11 @@ export default function ShowtimeManagementPage() {
                 <button
                   className="btn-showtime-submit"
                   type="submit"
-                  disabled={saving || movies.length === 0 || cinemas.length === 0 || formRooms.length === 0}
+                  disabled={
+                    saving ||
+                    (!editingShowtime &&
+                      (modalMovies.length === 0 || cinemas.length === 0 || formRooms.length === 0))
+                  }
                 >
                   {saving ? "Đang lưu..." : editingShowtime ? "Lưu thay đổi" : "Tạo lịch chiếu"}
                 </button>

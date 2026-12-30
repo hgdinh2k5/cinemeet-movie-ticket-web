@@ -2,7 +2,7 @@ import * as movieService from '../services/movie.service.js';
 
 export const searchMovies = async (req, res, next) => {
   try {
-    const result = await movieService.searchMovies(req.query);
+    const result = await movieService.searchMovies(req.query, req.user);
     res.json(result);
   } catch (error) {
     next(error);
