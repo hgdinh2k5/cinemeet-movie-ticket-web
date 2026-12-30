@@ -12,7 +12,7 @@ vi.mock("../../../services/cinemeetService", () => ({
   getGroupSeats: vi.fn(), getCineMeetShowtimes: vi.fn(), createMovieInvitation: vi.fn(),
   cancelMovieInvitation: vi.fn(), selectGroupSeat: vi.fn(), sendMatchMessage: vi.fn(),
   acceptMovieInvitation: vi.fn(), rejectMovieInvitation: vi.fn(),
-  getGroupVNPayUrl: vi.fn(), cancelCineMeetGroup: vi.fn(),
+  resetGroupSeats: vi.fn(), getGroupVNPayUrl: vi.fn(), cancelCineMeetGroup: vi.fn(),
 }));
 vi.mock("../../../services/cineMeetRealtime", () => ({ cineMeetRealtime: {
   subscribe: vi.fn((destination, handler) => {
@@ -30,7 +30,7 @@ const seatId = "64b000000000000000000005";
 const match = { matchId, peer: { customerId: peerId, name: "Peer" } };
 
 beforeEach(() => {
-  localStorage.setItem("user", JSON.stringify({ id: userId }));
+  sessionStorage.setItem("user", JSON.stringify({ id: userId }));
   service.getMatchMessages.mockResolvedValue({ data: [] });
   service.getMatchInvitations.mockResolvedValue({ data: [] });
   service.getCineMeetGroupForMatch.mockResolvedValue({ data: null });
@@ -45,6 +45,7 @@ afterEach(() => {
   vi.clearAllMocks();
   subscriptionHandlers.clear();
   localStorage.clear();
+  sessionStorage.clear();
 });
 
 it("sends the selected showtime ObjectId without number conversion", async () => {
@@ -54,7 +55,7 @@ it("sends the selected showtime ObjectId without number conversion", async () =>
     movieTitle: "Test movie", cinemaName: "Test cinema", startTime: new Date(Date.now() + 3600000).toISOString() }] });
   render(<ChatPanel match={match} onClose={() => {}} />);
   await userEvent.click(screen.getByRole("button", { name: "Rủ đi xem phim" }));
-  await userEvent.click(await screen.findByRole("button", { name: "Gửi lời mời" }));
+  await userEvent.click(await screen.findByTestId("cinemeet-invitation-submit"));
   await waitFor(() => expect(service.createMovieInvitation).toHaveBeenCalledWith(matchId, showtimeId, movieId));
 });
 
@@ -73,9 +74,10 @@ it("passes the selected seat ObjectId unchanged", async () => {
       { customerId: peerId, seatId: null, status: "UNPAID" }] } });
   service.getGroupSeats.mockResolvedValue({ data: { availableSeats: [
     { id: seatId, label: "A1", available: true, seatType: "STANDARD" },
+    { id: "64b000000000000000000099", label: "A2", available: true, seatType: "STANDARD" },
   ] } });
   render(<ChatPanel match={match} onClose={() => {}} />);
-  await userEvent.click(await screen.findByRole("button", { name: "A1" }));
+  await userEvent.click(await screen.findByRole("button", { name: /A1 · Chọn ghế này/ }));
   await waitFor(() => expect(service.selectGroupSeat).toHaveBeenCalledWith(groupId, seatId));
 });
 

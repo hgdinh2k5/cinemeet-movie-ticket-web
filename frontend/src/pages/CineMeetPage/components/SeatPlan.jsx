@@ -12,7 +12,7 @@ const formatDate = (value) => value ? new Date(value).toLocaleString("vi-VN", {
 const statusLabels = { WAITING: "Chọn ghế", PROCESSING: "Đang đặt vé", COMPLETED: "Đã đặt vé", CANCELLED: "Đã hủy", EXPIRED: "Đã hết hạn" };
 
 export default function SeatPlan({ group, seats, currentUserId, busy, loadingSeats, onSelect, onPay, onCancel, onRefresh, onReset }) {
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
@@ -27,16 +27,16 @@ export default function SeatPlan({ group, seats, currentUserId, busy, loadingSea
   const mine = byId.get(normalizeId(me?.seatId));
   const adjacent = Boolean(me?.seatId && companion?.seatId && areSeatsAdjacent(mine, companionSeat));
   const allowed = companionSeat ? findAdjacentSeatIds(companionSeat, seats, members) : findPairStartSeatIds(seats);
-  const canChange = active && !busy && me?.status !== "PAID" && !group.seatSelectionLocked;
+  const canChange = active && !busy && me?.status !== "PAID" && !me?.paymentPending;
   const owners = new Map(members.filter((member) => member.seatId).map((member) => [normalizeId(member.seatId), member]));
   const rows = buildSeatRows(seats);
   const columns = Math.max(0, ...rows.flatMap((row) => row.seats.map((seat) => seat.columnNumber)));
   const remaining = me?.seatHoldExpiresAt ? Math.max(0, Math.floor((new Date(me.seatHoldExpiresAt).getTime() - now) / 1000)) : null;
-  const canPay = active && adjacent && me?.status !== "PAID" && !busy && (remaining === null || remaining >= 30);
-  const hint = group.seatSelectionLocked ? "Đang có giao dịch thanh toán. Cặp ghế được giữ nguyên để hai bạn yên tâm đặt vé." :
+  const canPay = active && Boolean(me?.seatId) && me?.status !== "PAID" && !busy && (remaining === null || remaining >= 30);
+  const hint = me?.paymentPending ? "Vé của bạn đang chờ thanh toán. Bạn có thể tiếp tục giao dịch của mình." :
     adjacent ? `Hai bạn đã ngồi cạnh nhau: ${me.seatLabel} và ${companion.seatLabel}. Mỗi người thanh toán vé của mình.` :
     companion?.seatId ? `${companion.displayName || "Người đi cùng"} đã chọn ${companion.seatLabel}. Bạn cần chọn một ghế liền bên cạnh, cùng hàng và không qua lối đi.` :
-    me?.seatId ? `Bạn đã chọn ${me.seatLabel}. Đang chờ người đi cùng chọn ghế kế bên.` :
+    me?.seatId ? `Bạn đã chọn ${me.seatLabel}. Bạn có thể thanh toán vé của mình.` :
     "Một người chọn trước, người còn lại chọn ghế liền bên cạnh. Cả hai cùng thấy lựa chọn tại đây.";
   return <div className="cm-seat-plan">
     <div className="cm-plan-heading"><span className="cm-overline">BUỔI XEM CỦA HAI BẠN</span>
@@ -90,8 +90,8 @@ export default function SeatPlan({ group, seats, currentUserId, busy, loadingSea
       <div className="cm-plan-checkout"><div><span>Vé của bạn {me?.seatLabel ? `· ${me.seatLabel}` : ""}</span><strong>{formatMoney(me?.amount)}</strong></div>
         {remaining !== null && me?.seatId && me?.status !== "PAID" ? <span className="cm-hold-time">Giữ ghế {String(Math.floor(remaining / 60)).padStart(2, "0")}:{String(remaining % 60).padStart(2, "0")}</span> : null}
         <button type="button" data-testid="cinemeet-group-pay" className="cm-button cm-button-primary" disabled={!canPay} onClick={onPay}>
-          <ChatIcon name={me?.status === "PAID" ? "check" : "ticket"} />{me?.status === "PAID" ? "Bạn đã thanh toán" : "Thanh toán vé của bạn"}</button>
-        <p>{me?.status === "PAID" ? "Chờ người đi cùng hoàn tất thanh toán." : adjacent ? "Thanh toán an toàn qua VNPay." : "Chỉ thanh toán sau khi cả hai đã chọn ghế liền nhau."}</p>
+          <ChatIcon name={me?.status === "PAID" ? "check" : "ticket"} />{me?.status === "PAID" ? "Bạn đã thanh toán" : me?.paymentPending ? "Tiếp tục thanh toán" : "Thanh toán vé của bạn"}</button>
+        <p>{me?.status === "PAID" ? "Chờ người đi cùng hoàn tất thanh toán." : me?.seatId ? "Thanh toán an toàn qua VNPay." : "Chọn ghế của bạn trước khi thanh toán."}</p>
         <button type="button" className="cm-button cm-button-quiet" onClick={onCancel} disabled={busy}>Hủy buổi xem</button>
       </div>
     </> : <p className="cm-inline-empty">{group.status === "COMPLETED" ? "Vé đã sẵn sàng. Hẹn hai bạn ở rạp!" : "Buổi xem đã kết thúc. Hai bạn có thể gửi một lời mời mới."}</p>}

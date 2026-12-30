@@ -11,6 +11,7 @@ import CineMeetSeatLock from '../src/models/CineMeetSeatLock.js';
 import CineMeetPaymentAttempt from '../src/models/CineMeetPaymentAttempt.js';
 import SeatHold from '../src/models/SeatHold.js';
 import Booking from '../src/models/Booking.js';
+import Payment from '../src/models/Payment.js';
 import Ticket from '../src/models/Ticket.js';
 import Swipe from '../src/models/Swipe.js';
 import Match from '../src/models/Match.js';
@@ -24,6 +25,7 @@ import '../src/models/Cinema.js';
 import '../src/models/Movie.js';
 import '../src/models/Genre.js';
 import * as groupBooking from '../src/services/groupBooking.service.js';
+import * as bookingService from '../src/services/booking.service.js';
 import * as cineMeet from '../src/services/cineMeet.service.js';
 import * as movieDateService from '../src/services/movieDate.service.js';
 import * as showtimeService from '../src/services/showtime.service.js';
@@ -69,6 +71,7 @@ test('CineMeet transaction, invitation, swipe and batch query regressions', asyn
   const movie = objectId();
   const showtime = objectId();
   const seat = objectId();
+  const secondSeat = objectId();
   await mongoose.connection.db.collection('rooms').insertOne({ _id: room, name: 'Test room' });
   await mongoose.connection.db.collection('cinemas').insertOne({ _id: cinema, name: 'Test cinema' });
   await mongoose.connection.db.collection('movies').insertOne({ _id: movie, title: 'Test movie' });
@@ -76,6 +79,9 @@ test('CineMeet transaction, invitation, swipe and batch query regressions', asyn
     basePrice: 120000, startTime: new Date(Date.now() + 3600000), status: 'AVAILABLE' });
   await mongoose.connection.db.collection('seats').insertOne({ _id: seat, room, rowLabel: 'A',
     columnNumber: 1, status: 'AVAILABLE' });
+  await mongoose.connection.db.collection('seats').insertOne({ _id: secondSeat, room,
+    rowLabel: 'A', columnNumber: 2, status: 'AVAILABLE' });
+  await Ticket.init();
   const group = await GroupBookingSession.create({ showtime, participants: [a._id, b._id],
     status: 'WAITING', expiresAt: new Date(Date.now() + 3600000) });
   await ParticipantPayment.create([
@@ -97,47 +103,44 @@ test('CineMeet transaction, invitation, swipe and batch query regressions', asyn
   const url = await groupBooking.createVNPayUrl(paidCustomer.email, group._id.toString(),
     { headers: {}, socket: { remoteAddress: '127.0.0.1' } });
   const params = Object.fromEntries(new URL(url).searchParams);
-  const callback = signCallback({ ...params, vnp_ResponseCode: '00',
-    vnp_TransactionStatus: '00', vnp_TransactionNo: 'TEST-TXN-1' });
-  await assert.rejects(groupBooking.handleVNPayIPN(signCallback({ ...callback, vnp_Amount: '1' })),
-    /không khớp/);
-  assert.equal(await groupBooking.getVNPayReturnStatus(callback), 'PENDING');
-  assert.equal((await CineMeetPaymentAttempt.findOne({ txnRef: callback.vnp_TxnRef })).status,
-    'PENDING');
-  await Promise.all([groupBooking.handleVNPayIPN(callback), groupBooking.handleVNPayIPN(callback)]);
-  const attempt = await CineMeetPaymentAttempt.findOne({ txnRef: callback.vnp_TxnRef });
-  assert.equal(attempt.status, 'PAID');
-  assert.deepEqual(await groupBooking.getPaymentAttemptStatus(paidCustomer.email, callback.vnp_TxnRef),
-    { status: 'PAID' });
-  const otherEmail = paidCustomer._id.toString() === a._id.toString() ? b.email : a.email;
-  await assert.rejects(groupBooking.getPaymentAttemptStatus(otherEmail, callback.vnp_TxnRef),
-    /Không tìm thấy giao dịch/);
+  assert.match(params.vnp_TxnRef, /^\d{8}$/);
+  assert.equal(new URL(params.vnp_ReturnUrl).pathname, '/api/bookings/vnpay-return');
+  assert.equal(await CineMeetPaymentAttempt.countDocuments(), 0);
   assert.equal(await Booking.countDocuments({ groupBookingSession: group._id }), 1);
-  assert.equal(await Ticket.countDocuments({ showtime, seat }), 1);
-  await groupBooking.handleVNPayIPN(callback);
-  assert.equal(await Ticket.countDocuments({ showtime, seat }), 1);
-
+  assert.equal(await groupBooking.createVNPayUrl(paidCustomer.email, group._id.toString(),
+    { headers: {}, socket: { remoteAddress: '127.0.0.1' } }), url);
+  assert.equal(await Booking.countDocuments({ groupBookingSession: group._id }), 1);
   const otherCustomer = paidCustomer._id.toString() === a._id.toString() ? b : a;
-  const secondSeat = objectId();
-  await mongoose.connection.db.collection('seats').insertOne({ _id: secondSeat, room,
-    rowLabel: 'A', columnNumber: 2, status: 'AVAILABLE' });
   await groupBooking.selectSeat(otherCustomer.email, group._id.toString(), secondSeat.toString());
   const secondUrl = await groupBooking.createVNPayUrl(otherCustomer.email, group._id.toString(),
     { headers: {}, socket: { remoteAddress: '127.0.0.1' } });
+  assert.notEqual(new URL(secondUrl).searchParams.get('vnp_TxnRef'), params.vnp_TxnRef);
+  const callback = signCallback({ ...params, vnp_ResponseCode: '00',
+    vnp_TransactionStatus: '00', vnp_TransactionNo: 'TEST-TXN-1' });
+  await assert.rejects(bookingService.handleVNPayReturn(signCallback({ ...callback, vnp_Amount: '1' })),
+    /không khớp/);
+  const bookingId = await bookingService.handleVNPayReturn(callback);
+  await groupBooking.syncBookingPayment(bookingId);
+  await Promise.all([bookingService.handleVNPayReturn(callback), bookingService.handleVNPayReturn(callback)]);
+  assert.equal((await Payment.findOne({ transactionCode: params.vnp_TxnRef })).status, 'PAID');
+  assert.equal((await ParticipantPayment.findOne({ customer: paidCustomer._id, groupBookingSession: group._id })).status, 'PAID');
+  assert.equal((await ParticipantPayment.findOne({ customer: otherCustomer._id, groupBookingSession: group._id })).status, 'UNPAID');
+  assert.equal((await GroupBookingSession.findById(group._id)).status, 'PROCESSING');
+  assert.equal(await Booking.countDocuments({ groupBookingSession: group._id }), 2);
+  assert.equal(await Ticket.countDocuments({ showtime, seat, status: 'CONFIRMED' }), 1);
   await SeatHold.updateOne({ seat: secondSeat }, { $set: { expiresAt: new Date(0) } });
   await CineMeetSeatLock.updateOne({ seat: secondSeat }, { $set: { expiresAt: new Date(0) } });
   const lateCallback = signCallback({ ...Object.fromEntries(new URL(secondUrl).searchParams),
     vnp_ResponseCode: '00', vnp_TransactionStatus: '00', vnp_TransactionNo: 'TEST-TXN-2' });
-  await groupBooking.handleVNPayIPN(lateCallback);
-  assert.equal((await CineMeetPaymentAttempt.findOne({ txnRef: lateCallback.vnp_TxnRef })).status,
-    'RECONCILE');
-  assert.equal(await Ticket.countDocuments({ showtime }), 1);
+  await groupBooking.syncBookingPayment(await bookingService.handleVNPayReturn(lateCallback));
+  assert.equal((await GroupBookingSession.findById(group._id)).status, 'COMPLETED');
+  assert.equal(await Ticket.countDocuments({ showtime, status: 'CONFIRMED' }), 2);
 
   await Swipe.create({ swiper: a._id, target: b._id, direction: 'LEFT',
     swipedAt: new Date(Date.now() - 4 * 86400000) });
   await cineMeet.swipeLeft(a.email, b._id.toString());
   assert.equal(await Swipe.countDocuments({ swiper: a._id, target: b._id }), 1);
-  await assert.rejects(cineMeet.swipeRight(a.email, b._id.toString()), /tạm ẩn/);
+  assert.equal((await cineMeet.swipeRight(a.email, b._id.toString())).swipeStatus, 'RIGHT');
 
   await ProfileCard.create([
     { ownerCustomer: a._id, cineMeetEnabled: true },
@@ -285,21 +288,23 @@ test('CineMeet transaction, invitation, swipe and batch query regressions', asyn
   const cancelledGroup = await GroupBookingSession.create({ showtime,
     participants: [a._id, b._id], status: 'WAITING',
     expiresAt: new Date(Date.now() + 3600000) });
-  await ParticipantPayment.create({ customer: a._id,
-    groupBookingSession: cancelledGroup._id, amount: 120000 });
+  await ParticipantPayment.create([a, b].map(person => ({ customer: person._id,
+    groupBookingSession: cancelledGroup._id, amount: 120000 })));
   const cancelledSeat = objectId();
   await mongoose.connection.db.collection('seats').insertOne({ _id: cancelledSeat, room,
-    rowLabel: 'A', columnNumber: 3, status: 'AVAILABLE' });
+    rowLabel: 'B', columnNumber: 1, status: 'AVAILABLE' });
+  await mongoose.connection.db.collection('seats').insertOne({ _id: objectId(), room,
+    rowLabel: 'B', columnNumber: 2, status: 'AVAILABLE' });
   await groupBooking.selectSeat(a.email, cancelledGroup._id.toString(), cancelledSeat.toString());
   const cancelledUrl = await groupBooking.createVNPayUrl(a.email, cancelledGroup._id.toString(),
     { headers: {}, socket: { remoteAddress: '127.0.0.1' } });
-  await groupBooking.cancelGroup(a.email, cancelledGroup._id.toString());
   const failedCallback = signCallback({ ...Object.fromEntries(new URL(cancelledUrl).searchParams),
     vnp_ResponseCode: '24', vnp_TransactionStatus: '02' });
-  await groupBooking.handleVNPayIPN(failedCallback);
-  assert.equal((await CineMeetPaymentAttempt.findOne({ txnRef: failedCallback.vnp_TxnRef })).status,
+  await groupBooking.syncBookingPayment(await bookingService.handleVNPayReturn(failedCallback));
+  assert.equal((await Payment.findOne({ transactionCode: failedCallback.vnp_TxnRef })).status,
     'FAILED');
+  await groupBooking.cancelGroup(a.email, cancelledGroup._id.toString());
   assert.equal((await GroupBookingSession.findById(cancelledGroup._id)).status, 'CANCELLED');
-  assert.equal((await ParticipantPayment.findOne({ groupBookingSession: cancelledGroup._id })).status,
+  assert.equal((await ParticipantPayment.findOne({ groupBookingSession: cancelledGroup._id, customer: a._id })).status,
     'CANCELLED');
 });

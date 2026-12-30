@@ -3,6 +3,7 @@ import { PaymentMethod, PaymentStatus } from '../constants/enums.js';
 
 const paymentSchema = new mongoose.Schema(
   {
+    paymentUrl: { type: String, select: false },
     amount: {
       type: Number,
       required: true,

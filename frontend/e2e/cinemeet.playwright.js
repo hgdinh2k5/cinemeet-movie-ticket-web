@@ -4,11 +4,9 @@ const userId = '64b000000000000000000001';
 const profileId = '64b000000000000000000002';
 
 const mockCineMeet = async (page) => {
-  await page.context().grantPermissions(['geolocation']);
-  await page.context().setGeolocation({ latitude: 10.85, longitude: 106.77, accuracy: 50 });
   await page.addInitScript(({ userId: id }) => {
-    if (!localStorage.getItem('token')) localStorage.setItem('token', 'e2e-test-token');
-    if (!localStorage.getItem('user')) localStorage.setItem('user', JSON.stringify({ id, role: 'CUSTOMER', fullName: 'Test user' }));
+    if (!sessionStorage.getItem('token')) sessionStorage.setItem('token', 'e2e-test-token');
+    if (!sessionStorage.getItem('user')) sessionStorage.setItem('user', JSON.stringify({ id, role: 'CUSTOMER', fullName: 'Test user' }));
   }, { userId });
   await page.route((url) => url.hostname === 'localhost' && url.port === '8081' &&
     url.pathname.startsWith('/api/'), async (route) => {
@@ -29,7 +27,7 @@ const mockCineMeet = async (page) => {
 };
 
 const waitForDiscover = async (page) => {
-  await expect(page.getByTestId('cinemeet-refresh-location')).toBeVisible();
+  await expect(page.getByTestId('cinemeet-toggle')).toBeVisible();
 
 };
 
@@ -56,7 +54,7 @@ test('Profile matching does not request browser location', async ({ page }) => {
   await page.route((url) => url.hostname === 'localhost' && url.port === '8081' &&
     url.pathname === '/api/cinemeet/matches', (route) => route.fulfill({ status: 200,
     contentType: 'application/json', body: JSON.stringify([{ matchId, status: 'ACTIVE',
-      peer: { customerId: profileId, name: 'Bạn B' } }]) }));
+      peer: { customerId: '64b000000000000000000022', name: 'Bạn B' } }]) }));
   await page.route((url) => url.hostname === 'localhost' && url.port === '8081' &&
     url.pathname === '/api/cinemeet/location', (route) => {
     locationPosts++;
@@ -69,14 +67,13 @@ test('Profile matching does not request browser location', async ({ page }) => {
   expect(locationPosts).toBe(0);
 });
 
-test('missing device location pauses Discover', async ({ page }) => {
+test('Discover failure shows a retry without asking for location', async ({ page }) => {
   await mockCineMeet(page);
-  await page.route((url) => url.hostname === 'localhost' && url.port === '8081' &&
-    url.pathname === '/api/cinemeet/discover', (route) => route.fulfill({ status: 409,
-    contentType: 'application/json', body: JSON.stringify({ message: 'Thiếu vị trí Profile' }) }));
+  await page.route((url) => url.pathname === '/api/cinemeet/discover', route => route.fulfill({
+    status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'Không tải được hồ sơ' }),
+  }));
   await page.goto('/cinemeet');
-  await waitForDiscover(page);
-  await expect(page.getByText('Xác nhận địa chỉ để bắt đầu', { exact: false })).toBeVisible();
+  await expect(page.getByText('Không tải được hồ sơ', { exact: true })).toBeVisible();
   await expect(page.getByTestId(`cinemeet-profile-${profileId}`)).toHaveCount(0);
 });
 
@@ -191,7 +188,7 @@ test('two customers can match, chat, invite, choose seats and open mock payment'
       return json(route, group);
     }
     if (pathname === `/api/cinemeet/group-bookings/${groupId}/payment/vnpay-url`) {
-      return json(route, { url: 'http://127.0.0.1:5173/cinemeet/payment/result?status=success' });
+      return json(route, { url: `${new URL(page.url()).origin}/payment/result?status=success&bookingId=64b000000000000000000090&source=cinemeet` });
     }
     return route.fallback();
   });
@@ -200,51 +197,51 @@ test('two customers can match, chat, invite, choose seats and open mock payment'
   await waitForDiscover(page);
   await page.getByTestId(`cinemeet-like-${bId}`).click();
   current = 'B';
-  await page.evaluate((id) => localStorage.setItem('user', JSON.stringify({ id, role: 'CUSTOMER', fullName: 'Bạn B' })), bId);
+  await page.evaluate((id) => sessionStorage.setItem('user', JSON.stringify({ id, role: 'CUSTOMER', fullName: 'Bạn B' })), bId);
   await page.reload();
   await waitForDiscover(page);
   await page.getByTestId(`cinemeet-like-${aId}`).click();
-  await page.getByRole('button', { name: 'Chat ngay' }).click();
+  await page.getByTestId('cinemeet-match-popup').getByRole('button', { name: 'Bắt đầu trò chuyện' }).click();
   await page.getByTestId('cinemeet-message-input').fill('Chào bạn A');
   await page.getByTestId('cinemeet-message-send').click();
   await expect(page.getByText('Chào bạn A')).toBeVisible();
   await page.getByRole('button', { name: 'Đóng cuộc trò chuyện' }).click();
 
   current = 'A';
-  await page.evaluate((id) => localStorage.setItem('user', JSON.stringify({ id, role: 'CUSTOMER', fullName: 'Bạn A' })), aId);
+  await page.evaluate((id) => sessionStorage.setItem('user', JSON.stringify({ id, role: 'CUSTOMER', fullName: 'Bạn A' })), aId);
   await page.reload();
   await waitForDiscover(page);
   await page.getByTestId(`cinemeet-chat-${matchId}`).click();
   await expect(page.getByText('Chào bạn A')).toBeVisible();
   await page.getByRole('button', { name: 'Rủ đi xem phim' }).click();
-  await page.getByRole('button', { name: 'Gửi lời mời' }).click();
+  await page.getByTestId('cinemeet-invitation-submit').click();
   await expect(page.getByText('Đang chờ phản hồi')).toBeVisible();
   await page.getByRole('button', { name: 'Hủy lời mời' }).click();
   await expect(page.getByText('Đã hủy')).toBeVisible();
   await page.getByRole('button', { name: 'Rủ đi xem phim' }).click();
-  await page.getByRole('button', { name: 'Gửi lời mời' }).click();
+  await page.getByTestId('cinemeet-invitation-submit').click();
   await expect(page.getByText('Đang chờ phản hồi')).toBeVisible();
   await page.getByRole('button', { name: 'Đóng cuộc trò chuyện' }).click();
 
   current = 'B';
-  await page.evaluate((id) => localStorage.setItem('user', JSON.stringify({ id, role: 'CUSTOMER', fullName: 'Bạn B' })), bId);
+  await page.evaluate((id) => sessionStorage.setItem('user', JSON.stringify({ id, role: 'CUSTOMER', fullName: 'Bạn B' })), bId);
   await page.reload();
   await waitForDiscover(page);
   await page.getByTestId(`cinemeet-chat-${matchId}`).click();
-  await page.getByRole('button', { name: 'Đồng ý' }).click();
-  await expect(page.getByText('Nhóm xem phim')).toBeVisible();
-  await page.getByRole('button', { name: 'A2' }).click();
-  await expect(page.getByText(/Bạn - Ghế A2/)).toBeVisible();
+  await page.getByRole('button', { name: 'Đồng ý cùng xem' }).click();
+  await expect(page.getByText('Cùng phim. Cạnh nhau.')).toBeVisible();
+  await page.getByTestId(`cinemeet-seat-${seatB}`).click();
+  await expect(page.locator('.cm-member-seat.is-mine strong').filter({ hasText: 'A2' })).toBeVisible();
   await page.getByRole('button', { name: 'Đóng cuộc trò chuyện' }).click();
 
   current = 'A';
-  await page.evaluate((id) => localStorage.setItem('user', JSON.stringify({ id, role: 'CUSTOMER', fullName: 'Bạn A' })), aId);
+  await page.evaluate((id) => sessionStorage.setItem('user', JSON.stringify({ id, role: 'CUSTOMER', fullName: 'Bạn A' })), aId);
   await page.reload();
   await waitForDiscover(page);
   await page.getByTestId(`cinemeet-chat-${matchId}`).click();
-  await page.getByRole('button', { name: 'A1' }).click();
-  await page.getByRole('button', { name: 'Thanh toán bằng VNPay' }).click();
-  await expect(page).toHaveURL(/\/cinemeet\/payment\/result\?status=success/);
+  await page.getByTestId(`cinemeet-seat-${seatA}`).click();
+  await page.getByTestId('cinemeet-group-pay').click();
+  await expect(page).toHaveURL(/\/payment\/result\?status=success/);
 });
 
 test('mobile seat map scrolls inside the chat dialog', async ({ page }, testInfo) => {
@@ -278,9 +275,15 @@ test('mobile seat map scrolls inside the chat dialog', async ({ page }, testInfo
   });
   await page.goto('/cinemeet');
   await page.getByTestId(`cinemeet-chat-${matchId}`).click();
+  await page.getByRole('button', { name: 'Buổi xem', exact: true }).click();
   await expect(page.locator('.cinemeet-seat-map .cinemeet-seat')).toHaveCount(20);
+  const dialogBox = await page.getByTestId('cinemeet-chat-panel').boundingBox();
+  expect(dialogBox.x).toBeGreaterThanOrEqual(0);
+  expect(dialogBox.y).toBeGreaterThanOrEqual(0);
+  expect(dialogBox.x + dialogBox.width).toBeLessThanOrEqual(320);
+  expect(dialogBox.y + dialogBox.height).toBeLessThanOrEqual(700);
   const horizontal = await page.evaluate(() => {
-    const picker = document.querySelector('.cinemeet-seat-picker');
+    const picker = document.querySelector('.cm-seat-map-scroll');
     const before = document.documentElement.scrollWidth - window.innerWidth;
     picker.scrollLeft = 180;
     return { before, pickerLeft: picker.scrollLeft, scrollable: picker.scrollWidth > picker.clientWidth };
@@ -288,5 +291,100 @@ test('mobile seat map scrolls inside the chat dialog', async ({ page }, testInfo
   expect(horizontal.before).toBeLessThanOrEqual(1);
   expect(horizontal.scrollable).toBe(true);
   expect(horizontal.pickerLeft).toBeGreaterThan(0);
+  await page.getByTestId('cinemeet-group-pay').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('cinemeet-group-pay')).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Đóng cuộc trò chuyện' })).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath('cinemeet-seat-dialog-320.png') });
   await page.screenshot({ path: testInfo.outputPath('cinemeet-seat-map-320.png'), fullPage: true });
+});
+
+test('two tabs keep separate customer sessions', async ({ page, context }) => {
+  await mockCineMeet(page);
+  await page.goto('/cinemeet');
+  await waitForDiscover(page);
+  const other = await context.newPage();
+  await other.addInitScript(() => {
+    sessionStorage.setItem('token', 'second-tab-token');
+    sessionStorage.setItem('user', JSON.stringify({ id: '64b000000000000000000099', role: 'CUSTOMER', fullName: 'Tài khoản B' }));
+  });
+  await mockCineMeet(other);
+  const headers = [];
+  other.on('request', request => {
+    if (new URL(request.url()).pathname === '/api/cinemeet/discover') headers.push(request.headers().authorization);
+  });
+  await other.goto('/cinemeet');
+  await expect(other.getByTestId(`cinemeet-profile-${profileId}`)).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId(`cinemeet-profile-${profileId}`)).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('user')).id)).toBe(userId);
+  expect(await other.evaluate(() => JSON.parse(sessionStorage.getItem('user')).fullName)).toBe('Tài khoản B');
+  expect(headers.length).toBeGreaterThan(0);
+  expect([...new Set(headers)]).toEqual(['Bearer second-tab-token']);
+  expect(await page.evaluate(() => localStorage.getItem('token'))).toBeNull();
+});
+
+for (const action of ['close', 'block']) {
+  test(`${action} match uses the themed confirmation dialog`, async ({ page }) => {
+    const matchId = '64b000000000000000000003';
+    let active = true;
+    let mutations = 0;
+    let nativeDialogs = 0;
+    page.on('dialog', dialog => { nativeDialogs++; dialog.dismiss(); });
+    await mockCineMeet(page);
+    await page.route(url => url.pathname === '/api/cinemeet/matches', route => route.fulfill({
+      contentType: 'application/json', body: JSON.stringify(active ? [{ matchId, status: 'ACTIVE', peer: { customerId: profileId, name: 'Bạn B' } }] : []),
+    }));
+    await page.route(url => url.pathname === `/api/cinemeet/matches/${matchId}/${action}`, route => {
+      mutations++; active = false;
+      return route.fulfill({ contentType: 'application/json', body: '{}' });
+    });
+    await page.goto('/cinemeet');
+    await page.getByTestId(`cinemeet-${action}-${matchId}`).click();
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toBeVisible();
+    expect(mutations).toBe(0);
+    await dialog.getByRole('button', { name: action === 'close' ? 'Kết thúc kết nối' : 'Chặn người này', exact: true }).click();
+    await expect(page.getByTestId(`cinemeet-match-${matchId}`)).toHaveCount(0);
+    expect(mutations).toBe(1);
+    expect(nativeDialogs).toBe(0);
+  });
+}
+
+test('curtain toggles slowly without collapsing the stage or crashing', async ({ page }) => {
+  await mockCineMeet(page);
+  let enabled = true;
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route(url => url.pathname === '/api/customers/me', route => {
+    if (route.request().method() === 'PUT') enabled = route.request().postDataJSON().profileCard.cineMeetEnabled;
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ profileCard: { cineMeetEnabled: enabled } }) });
+  });
+  await page.goto('/cinemeet');
+  await expect(page.getByTestId(`cinemeet-profile-${profileId}`)).toBeVisible();
+  const stage = page.locator('.cinemeet-stage');
+  const before = await stage.boundingBox();
+  await page.getByTestId('cinemeet-toggle').click();
+  await expect(page.locator('.cm-theatre-curtain')).toHaveClass(/is-closed/);
+  const duration = await page.locator('.cm-theatre-left').evaluate(el => getComputedStyle(el).transitionDuration);
+  expect(parseFloat(duration)).toBeGreaterThanOrEqual(1);
+  expect((await stage.boundingBox()).height).toBeGreaterThanOrEqual(before.height - 1);
+  await expect(page.getByTestId('cinemeet-toggle')).toBeEnabled();
+  await page.getByTestId('cinemeet-toggle').click();
+  await expect(page.locator('.cm-theatre-curtain')).toHaveClass(/is-open/);
+  await expect(page.getByTestId(`cinemeet-profile-${profileId}`)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('confirmed individual payment fits mobile and shows the verified seat', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await mockCineMeet(page);
+  const bookingId = '64b000000000000000000090';
+  await page.route(url => url.pathname === `/api/customer/bookings/${bookingId}`, route => route.fulfill({
+    contentType: 'application/json', body: JSON.stringify({ bookingId, groupBookingSessionId: 'group', status: 'CONFIRMED',
+      paymentStatus: 'PAID', movieTitle: 'Phim thử nghiệm', cinemaName: 'Rạp kiểm tra', seatLabels: ['A1'], totalAmount: 120000 }),
+  }));
+  await page.goto(`/payment/result?status=success&bookingId=${bookingId}&source=cinemeet`);
+  await expect(page.getByRole('heading', { name: 'Thanh toán thành công!' })).toBeVisible();
+  await expect(page.getByText('A1', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
