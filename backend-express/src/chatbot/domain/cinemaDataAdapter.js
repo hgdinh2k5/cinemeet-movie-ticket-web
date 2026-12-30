@@ -119,14 +119,82 @@ export class CinemaDataAdapter {
     this.mockStore = mockStore;
   }
 
+  async getUpcomingShowtimeSummaryByMovie(ctx = { now: new Date() }, movieObjectIds = null) {
+    const now = ctx?.now ? new Date(ctx.now) : new Date();
+    const summary = new Map();
+
+    if (this.mockStore) {
+      for (const st of this.mockStore.showtimes || []) {
+        if (st.status !== ShowtimeStatus.AVAILABLE) continue;
+        const stTs = new Date(st.startTime).getTime();
+        if (!Number.isFinite(stTs) || stTs <= now.getTime()) continue;
+        const movieId = String(st.movieId || st.movie);
+        if (Array.isArray(movieObjectIds) && movieObjectIds.length > 0) {
+          const allowed = new Set(movieObjectIds.map(String));
+          if (!allowed.has(movieId)) continue;
+        }
+        const cur = summary.get(movieId);
+        if (!cur) {
+          summary.set(movieId, {
+            upcomingShowtimeCount: 1,
+            earliestShowtimeTs: stTs,
+            latestShowtimeTs: stTs,
+          });
+        } else {
+          cur.upcomingShowtimeCount += 1;
+          if (stTs < cur.earliestShowtimeTs) cur.earliestShowtimeTs = stTs;
+          if (stTs > cur.latestShowtimeTs) cur.latestShowtimeTs = stTs;
+        }
+      }
+      return summary;
+    }
+
+    const match = { status: ShowtimeStatus.AVAILABLE, startTime: { $gt: now } };
+    if (Array.isArray(movieObjectIds) && movieObjectIds.length > 0) {
+      match.movie = { $in: movieObjectIds };
+    }
+    const rows = await Showtime.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: '$movie',
+          upcomingShowtimeCount: { $sum: 1 },
+          earliestShowtime: { $min: '$startTime' },
+          latestShowtime: { $max: '$startTime' },
+        },
+      },
+    ]);
+    for (const row of rows) {
+      if (!row?._id) continue;
+      summary.set(row._id.toString(), {
+        upcomingShowtimeCount: Number(row.upcomingShowtimeCount) || 0,
+        earliestShowtimeTs: row.earliestShowtime ? new Date(row.earliestShowtime).getTime() : null,
+        latestShowtimeTs: row.latestShowtime ? new Date(row.latestShowtime).getTime() : 0,
+      });
+    }
+    return summary;
+  }
+
   async getCatalog(ctx) {
-    const [movies, cinemas, combos, vouchers] = await Promise.all([
+    const [movies, cinemas, combos, vouchers, showtimeSummaryByMovie] = await Promise.all([
       this.list('Movie', {}, null, 60, ctx),
       this.list('Cinema', {}, null, 30, ctx),
       this.list('Combo', {}, null, 20, ctx),
       this.list('Voucher', {}, null, 15, ctx),
+      this.getUpcomingShowtimeSummaryByMovie(ctx),
     ]);
-    return { movies, cinemas, combos, vouchers };
+    const enrichedMovies = movies.map((m) => {
+      const st = showtimeSummaryByMovie.get(m.id);
+      const upcomingShowtimeCount = st?.upcomingShowtimeCount || 0;
+      return {
+        ...m,
+        upcomingShowtimeCount,
+        hasUpcomingShowtimes: m.status === MovieStatus.NOW_SHOWING && upcomingShowtimeCount > 0,
+        earliestShowtimeTs: st?.earliestShowtimeTs || null,
+        latestShowtimeTs: st?.latestShowtimeTs || 0,
+      };
+    });
+    return { movies: enrichedMovies, cinemas, combos, vouchers };
   }
 
   async list(entity, filters = {}, sort = null, limit = 20, ctx = { now: new Date() }) {
@@ -455,20 +523,25 @@ export class CinemaDataAdapter {
    * 5. createdAt descending
    * 6. averageRating descending
    */
-  async getRankedNowShowingMovies(ctx = { now: new Date() }) {
+  async getRankedNowShowingMovies(ctx = { now: new Date() }, { onlyWithShowtimes = true } = {}) {
     const now = ctx?.now ? new Date(ctx.now) : new Date();
     const confirmedStatuses = [TicketStatus.CONFIRMED, TicketStatus.ISSUED, TicketStatus.USED];
 
     let nowShowingMovies = [];
     const statsByMovieId = new Map();
-    const latestShowtimeByMovieId = new Map();
+    let showtimeSummaryByMovie = new Map();
 
     if (this.mockStore) {
       nowShowingMovies = (this.mockStore.movies || [])
         .filter((m) => m.status === MovieStatus.NOW_SHOWING)
         .map(mapMovie);
       if (nowShowingMovies.length === 0) {
-        return { movies: [], hasSalesData: false, soldMoviesCount: 0 };
+        return {
+          movies: [],
+          hasSalesData: false,
+          soldMoviesCount: 0,
+          totalNowShowingWithoutShowtimes: 0,
+        };
       }
 
       const nowIds = new Set(nowShowingMovies.map((m) => m.id));
@@ -479,15 +552,10 @@ export class CinemaDataAdapter {
         (this.mockStore.bookings || []).map((b) => [String(b.id || b._id || b.bookingId), b])
       );
 
-      for (const st of this.mockStore.showtimes || []) {
-        if (st.status !== ShowtimeStatus.AVAILABLE) continue;
-        const stTs = new Date(st.startTime).getTime();
-        if (!Number.isFinite(stTs) || stTs <= now.getTime()) continue;
-        const movieId = String(st.movieId || st.movie);
-        if (!nowIds.has(movieId)) continue;
-        const prev = latestShowtimeByMovieId.get(movieId) || 0;
-        if (stTs > prev) latestShowtimeByMovieId.set(movieId, stTs);
-      }
+      showtimeSummaryByMovie = await this.getUpcomingShowtimeSummaryByMovie(
+        { ...ctx, now },
+        [...nowIds]
+      );
 
       // Group confirmed tickets by movie + booking so discountAmount is subtracted once per booking
       const groups = new Map();
@@ -525,11 +593,16 @@ export class CinemaDataAdapter {
         .lean();
       nowShowingMovies = movieDocs.map(mapMovie);
       if (nowShowingMovies.length === 0) {
-        return { movies: [], hasSalesData: false, soldMoviesCount: 0 };
+        return {
+          movies: [],
+          hasSalesData: false,
+          soldMoviesCount: 0,
+          totalNowShowingWithoutShowtimes: 0,
+        };
       }
 
       const movieObjectIds = movieDocs.map((m) => m._id);
-      const [aggRows, showtimeAgg] = await Promise.all([
+      const [aggRows, stSummary] = await Promise.all([
         Ticket.aggregate([
           { $match: { status: { $in: confirmedStatuses } } },
           { $lookup: { from: 'showtimes', localField: 'showtime', foreignField: '_id', as: 'st' } },
@@ -569,21 +642,7 @@ export class CinemaDataAdapter {
             },
           },
         ]),
-        Showtime.aggregate([
-          {
-            $match: {
-              status: ShowtimeStatus.AVAILABLE,
-              startTime: { $gt: now },
-              movie: { $in: movieObjectIds },
-            },
-          },
-          {
-            $group: {
-              _id: '$movie',
-              latestShowtime: { $max: '$startTime' },
-            },
-          },
-        ]),
+        this.getUpcomingShowtimeSummaryByMovie({ ...ctx, now }, movieObjectIds),
       ]);
 
       for (const row of aggRows) {
@@ -592,11 +651,7 @@ export class CinemaDataAdapter {
           ticketsSold: Number(row.ticketsSold) || 0,
         });
       }
-      for (const row of showtimeAgg) {
-        if (row.latestShowtime) {
-          latestShowtimeByMovieId.set(row._id.toString(), new Date(row.latestShowtime).getTime());
-        }
-      }
+      showtimeSummaryByMovie = stSummary;
     }
 
     const getEffectiveDateTs = (m) => {
@@ -621,22 +676,35 @@ export class CinemaDataAdapter {
 
     const enriched = nowShowingMovies.map((m) => {
       const stat = statsByMovieId.get(m.id) || { ticketRevenue: 0, ticketsSold: 0 };
+      const st = showtimeSummaryByMovie.get(m.id);
+      const upcomingShowtimeCount = st?.upcomingShowtimeCount || 0;
       return {
         ...m,
         ticketRevenue: stat.ticketRevenue,
         ticketsSold: stat.ticketsSold,
-        latestShowtimeTs: latestShowtimeByMovieId.get(m.id) || 0,
+        upcomingShowtimeCount,
+        hasUpcomingShowtimes: upcomingShowtimeCount > 0,
+        earliestShowtimeTs: st?.earliestShowtimeTs || null,
+        latestShowtimeTs: st?.latestShowtimeTs || 0,
         hasSales: stat.ticketRevenue > 0 || stat.ticketsSold > 0,
       };
     });
 
-    const ranked = enriched.sort(compareRanked).map((m, idx) => ({ ...m, rank: idx + 1 }));
+    const totalNowShowingWithoutShowtimes = enriched.filter(
+      (m) => m.upcomingShowtimeCount === 0
+    ).length;
+    const eligible = onlyWithShowtimes
+      ? enriched.filter((m) => m.upcomingShowtimeCount > 0)
+      : enriched;
+
+    const ranked = eligible.sort(compareRanked).map((m, idx) => ({ ...m, rank: idx + 1 }));
     const soldMoviesCount = ranked.filter((m) => m.hasSales).length;
 
     return {
       movies: ranked,
       hasSalesData: soldMoviesCount > 0,
       soldMoviesCount,
+      totalNowShowingWithoutShowtimes,
     };
   }
 

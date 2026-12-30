@@ -30,7 +30,7 @@ export default function ChatbotMovieCard({ card, onViewDetail, onBookMovie }) {
           >
             Chi tiết
           </button>
-          {card.status !== 'COMING_SOON' && (
+          {card.status === 'NOW_SHOWING' && card.hasUpcomingShowtimes !== false && (
             <button
               type="button"
               className="cb-btn-primary"

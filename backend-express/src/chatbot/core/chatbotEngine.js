@@ -25,6 +25,7 @@ import {
   quoteHandler,
   recommendHandler,
 } from './handlers/deterministicHandlers.js';
+import { MovieStatus } from '../../constants/enums.js';
 import { normalizeSimple } from './nlu/textNormalizer.js';
 
 export class ChatbotEngine {
@@ -176,7 +177,8 @@ export class ChatbotEngine {
           requiresHumanSupport: false,
           bookingDraft: draftResult.bookingDraft,
         },
-        draftResult.activeSlots || nextSlots
+        draftResult.activeSlots || nextSlots,
+        catalog
       );
     }
 
@@ -290,7 +292,7 @@ export class ChatbotEngine {
           };
         }
       } else if (route.topic === 'SHOWTIMES' || route.topic === 'SEATS') {
-        deterministicReply = await availabilityHandler({ adapter: this.adapter, ctx, slots });
+        deterministicReply = await availabilityHandler({ adapter: this.adapter, ctx, slots, catalog });
       } else if (route.topic === 'TICKET_PRICE' || route.intent === 'QUOTE') {
         deterministicReply = await quoteHandler({ adapter: this.adapter, ctx, slots, catalog });
       } else if (['MOVIES_NOW', 'MOVIES_COMING', 'COMBOS', 'PROMOTIONS', 'CINEMAS'].includes(route.topic)) {
@@ -351,7 +353,8 @@ export class ChatbotEngine {
           requiresHumanSupport: false,
           bookingDraft: null,
         },
-        nextSlots
+        nextSlots,
+        catalog
       );
     }
 
@@ -437,7 +440,8 @@ export class ChatbotEngine {
                   ticketCount: bookingDraft.requestedTicketCount || bookingDraft.seats.length,
                   combos: bookingDraft.combos.map((c) => ({ comboId: c.comboId, name: c.name, quantity: c.quantity })),
                 }
-              : nextSlots
+              : nextSlots,
+            catalog
           );
         }
       }
@@ -452,7 +456,7 @@ export class ChatbotEngine {
       role: ctx.role,
       deterministicReply,
     });
-    return this.#finalize(fb, nextSlots);
+    return this.#finalize(fb, nextSlots, catalog);
   }
 
   #needsCreativePhrasing(route, text) {
@@ -461,13 +465,34 @@ export class ChatbotEngine {
     return !route.topic && text.length > 0;
   }
 
-  #finalize(reply, activeSlots) {
+  #sanitizeQuickReplies(quickReplies = [], catalog = null) {
+    if (!Array.isArray(quickReplies) || quickReplies.length === 0) return [];
+    if (!catalog?.movies) return quickReplies;
+
+    const bookableTitleSet = new Set(
+      catalog.movies
+        .filter((m) => m.status === MovieStatus.NOW_SHOWING && m.hasUpcomingShowtimes === true)
+        .map((m) => normalizeSimple(m.title))
+    );
+
+    return quickReplies.filter((qr) => {
+      if (typeof qr !== 'string') return false;
+      const match = qr.trim().match(/^đặt\s+(?:\d+\s+)?vé\s+phim\s+(.+)$/i);
+      if (!match) return true;
+      const rawTitle = match[1].trim();
+      const normTitle = normalizeSimple(rawTitle);
+      if (!normTitle || /^(khac|nay|do|moi)$/.test(normTitle)) return true;
+      return bookableTitleSet.has(normTitle);
+    });
+  }
+
+  #finalize(reply, activeSlots, catalog = null) {
     return {
       answer: reply.answer,
       responseType: reply.responseType || 'GROUNDED_ANSWER',
       actions: reply.actions || [],
       cards: reply.cards || [],
-      quickReplies: reply.quickReplies || [],
+      quickReplies: this.#sanitizeQuickReplies(reply.quickReplies || [], catalog),
       sources: reply.sources || [],
       requiresHumanSupport: Boolean(reply.requiresHumanSupport),
       bookingDraft: reply.bookingDraft || null,
