@@ -283,6 +283,12 @@ export default function RoomManagementPage() {
       }));
   }, [selectedRoom]);
 
+  const selectedMaxCols = useMemo(
+    () =>
+      selectedRows.reduce((max, row) => Math.max(max, row.seats.length), 0),
+    [selectedRows]
+  );
+
   const previewSeats = useMemo(
     () => buildPresetSeats(form.layoutPreset),
     [form.layoutPreset]
@@ -302,6 +308,11 @@ export default function RoomManagementPage() {
         seats: grouped[rowLabel].sort((a, b) => a.col - b.col),
       }));
   }, [previewSeats]);
+
+  const previewMaxCols = useMemo(
+    () => previewRows.reduce((max, row) => Math.max(max, row.seats.length), 0),
+    [previewRows]
+  );
 
   const selectedSeatStats = useMemo(
     () => summarizeSeats(selectedRoom?.seats),
@@ -374,7 +385,8 @@ export default function RoomManagementPage() {
       return;
     }
 
-    if (!await confirmAction(`Bạn có chắc muốn xóa phòng ${room.roomCode}?`)) return;
+    const roomLabel = room.roomCode ? `${room.name} (${room.roomCode})` : room.name;
+    if (!await confirmAction(`Bạn có chắc muốn xóa phòng "${roomLabel}"?`)) return;
 
     try {
       await deleteAdminRoom(room.id);
@@ -540,8 +552,8 @@ export default function RoomManagementPage() {
                           </button>
                           <button
                             type="button"
-                            className="btn-room-action delete"
-                            disabled={room.hasShowtimes}
+                            className={`btn-room-action delete ${room.hasShowtimes ? "is-locked" : ""}`}
+                            aria-disabled={room.hasShowtimes}
                             title={
                               room.hasShowtimes
                                 ? "Phòng đã có lịch chiếu nên không thể xóa"
@@ -582,32 +594,36 @@ export default function RoomManagementPage() {
                   <span>Lối đi: <strong>{selectedSeatStats.AISLE}</strong></span>
                 </div>
                 <div className="screen-label">MÀN HÌNH</div>
-                <div className="seat-map">
-                  {selectedRows.map((row) => (
-                    <div className="seat-row" key={row.rowLabel}>
-                      <span className="seat-row-label">{row.rowLabel}</span>
-                      <div className="seat-row-grid">
-                        {row.seats.map((seat) => {
-                          const seatType = seat.type || seat.seatType || "STANDARD";
-                          const colNum = seat.col ?? seat.columnNumber;
-                          const code = seat.seatCode || `${row.rowLabel}${colNum}`;
-                          return (
-                            <span
-                              key={`${row.rowLabel}-${colNum}`}
-                              className={`seat-dot ${seatType.toLowerCase()}`}
-                              title={
-                                seatType === "AISLE"
-                                  ? "Lối đi"
-                                  : `${code} - ${SEAT_TYPE_LABELS[seatType] || seatType}`
-                              }
-                            >
-                              {seatType === "AISLE" ? "" : colNum}
-                            </span>
-                          );
-                        })}
+                <div
+                  className={`seat-map ${selectedMaxCols >= 12 ? "seat-map--compact" : ""}`}
+                >
+                  <div className="seat-map-inner">
+                    {selectedRows.map((row) => (
+                      <div className="seat-row" key={row.rowLabel}>
+                        <span className="seat-row-label">{row.rowLabel}</span>
+                        <div className="seat-row-grid">
+                          {row.seats.map((seat) => {
+                            const seatType = seat.type || seat.seatType || "STANDARD";
+                            const colNum = seat.col ?? seat.columnNumber;
+                            const code = seat.seatCode || `${row.rowLabel}${colNum}`;
+                            return (
+                              <span
+                                key={`${row.rowLabel}-${colNum}`}
+                                className={`seat-dot ${seatType.toLowerCase()}`}
+                                title={
+                                  seatType === "AISLE"
+                                    ? "Lối đi"
+                                    : `${code} - ${SEAT_TYPE_LABELS[seatType] || seatType}`
+                                }
+                              >
+                                {seatType === "AISLE" ? "" : colNum}
+                              </span>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
 
                 <div className="seat-legend">
@@ -737,27 +753,31 @@ export default function RoomManagementPage() {
                   <span>Lối đi: <strong>{previewStats.AISLE}</strong></span>
                 </div>
                 <div className="screen-label">MÀN HÌNH CHIẾU</div>
-                <div className="seat-map">
-                  {previewRows.map((row) => (
-                    <div className="seat-row" key={row.rowLabel}>
-                      <span className="seat-row-label">{row.rowLabel}</span>
-                      <div className="seat-row-grid">
-                        {row.seats.map((seat) => (
-                          <span
-                            key={`${seat.row}-${seat.col}`}
-                            className={`seat-dot ${seat.type.toLowerCase()}`}
-                            title={
-                              seat.type === "AISLE"
-                                ? "Lối đi"
-                                : `${seat.seatCode} - ${SEAT_TYPE_LABELS[seat.type]}`
-                            }
-                          >
-                            {seat.type === "AISLE" ? "" : seat.col}
-                          </span>
-                        ))}
+                <div
+                  className={`seat-map ${previewMaxCols >= 12 ? "seat-map--compact" : ""}`}
+                >
+                  <div className="seat-map-inner">
+                    {previewRows.map((row) => (
+                      <div className="seat-row" key={row.rowLabel}>
+                        <span className="seat-row-label">{row.rowLabel}</span>
+                        <div className="seat-row-grid">
+                          {row.seats.map((seat) => (
+                            <span
+                              key={`${seat.row}-${seat.col}`}
+                              className={`seat-dot ${seat.type.toLowerCase()}`}
+                              title={
+                                seat.type === "AISLE"
+                                  ? "Lối đi"
+                                  : `${seat.seatCode} - ${SEAT_TYPE_LABELS[seat.type]}`
+                              }
+                            >
+                              {seat.type === "AISLE" ? "" : seat.col}
+                            </span>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
                 <div className="seat-legend">
                   {Object.entries(SEAT_TYPE_LABELS).map(([type, label]) => (

@@ -1,6 +1,6 @@
 import { displayStatus } from "../../../utils/displayLabels.js";
 import { confirmAction } from "../../../utils/feedback.js";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getAdminCinemas } from "../../../services/cinemaAdminService";
 import { getAdminMovies } from "../../../services/movieAdminService";
 import { getAdminRooms } from "../../../services/roomAdminService";
@@ -12,11 +12,14 @@ import {
   updateAdminShowtime,
 } from "../../../services/showtimeAdminService";
 import FilterBar from "../../../components/common/FilterBar";
+import BulkShowtimeModal from "../../../components/showtime/BulkShowtimeModal";
 import { getApiErrorMessage } from "../../../utils/apiError";
+import { DEFAULT_SEAT_SURCHARGES, normalizeSeatSurcharges } from "../../../utils/seatPricing";
 import "./ShowtimeManagementPage.css";
 
 const STATUS_OPTIONS = [
   { value: "AVAILABLE", label: "Đang mở bán" },
+  { value: "ONGOING", label: "Đang chiếu" },
   { value: "SOLD_OUT", label: "Hết vé" },
   { value: "CANCELLED", label: "Đã hủy" },
   { value: "FINISHED", label: "Đã chiếu" },
@@ -33,6 +36,8 @@ const emptyForm = {
   roomId: "",
   startTime: "",
   basePrice: 85000,
+  vipSurcharge: DEFAULT_SEAT_SURCHARGES.VIP,
+  coupleSurcharge: DEFAULT_SEAT_SURCHARGES.COUPLE,
   status: "AVAILABLE",
 };
 
@@ -40,6 +45,9 @@ const isActiveItem = (item) => !item.status || String(item.status).trim().toUppe
 
 
 const isActiveRoom = (room) => {
+  if (typeof room.seatCount === "number" && room.seatCount <= 0) {
+    return false;
+  }
   if (!room.status) return true;
   const st = String(room.status).trim().toUpperCase();
   return !["INACTIVE", "MAINTENANCE", "DELETED", "CLOSED", "NGỪNG HOẠT ĐỘNG", "BẢO TRÌ"].includes(st);
@@ -48,6 +56,13 @@ const isActiveRoom = (room) => {
 const getRoomCinemaId = (room) => {
   const raw = room.cinemaId ?? room.cinema?._id ?? room.cinema?.id ?? room.cinema;
   return String(raw || "").trim();
+};
+
+const formatRoomLabel = (room) => {
+  const code = String(room?.roomCode || "").trim();
+  const name = String(room?.name || "").trim();
+  if (code && name) return `${code} - ${name}`;
+  return code || name || "Phòng chiếu";
 };
 
 function findFirstRoomForCinema(rooms, cinemaId) {
@@ -69,7 +84,8 @@ function buildCreateForm({ movies, cinemas, rooms, preferredCinemaId }) {
 }
 
 function toDateInputValue(date = new Date()) {
-  return date.toISOString().slice(0, 10);
+  const shifted = new Date(date.getTime() + 7 * 60 * 60 * 1000);
+  return shifted.toISOString().slice(0, 10);
 }
 
 function toDateTimeInputValue(value) {
@@ -114,17 +130,20 @@ export default function ShowtimeManagementPage() {
     movieId: "ALL",
     cinemaId: "ALL",
     roomId: "ALL",
-    fromDate: toDateInputValue(),
-    toDate: toDateInputValue(),
+    fromDate: "",
+    toDate: "",
     search: "",
     status: "ALL",
   });
   const [form, setForm] = useState(emptyForm);
   const [editingShowtime, setEditingShowtime] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
+  const [loadingMeta, setLoadingMeta] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null);
+  const slotRequestIdRef = useRef(0);
 
   const showToast = useCallback((message, type = "success") => {
     setToast({ message, type });
@@ -132,6 +151,10 @@ export default function ShowtimeManagementPage() {
   }, []);
 
   const fetchShowtimes = useCallback(async () => {
+    if (filters.fromDate && filters.toDate && filters.fromDate > filters.toDate) {
+      showToast("Ngày bắt đầu không được lớn hơn ngày kết thúc", "error");
+      return;
+    }
     try {
       setLoading(true);
       const params = {};
@@ -147,7 +170,7 @@ export default function ShowtimeManagementPage() {
       setShowtimes(response.data || []);
     } catch (err) {
       console.error("Không thể tải danh sách lịch chiếu:", err);
-      showToast("Không thể tải danh sách lịch chiếu", "error");
+      showToast(getApiErrorMessage(err, "Không thể tải danh sách lịch chiếu"), "error");
     } finally {
       setLoading(false);
     }
@@ -157,6 +180,7 @@ export default function ShowtimeManagementPage() {
     let cancelled = false;
     (async () => {
       try {
+        setLoadingMeta(true);
         const [cinemaResponse, roomResponse, movieResponse] = await Promise.all([
           getAdminCinemas(),
           getAdminRooms(),
@@ -187,6 +211,8 @@ export default function ShowtimeManagementPage() {
           console.error("Không thể tải dữ liệu nền cho lịch chiếu:", err);
           showToast("Không thể tải dữ liệu phim, rạp hoặc phòng", "error");
         }
+      } finally {
+        if (!cancelled) setLoadingMeta(false);
       }
     })();
     return () => {
@@ -196,6 +222,10 @@ export default function ShowtimeManagementPage() {
 
   useEffect(() => {
     let cancelled = false;
+    if (filters.fromDate && filters.toDate && filters.fromDate > filters.toDate) {
+      showToast("Ngày bắt đầu không được lớn hơn ngày kết thúc", "error");
+      return;
+    }
     (async () => {
       try {
         setLoading(true);
@@ -213,7 +243,7 @@ export default function ShowtimeManagementPage() {
       } catch (err) {
         if (!cancelled) {
           console.error("Không thể tải danh sách lịch chiếu:", err);
-          showToast("Không thể tải danh sách lịch chiếu", "error");
+          showToast(getApiErrorMessage(err, "Không thể tải danh sách lịch chiếu"), "error");
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -223,6 +253,22 @@ export default function ShowtimeManagementPage() {
       cancelled = true;
     };
   }, [filters, showToast]);
+
+  const modalCinemas = useMemo(() => {
+    const active = cinemas.filter(isActiveItem);
+    if (
+      editingShowtime?.cinemaId &&
+      !active.some((c) => String(c.id) === String(editingShowtime.cinemaId))
+    ) {
+      const existing = cinemas.find((c) => String(c.id) === String(editingShowtime.cinemaId));
+      if (existing) return [existing, ...active];
+      return [
+        { id: editingShowtime.cinemaId, name: editingShowtime.cinemaName || "Rạp hiện tại" },
+        ...active,
+      ];
+    }
+    return active;
+  }, [cinemas, editingShowtime]);
 
   const formRooms = useMemo(() => {
     if (!form.cinemaId) return [];
@@ -298,33 +344,64 @@ export default function ShowtimeManagementPage() {
     }));
   }, []);
 
+  const handleSharedFilterReset = useCallback(() => {
+    setFilters({
+      movieId: "ALL",
+      cinemaId: "ALL",
+      roomId: "ALL",
+      fromDate: "",
+      toDate: "",
+      search: "",
+      status: "ALL",
+    });
+  }, []);
+
+  const resolveSuggestedDate = useCallback(
+    (baseDate, movieId) => {
+      const target = baseDate || toDateInputValue();
+      const movie = modalMovies.find((m) => String(m.id) === String(movieId));
+      const releaseStr = movie?.releaseDate ? String(movie.releaseDate).slice(0, 10) : "";
+      if (releaseStr && releaseStr > target) {
+        return releaseStr;
+      }
+      return target;
+    },
+    [modalMovies]
+  );
+
   const suggestNextSlot = useCallback(
-    async (roomId, dateValue, movieId) => {
+    async (roomId, dateValue, movieId, excludeId = null) => {
       if (!roomId) return;
+      const reqId = ++slotRequestIdRef.current;
       try {
-        const targetDate = dateValue || toDateInputValue();
+        const targetDate = resolveSuggestedDate(dateValue, movieId);
         const res = await getNextAvailableShowtimeSlot({
           roomId,
           date: targetDate,
           movieId: movieId || undefined,
+          ...(excludeId ? { excludeId } : {}),
         });
-        if (res.data?.suggestedStartTime) {
+        if (reqId === slotRequestIdRef.current && res.data?.suggestedStartTime) {
           setForm((current) => ({
             ...current,
             startTime: toDateTimeInputValue(res.data.suggestedStartTime),
           }));
+          if (res.data.movedToNextDay) {
+            showToast("Phòng đã kín lịch ngày này, đã gợi ý khung giờ ngày kế tiếp");
+          }
         }
       } catch (err) {
         console.error("Không thể gợi ý giờ trống:", err);
       }
     },
-    []
+    [resolveSuggestedDate, showToast]
   );
 
   const stats = useMemo(
     () => ({
       total: showtimes.length,
       available: showtimes.filter((item) => item.status === "AVAILABLE").length,
+      ongoing: showtimes.filter((item) => item.status === "ONGOING").length,
       soldOut: showtimes.filter((item) => item.status === "SOLD_OUT").length,
       cancelled: showtimes.filter((item) => item.status === "CANCELLED").length,
     }),
@@ -364,6 +441,10 @@ export default function ShowtimeManagementPage() {
       return;
     }
 
+    if (name === "startTime") {
+      slotRequestIdRef.current += 1;
+    }
+
     setForm((current) => ({
       ...current,
       [name]: value,
@@ -390,6 +471,7 @@ export default function ShowtimeManagementPage() {
   };
 
   const openEditModal = (showtime) => {
+    const surcharges = normalizeSeatSurcharges(showtime.seatSurcharges);
     setEditingShowtime(showtime);
     setForm({
       movieId: showtime.movieId || "",
@@ -397,6 +479,8 @@ export default function ShowtimeManagementPage() {
       roomId: showtime.roomId || "",
       startTime: toDateTimeInputValue(showtime.startTime),
       basePrice: showtime.basePrice || 85000,
+      vipSurcharge: surcharges.VIP,
+      coupleSurcharge: surcharges.COUPLE,
       status: showtime.status || "AVAILABLE",
     });
     setModalOpen(true);
@@ -408,10 +492,40 @@ export default function ShowtimeManagementPage() {
     setForm(emptyForm);
   };
 
+  useEffect(() => {
+    if (modalOpen && !editingShowtime && !loadingMeta && form.roomId && !form.startTime) {
+      suggestNextSlot(
+        form.roomId,
+        filters.fromDate || toDateInputValue(),
+        form.movieId
+      );
+    }
+  }, [modalOpen, editingShowtime, loadingMeta, form.roomId, form.startTime, form.movieId, filters.fromDate, suggestNextSlot]);
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (!form.movieId || !form.cinemaId || !form.roomId || !form.startTime) {
       showToast("Vui lòng chọn đầy đủ phim, rạp, phòng và giờ bắt đầu", "error");
+      return;
+    }
+    const parsedStart = new Date(toVietnamIso(form.startTime));
+    if (!editingShowtime && !Number.isNaN(parsedStart.getTime()) && parsedStart < new Date()) {
+      showToast("Không thể tạo lịch chiếu trong quá khứ", "error");
+      return;
+    }
+    const startHour = Number(String(form.startTime || "").slice(11, 13));
+    if (!editingShowtime?.locked && Number.isFinite(startHour) && startHour < 8) {
+      showToast(
+        "Không thể tạo lịch chiếu bắt đầu trong khung 00:00 – 07:59 (giờ mở cửa từ 08:00 đến 23:59)",
+        "error"
+      );
+      return;
+    }
+    const releaseStr = selectedMovie?.releaseDate
+      ? String(selectedMovie.releaseDate).slice(0, 10)
+      : "";
+    if (!editingShowtime?.locked && releaseStr && form.startTime.slice(0, 10) < releaseStr) {
+      showToast(`Không thể xếp lịch trước ngày khởi chiếu của phim (${releaseStr})`, "error");
       return;
     }
     setSaving(true);
@@ -422,6 +536,11 @@ export default function ShowtimeManagementPage() {
       roomId: form.roomId,
       startTime: toVietnamIso(form.startTime),
       basePrice: Number(form.basePrice),
+      seatSurcharges: {
+        STANDARD: 0,
+        VIP: Math.max(0, Number(form.vipSurcharge) || 0),
+        COUPLE: Math.max(0, Number(form.coupleSurcharge) || 0),
+      },
       status: form.status,
     };
 
@@ -467,9 +586,18 @@ export default function ShowtimeManagementPage() {
           
           Quản lý Lịch chiếu
         </h1>
-        <button className="btn-create-showtime" onClick={openCreateModal}>
-          + Thêm lịch chiếu
-        </button>
+        <div className="showtime-header-actions">
+          <button
+            type="button"
+            className="btn-bulk-showtime"
+            onClick={() => setBulkModalOpen(true)}
+          >
+            + Xếp lịch hàng loạt
+          </button>
+          <button className="btn-create-showtime" onClick={openCreateModal}>
+            + Thêm lịch chiếu
+          </button>
+        </div>
       </div>
 
       <div className="showtime-stats">
@@ -480,6 +608,10 @@ export default function ShowtimeManagementPage() {
         <div className="showtime-stat">
           <span>{stats.available}</span>
           <p>Đang mở bán</p>
+        </div>
+        <div className="showtime-stat">
+          <span>{stats.ongoing}</span>
+          <p>Đang chiếu</p>
         </div>
         <div className="showtime-stat">
           <span>{stats.soldOut}</span>
@@ -493,6 +625,7 @@ export default function ShowtimeManagementPage() {
 
       <FilterBar
         onFilterChange={handleSharedFilterChange}
+        onReset={handleSharedFilterReset}
         cinemas={cinemas}
         showCinema
         statusOptions={[
@@ -509,7 +642,7 @@ export default function ShowtimeManagementPage() {
           <option value="ALL">Tất cả phòng</option>
           {filterRooms.map((room) => (
             <option key={room.id} value={room.id}>
-              {room.roomCode} - {room.name}
+              {formatRoomLabel(room)}
             </option>
           ))}
         </select>
@@ -558,12 +691,23 @@ export default function ShowtimeManagementPage() {
                   </td>
                   <td>{showtime.cinemaName}</td>
                   <td>
-                    <strong>{showtime.roomCode}</strong>
-                    <small>{showtime.roomName}</small>
+                    {showtime.roomCode ? (
+                      <>
+                        <strong>{showtime.roomCode}</strong>
+                        <small>{showtime.roomName}</small>
+                      </>
+                    ) : (
+                      <strong>{showtime.roomName || "—"}</strong>
+                    )}
                   </td>
-                  <td>{formatDateTime(showtime.startTime)}</td>
-                  <td>{formatDateTime(showtime.endTime)}</td>
-                  <td>{formatCurrency(showtime.basePrice)}</td>
+                  <td className="showtime-cell-nowrap">{formatDateTime(showtime.startTime)}</td>
+                  <td className="showtime-cell-nowrap">{formatDateTime(showtime.endTime)}</td>
+                  <td className="showtime-cell-nowrap">
+                    <strong>{formatCurrency(showtime.basePrice)}</strong>
+                    <small>
+                      VIP +{Math.round(normalizeSeatSurcharges(showtime.seatSurcharges).VIP / 1000)}k · Đôi +{Math.round(normalizeSeatSurcharges(showtime.seatSurcharges).COUPLE / 1000)}k
+                    </small>
+                  </td>
                   <td>
                     <span className={`showtime-status ${showtime.status?.toLowerCase()}`}>
                       {STATUS_LABELS[showtime.status] || displayStatus(showtime.status)}
@@ -574,7 +718,18 @@ export default function ShowtimeManagementPage() {
                       <button className="btn-showtime-action edit" onClick={() => openEditModal(showtime)}>
                         Sửa
                       </button>
-                      <button className="btn-showtime-action delete" onClick={() => handleDelete(showtime)}>
+                      <button
+                        className="btn-showtime-action delete"
+                        disabled={Boolean(showtime.locked && showtime.status === "CANCELLED")}
+                        title={
+                          showtime.locked && showtime.status === "CANCELLED"
+                            ? "Lịch chiếu đã ở trạng thái Đã hủy"
+                            : showtime.locked
+                            ? "Hủy lịch chiếu"
+                            : "Xóa lịch chiếu"
+                        }
+                        onClick={() => handleDelete(showtime)}
+                      >
                         {showtime.locked ? "Hủy" : "Xóa"}
                       </button>
                     </div>
@@ -597,9 +752,11 @@ export default function ShowtimeManagementPage() {
             </div>
 
             <form className="showtime-modal-form" onSubmit={handleSubmit}>
-              {editingShowtime?.locked && (
+              {(editingShowtime?.locked || editingShowtime?.status === "ONGOING") && (
                 <div className="showtime-form-note">
-                  Lịch chiếu đã có dữ liệu đặt vé, chỉ nên cập nhật giá vé hoặc trạng thái.
+                  {editingShowtime?.status === "ONGOING"
+                    ? "Suất chiếu đang diễn ra, chỉ có thể cập nhật giá vé hoặc hủy khẩn cấp."
+                    : "Lịch chiếu đã có dữ liệu đặt vé, chỉ nên cập nhật giá vé hoặc trạng thái."}
                 </div>
               )}
 
@@ -609,11 +766,17 @@ export default function ShowtimeManagementPage() {
                   name="movieId"
                   value={form.movieId}
                   onChange={handleFormChange}
-                  disabled={editingShowtime?.locked}
+                  disabled={Boolean(
+                    editingShowtime?.locked ||
+                      editingShowtime?.status === "ONGOING" ||
+                      editingShowtime?.status === "FINISHED"
+                  )}
                   required
                 >
                   <option value="">Chọn phim</option>
-                  {modalMovies.length === 0 ? (
+                  {loadingMeta ? (
+                    <option value="" disabled>Đang tải danh sách phim...</option>
+                  ) : modalMovies.length === 0 ? (
                     <option value="" disabled>Không có phim đang chiếu/sắp chiếu</option>
                   ) : null}
                   {modalMovies.map((movie) => (
@@ -631,14 +794,20 @@ export default function ShowtimeManagementPage() {
                     name="cinemaId"
                     value={form.cinemaId}
                     onChange={handleFormChange}
-                    disabled={editingShowtime?.locked}
+                    disabled={Boolean(
+                      editingShowtime?.locked ||
+                        editingShowtime?.status === "ONGOING" ||
+                        editingShowtime?.status === "FINISHED"
+                    )}
                     required
                   >
                     <option value="">Chọn rạp</option>
-                    {cinemas.length === 0 ? (
+                    {loadingMeta ? (
+                      <option value="" disabled>Đang tải danh sách rạp...</option>
+                    ) : modalCinemas.length === 0 ? (
                       <option value="" disabled>Không có rạp hoạt động</option>
                     ) : null}
-                    {cinemas.map((cinema) => (
+                    {modalCinemas.map((cinema) => (
                       <option key={cinema.id} value={cinema.id}>
                         {cinema.name}
                       </option>
@@ -652,16 +821,22 @@ export default function ShowtimeManagementPage() {
                     name="roomId"
                     value={form.roomId}
                     onChange={handleFormChange}
-                    disabled={editingShowtime?.locked}
+                    disabled={Boolean(
+                      editingShowtime?.locked ||
+                        editingShowtime?.status === "ONGOING" ||
+                        editingShowtime?.status === "FINISHED"
+                    )}
                     required
                   >
                     <option value="">Chọn phòng</option>
-                    {formRooms.length === 0 ? (
+                    {loadingMeta ? (
+                      <option value="" disabled>Đang tải danh sách phòng...</option>
+                    ) : formRooms.length === 0 ? (
                       <option value="" disabled>Rạp này chưa có phòng hoạt động</option>
                     ) : null}
                     {formRooms.map((room) => (
                       <option key={room.id} value={room.id}>
-                        {room.roomCode} - {room.name}
+                        {formatRoomLabel(room)}
                       </option>
                     ))}
                   </select>
@@ -671,25 +846,32 @@ export default function ShowtimeManagementPage() {
               <div className="showtime-form-grid">
                 <label>
                   Giờ bắt đầu *
-                  <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                  <div className="showtime-start-time-row">
                     <input
                       type="datetime-local"
                       name="startTime"
                       value={form.startTime}
                       onChange={handleFormChange}
-                      disabled={editingShowtime?.locked}
+                      disabled={Boolean(
+                        editingShowtime?.locked ||
+                          editingShowtime?.status === "ONGOING" ||
+                          editingShowtime?.status === "FINISHED"
+                      )}
                       required
-                      style={{ flex: 1 }}
                     />
-                    {!editingShowtime?.locked && form.roomId && (
+                    {!editingShowtime?.locked &&
+                      editingShowtime?.status !== "ONGOING" &&
+                      editingShowtime?.status !== "FINISHED" &&
+                      form.roomId && (
                       <button
                         type="button"
-                        className="btn-showtime-cancel"
+                        className="btn-showtime-cancel btn-suggest-slot"
                         onClick={() =>
                           suggestNextSlot(
                             form.roomId,
                             form.startTime ? form.startTime.slice(0, 10) : filters.fromDate || toDateInputValue(),
-                            form.movieId
+                            form.movieId,
+                            editingShowtime?.id || null
                           )
                         }
                         title="Gợi ý giờ trống tiếp theo"
@@ -716,9 +898,54 @@ export default function ShowtimeManagementPage() {
 
               <div className="showtime-form-grid">
                 <label>
+                  Phụ thu ghế VIP (VNĐ)
+                  <input
+                    type="number"
+                    min="0"
+                    step="5000"
+                    name="vipSurcharge"
+                    value={form.vipSurcharge}
+                    onChange={handleFormChange}
+                  />
+                </label>
+                <label>
+                  Phụ thu ghế Đôi (VNĐ)
+                  <input
+                    type="number"
+                    min="0"
+                    step="5000"
+                    name="coupleSurcharge"
+                    value={form.coupleSurcharge}
+                    onChange={handleFormChange}
+                  />
+                </label>
+              </div>
+
+              <div className="showtime-price-preview">
+                <span>Giá theo loại ghế:</span>
+                <strong>
+                  Thường {formatCurrency(Number(form.basePrice) || 0)} · VIP{" "}
+                  {formatCurrency((Number(form.basePrice) || 0) + (Number(form.vipSurcharge) || 0))}{" "}
+                  · Ghế đôi{" "}
+                  {formatCurrency((Number(form.basePrice) || 0) + (Number(form.coupleSurcharge) || 0))}
+                </strong>
+              </div>
+
+              <div className="showtime-form-grid">
+                <label>
                   Trạng thái
-                  <select name="status" value={form.status} onChange={handleFormChange}>
-                    {STATUS_OPTIONS.map((option) => (
+                  <select
+                    name="status"
+                    value={editingShowtime ? form.status : "AVAILABLE"}
+                    onChange={handleFormChange}
+                    disabled={!editingShowtime || editingShowtime?.status === "FINISHED"}
+                  >
+                    {(editingShowtime
+                      ? editingShowtime.status === "ONGOING"
+                        ? STATUS_OPTIONS.filter((opt) => opt.value !== "AVAILABLE" && opt.value !== "SOLD_OUT")
+                        : STATUS_OPTIONS.filter((opt) => opt.value !== "ONGOING")
+                      : STATUS_OPTIONS.filter((opt) => opt.value === "AVAILABLE")
+                    ).map((option) => (
                       <option key={option.value} value={option.value}>
                         {option.label}
                       </option>
@@ -741,8 +968,9 @@ export default function ShowtimeManagementPage() {
                   type="submit"
                   disabled={
                     saving ||
+                    loadingMeta ||
                     (!editingShowtime &&
-                      (modalMovies.length === 0 || cinemas.length === 0 || formRooms.length === 0))
+                      (modalMovies.length === 0 || modalCinemas.length === 0 || formRooms.length === 0))
                   }
                 >
                   {saving ? "Đang lưu..." : editingShowtime ? "Lưu thay đổi" : "Tạo lịch chiếu"}
@@ -751,6 +979,20 @@ export default function ShowtimeManagementPage() {
             </form>
           </div>
         </div>
+      )}
+      {bulkModalOpen && (
+        <BulkShowtimeModal
+          movies={movies}
+          cinemas={cinemas}
+          rooms={rooms}
+          preferredCinemaId={filters.cinemaId}
+          onClose={() => setBulkModalOpen(false)}
+          onSuccess={(message) => {
+            setBulkModalOpen(false);
+            showToast(message);
+            fetchShowtimes();
+          }}
+        />
       )}
     </div>
   );

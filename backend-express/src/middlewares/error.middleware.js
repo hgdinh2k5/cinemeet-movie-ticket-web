@@ -12,9 +12,12 @@ export const globalErrorHandler = (err, req, res, next) => {
   }
 
   if (err.name === 'MulterError') {
+    const isVideoUpload = req.originalUrl?.includes('/upload/video');
     const message =
       err.code === 'LIMIT_FILE_SIZE'
-        ? 'File tải lên vượt quá giới hạn 10MB'
+        ? isVideoUpload
+          ? 'File video tải lên vượt quá giới hạn 100MB'
+          : 'File tải lên vượt quá giới hạn 10MB'
         : 'Lỗi tải file lên. Vui lòng kiểm tra lại file.';
     return res.status(400).json({ message });
   }

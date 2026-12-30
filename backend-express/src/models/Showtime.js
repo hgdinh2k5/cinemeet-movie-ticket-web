@@ -15,6 +15,11 @@ const showtimeSchema = new mongoose.Schema(
       type: Number,
       required: true,
     },
+    seatSurcharges: {
+      STANDARD: { type: Number, default: 0 },
+      VIP: { type: Number, default: 20000 },
+      COUPLE: { type: Number, default: 40000 },
+    },
     status: {
       type: String,
       enum: Object.values(ShowtimeStatus),
@@ -54,6 +59,10 @@ const showtimeSchema = new mongoose.Schema(
     toObject: { virtuals: true },
   }
 );
+
+showtimeSchema.index({ room: 1, startTime: 1, endTime: 1 });
+showtimeSchema.index({ movie: 1, status: 1, startTime: 1 });
+showtimeSchema.index({ cinema: 1, status: 1, startTime: 1 });
 
 const Showtime = mongoose.model('Showtime', showtimeSchema);
 export default Showtime;

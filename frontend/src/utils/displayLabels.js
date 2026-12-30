@@ -11,7 +11,7 @@ const statusLabels = {
   PAID: "Đã thanh toán", UNPAID: "Chưa thanh toán", FAILED: "Không thành công", SUCCESS: "Thành công",
   REVIEWING: "Đang xem xét", RESOLVED: "Đã xử lý", REJECTED: "Đã từ chối",
   OPEN: "Đã tiếp nhận", CLOSED: "Đã đóng", DRAFT: "Bản nháp", SUSPENDED: "Tạm dừng", USED: "Đã sử dụng",
-  ENDED: "Đã kết thúc", NOW_SHOWING: "Đang chiếu", COMING_SOON: "Sắp chiếu", ISSUED: "Đã phát hành", RECONCILE: "Đang đối soát",
+  ENDED: "Đã kết thúc", NOW_SHOWING: "Đang chiếu", ONGOING: "Đang chiếu", FINISHED: "Đã chiếu", COMING_SOON: "Sắp chiếu", ISSUED: "Đã phát hành", RECONCILE: "Đang đối soát",
 };
 export const displayStatus = (value) => statusLabels[value] ?? "Chưa cập nhật";
 export const displaySeatType = (value) => ({ STANDARD: "Thường", VIP: "Cao cấp", COUPLE: "Ghế đôi", AISLE: "Lối đi" })[value] ?? "Ghế";

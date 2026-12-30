@@ -17,3 +17,12 @@ export const updateAdminShowtime = (showtimeId, showtimeData) =>
 
 export const deleteAdminShowtime = (showtimeId) =>
   api.delete(`/admin/showtimes/${showtimeId}`);
+
+export const previewBulkShowtimes = (payload) =>
+  api.post("/admin/showtimes/bulk/preview", payload);
+
+export const createBulkShowtimes = (payload) =>
+  api.post("/admin/showtimes/bulk", payload);
+
+export const cloneAdminShowtimes = (payload) =>
+  api.post("/admin/showtimes/bulk/clone", payload);

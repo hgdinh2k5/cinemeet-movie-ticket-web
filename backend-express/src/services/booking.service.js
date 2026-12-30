@@ -12,15 +12,24 @@ import Customer from '../models/Customer.js';
 import User from '../models/User.js';
 import {
   BookingStatus,
+  CinemaStatus,
   ComboFulfillmentStatus,
   PaymentMethod,
   PaymentStatus,
+  RoomStatus,
   ShowtimeStatus,
   TicketStatus,
 } from '../constants/enums.js';
 import * as voucherService from './voucher.service.js';
 import * as vnPayService from './vnpay.service.js';
+import { syncFinishedShowtimes, syncShowtimeAvailability } from './showtime.service.js';
 import { buildDateRangeFilter } from '../utils/dateFilter.util.js';
+import {
+  calculateSeatsTotal,
+  getPriceBySeatType,
+  getSeatPrice,
+  normalizeSeatSurcharges,
+} from '../utils/seatPricing.util.js';
 import ApiError from '../utils/apiError.util.js';
 
 const getCinemaCity = (cinema) => cinema?.city?.trim() || cinema?.area?.trim() || 'TP.HCM';
@@ -31,10 +40,17 @@ const getShowtimeDayFilter = (movieId, dateStr, fromDate, toDate) => {
   }
   const range = buildDateRangeFilter(fromDate || dateStr, toDate || dateStr);
   if (!range) return null;
+  const minStart = new Date(Math.max(range.$gte ? range.$gte.getTime() : 0, Date.now()));
+  if (range.$lte && minStart > range.$lte) {
+    return null;
+  }
   return {
     movie: new mongoose.Types.ObjectId(movieId),
     status: ShowtimeStatus.AVAILABLE,
-    startTime: range,
+    startTime: {
+      ...range,
+      $gte: minStart,
+    },
   };
 };
 
@@ -53,23 +69,34 @@ const toShowtimeResponse = (showtime) => ({
   startTime: showtime.startTime,
   endTime: showtime.endTime,
   basePrice: showtime.basePrice,
+  seatSurcharges: normalizeSeatSurcharges(showtime.seatSurcharges),
+  priceBySeatType: getPriceBySeatType(showtime),
   status: showtime.status,
   locked: false,
 });
 
 export const getCitiesWithShowtimes = async (movieId, dateStr, fromDate, toDate) => {
+  await syncFinishedShowtimes();
   const filter = getShowtimeDayFilter(movieId, dateStr, fromDate, toDate);
   if (!filter) return [];
-  const showtimes = await Showtime.find(filter).populate('cinema').lean();
+  const showtimes = await Showtime.find(filter).populate('cinema').populate('room').lean();
 
   const citiesSet = new Set();
   for (const st of showtimes) {
-    if (st.cinema) citiesSet.add(getCinemaCity(st.cinema));
+    if (
+      st.cinema &&
+      st.cinema.status === CinemaStatus.ACTIVE &&
+      st.room &&
+      st.room.status === RoomStatus.ACTIVE
+    ) {
+      citiesSet.add(getCinemaCity(st.cinema));
+    }
   }
   return Array.from(citiesSet);
 };
 
 export const getCinemasAndShowtimes = async (movieId, city, dateStr, fromDate, toDate) => {
+  await syncFinishedShowtimes();
   const filter = getShowtimeDayFilter(movieId, dateStr, fromDate, toDate);
   if (!filter || !city?.trim()) return [];
   const showtimes = await Showtime.find(filter)
@@ -81,7 +108,15 @@ export const getCinemasAndShowtimes = async (movieId, city, dateStr, fromDate, t
 
   const grouped = new Map();
   for (const st of showtimes) {
-    if (!st.cinema || getCinemaCity(st.cinema).toLowerCase() !== city.trim().toLowerCase()) continue;
+    if (
+      !st.cinema ||
+      st.cinema.status !== CinemaStatus.ACTIVE ||
+      !st.room ||
+      st.room.status !== RoomStatus.ACTIVE ||
+      getCinemaCity(st.cinema).toLowerCase() !== city.trim().toLowerCase()
+    ) {
+      continue;
+    }
     const cId = st.cinema._id.toString();
     if (!grouped.has(cId)) {
       grouped.set(cId, {
@@ -109,20 +144,48 @@ export const getCinemasAndShowtimes = async (movieId, city, dateStr, fromDate, t
 export const expirePendingBookings = async (showtimeId, existingSession = null) => {
   const expire = async (session) => {
     const now = new Date();
-    const expired = await Booking.find({ showtime: showtimeId, status: BookingStatus.PENDING,
-      paymentDeadline: { $lte: now } }).select('_id').session(session);
+    const expiredQuery = Booking.find({
+      showtime: showtimeId,
+      status: BookingStatus.PENDING,
+      paymentDeadline: { $lte: now },
+    }).select('_id');
+    if (session) expiredQuery.session(session);
+    const expired = await expiredQuery;
+
+    let releasedAny = false;
+    const opts = session ? { session } : undefined;
     for (const order of expired) {
-      const changed = await Booking.findOneAndUpdate({ _id: order._id, status: BookingStatus.PENDING,
-        paymentDeadline: { $lte: now } }, { $set: { status: BookingStatus.EXPIRED } }, { session });
+      const changed = await Booking.findOneAndUpdate(
+        { _id: order._id, status: BookingStatus.PENDING, paymentDeadline: { $lte: now } },
+        { $set: { status: BookingStatus.EXPIRED } },
+        opts
+      );
       if (!changed) continue;
-      await Ticket.updateMany({ booking: order._id, status: TicketStatus.PENDING },
-        { $set: { status: TicketStatus.CANCELLED } }, { session });
-      await BookingCombo.updateMany({ booking: order._id },
-        { $set: { fulfillmentStatus: ComboFulfillmentStatus.CANCELLED } }, { session });
+      releasedAny = true;
+      await Ticket.updateMany(
+        { booking: order._id, status: TicketStatus.PENDING },
+        { $set: { status: TicketStatus.CANCELLED } },
+        opts
+      );
+      await BookingCombo.updateMany(
+        { booking: order._id },
+        { $set: { fulfillmentStatus: ComboFulfillmentStatus.CANCELLED } },
+        opts
+      );
+    }
+    if (releasedAny) {
+      await syncShowtimeAvailability(showtimeId, session);
     }
   };
   if (existingSession) return expire(existingSession);
-  return mongoose.connection.transaction(expire);
+  try {
+    return await mongoose.connection.transaction(expire);
+  } catch (err) {
+    if (err?.code === 20 || /Transaction numbers are only allowed/i.test(err?.message || '')) {
+      return expire(null);
+    }
+    throw err;
+  }
 };
 
 export const getShowtimeSeats = async (showtimeId) => {
@@ -147,6 +210,7 @@ export const getShowtimeSeats = async (showtimeId) => {
     columnNumber: seat.columnNumber,
     seatType: seat.seatType,
     status: seat.status,
+    price: getSeatPrice(showtime, seat.seatType),
   }));
 
   const seatHoldResponses = seatHolds.map((hold) => ({
@@ -164,6 +228,9 @@ export const getShowtimeSeats = async (showtimeId) => {
     seats,
     seatHolds: seatHoldResponses,
     bookedSeatIds,
+    basePrice: showtime.basePrice,
+    seatSurcharges: normalizeSeatSurcharges(showtime.seatSurcharges),
+    priceBySeatType: getPriceBySeatType(showtime),
   };
 };
 
@@ -211,10 +278,18 @@ const createCheckout = async (request, req, context = {}) => {
     throw new ApiError(400, 'Mã suất chiếu không hợp lệ. Vui lòng chọn lại suất chiếu.');
   }
 
-  const showtime = await Showtime.findById(cleanShowtimeId);
+  const showtime = await Showtime.findById(cleanShowtimeId)
+    .populate('cinema', 'status')
+    .populate('room', 'status');
   if (!showtime) throw new ApiError(404, 'Không tìm thấy suất chiếu');
   if (showtime.status !== ShowtimeStatus.AVAILABLE || showtime.startTime <= new Date()) {
     throw new ApiError(409, 'Suất chiếu không còn nhận đặt vé.');
+  }
+  if (
+    showtime.cinema?.status !== CinemaStatus.ACTIVE ||
+    showtime.room?.status !== RoomStatus.ACTIVE
+  ) {
+    throw new ApiError(409, 'Rạp hoặc phòng chiếu hiện đang tạm ngưng hoạt động.');
   }
   await expirePendingBookings(showtime._id, session);
 
@@ -253,14 +328,17 @@ const createCheckout = async (request, req, context = {}) => {
     throw new ApiError(409, `Ghế đã được đặt: [${conflictingSeatIds.join(', ')}]`);
   }
 
-  if (seats.some((seat) => seat.room?.toString() !== showtime.room.toString())) {
+  const showtimeRoomId = showtime.room?._id
+    ? showtime.room._id.toString()
+    : showtime.room.toString();
+  if (seats.some((seat) => seat.room?.toString() !== showtimeRoomId)) {
     throw new ApiError(400, 'Ghế không thuộc phòng của suất chiếu này.');
   }
   const otherHold = await SeatHold.exists({ showtime: showtime._id,
     seat: { $in: requestedSeatIds }, customer: { $ne: customer._id }, expiresAt: { $gt: new Date() } });
   if (otherHold) throw new ApiError(409, 'Ghế đang được người khác giữ. Vui lòng chọn ghế khác.');
 
-  const ticketBasePrice = showtime.basePrice * seats.length;
+  const ticketBasePrice = calculateSeatsTotal(showtime, seats);
   let comboTotal = 0;
   const pendingCombos = [];
 
@@ -352,6 +430,7 @@ const createCheckout = async (request, req, context = {}) => {
       status: TicketStatus.PENDING,
     })), { session }
   );
+  await syncShowtimeAvailability(showtime._id, session);
 
   const txnRef = vnPayService.getRandomNumber(8);
   const payment = await createRecord(Payment, {
@@ -463,6 +542,9 @@ export const handleVNPayReturn = async (params) => {
         { booking: booking._id },
         { $set: { fulfillmentStatus: ComboFulfillmentStatus.CANCELLED } }, { session }
       );
+      if (booking.showtime) {
+        await syncShowtimeAvailability(booking.showtime, session);
+      }
     }
 
   });

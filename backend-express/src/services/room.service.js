@@ -184,6 +184,22 @@ export const updateRoom = async (id, request) => {
     );
   }
 
+  if (requestedStatus !== RoomStatus.ACTIVE) {
+    const hasActiveFutureShowtimes = await Showtime.exists({
+      room: id,
+      endTime: { $gt: new Date() },
+      status: {
+        $in: [ShowtimeStatus.AVAILABLE, ShowtimeStatus.SOLD_OUT, ShowtimeStatus.ONGOING],
+      },
+    });
+    if (hasActiveFutureShowtimes) {
+      throw new ApiError(
+        400,
+        'Không thể tạm ngưng hoặc bảo trì phòng đang có lịch chiếu sắp tới. Vui lòng hủy các lịch chiếu đó trước.'
+      );
+    }
+  }
+
   room.name = request.name.trim();
   room.status = requestedStatus;
 

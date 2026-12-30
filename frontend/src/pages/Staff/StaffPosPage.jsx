@@ -11,6 +11,7 @@ import {
 import { getShowtimeSeats } from "../../services/bookingService";
 import { getActiveCombos } from "../../services/comboService";
 import { getApiErrorMessage } from "../../utils/apiError";
+import { calculateSeatsTotal, getSeatPrice } from "../../utils/seatPricing";
 import "./StaffPosPage.css";
 
 const TABS = [
@@ -161,7 +162,7 @@ export default function StaffPosPage() {
 
   const totalAmount = useMemo(() => {
     const ticketSum = selectedShowtime
-      ? selectedSeats.length * (selectedShowtime.basePrice || 0)
+      ? calculateSeatsTotal(selectedShowtime, selectedSeats)
       : 0;
     const comboSum = combos.reduce(
       (sum, c) => sum + (selectedCombos[c.id] || 0) * (c.price || 0),
@@ -343,11 +344,13 @@ export default function StaffPosPage() {
                     {seats.map((seat) => {
                       const booked = bookedSeatIds.includes(seat.id);
                       const selected = selectedSeats.some((s) => s.id === seat.id);
+                      const seatPrice = getSeatPrice(selectedShowtime, seat);
                       return (
                         <button
                           key={seat.id}
                           type="button"
                           disabled={booked}
+                          title={`${seat.rowLabel}${seat.columnNumber} (${seat.seatType || "STANDARD"}) · ${seatPrice.toLocaleString("vi-VN")}đ`}
                           className={`pos-seat-btn ${booked ? "booked" : ""} ${selected ? "selected" : ""}`}
                           onClick={() => toggleSeat(seat)}
                         >

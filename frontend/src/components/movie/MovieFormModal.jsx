@@ -5,13 +5,13 @@ import {
   getAdminMovieById,
 } from "../../services/movieAdminService";
 import { getGenres } from "../../services/genreService";
-import { uploadImage } from "../../services/uploadService";
+import { uploadImage, uploadVideo } from "../../services/uploadService";
 import TagInput from "../common/TagInput";
 import MultiSelect from "../common/MultiSelect";
 import { getApiErrorMessage } from "../../utils/apiError";
 import {
   getPosterUrl,
-  getYoutubeEmbedUrl,
+  getTrailerMedia,
   getAdminDisplayStatus,
 } from "../../utils/movieUtils";
 import {
@@ -40,17 +40,34 @@ const INITIAL_FORM = {
   status: "COMING_SOON",
 };
 
-const YOUTUBE_PATTERN =
-  /^(https?:\/\/)?(www\.)?(youtube\.com\/(watch\?v=|embed\/|shorts\/)|youtu\.be\/)[\w-]{11}/i;
+const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
+const MAX_VIDEO_SIZE = 100 * 1024 * 1024;
+
+function extractMediaFileName(url, fallback) {
+  if (!url) return "";
+  try {
+    const cleanPath = url.split("?")[0];
+    const segment = cleanPath.substring(cleanPath.lastIndexOf("/") + 1);
+    return decodeURIComponent(segment) || fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 export default function MovieFormModal({ movie, onClose, onSuccess }) {
   const isEditing = !!movie;
   const [form, setForm] = useState(INITIAL_FORM);
+  const [fileNames, setFileNames] = useState({
+    posterUrl: "",
+    bannerUrl: "",
+    trailerUrl: "",
+  });
   const [genreOptions, setGenreOptions] = useState([]);
   const [loadingGenres, setLoadingGenres] = useState(true);
   const [loadingMovie, setLoadingMovie] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingField, setUploadingField] = useState(null);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [errors, setErrors] = useState({});
 
   useEffect(() => {
@@ -117,13 +134,35 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
     }
   };
 
-  const handleClearTrailer = () => {
-    setForm((prev) => ({ ...prev, trailerUrl: "" }));
+  const handleClearMedia = (fieldName) => {
+    setForm((prev) => ({ ...prev, [fieldName]: "" }));
+    setFileNames((prev) => ({ ...prev, [fieldName]: "" }));
+    if (errors[fieldName]) {
+      setErrors((prev) => ({ ...prev, [fieldName]: null, submit: null }));
+    }
   };
 
   const handleImageUpload = async (fieldName, e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setErrors((prev) => ({
+        ...prev,
+        [fieldName]: "Vui lòng chọn tệp hình ảnh hợp lệ (JPG, PNG, WebP...)",
+      }));
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > MAX_IMAGE_SIZE) {
+      setErrors((prev) => ({
+        ...prev,
+        [fieldName]: "Ảnh tải lên vượt quá giới hạn 10MB",
+      }));
+      e.target.value = "";
+      return;
+    }
 
     setUploadingField(fieldName);
     setErrors((prev) => ({ ...prev, [fieldName]: null, submit: null }));
@@ -134,6 +173,7 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
         throw new Error("Không nhận được URL ảnh từ máy chủ");
       }
       setForm((prev) => ({ ...prev, [fieldName]: url }));
+      setFileNames((prev) => ({ ...prev, [fieldName]: file.name }));
     } catch (err) {
       setErrors((prev) => ({
         ...prev,
@@ -145,11 +185,56 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
     }
   };
 
+  const handleVideoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("video/")) {
+      setErrors((prev) => ({
+        ...prev,
+        trailerUrl: "Vui lòng chọn tệp video hợp lệ (MP4, WebM, MOV...)",
+      }));
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > MAX_VIDEO_SIZE) {
+      setErrors((prev) => ({
+        ...prev,
+        trailerUrl: "Video tải lên vượt quá giới hạn 100MB",
+      }));
+      e.target.value = "";
+      return;
+    }
+
+    setUploadingField("trailerUrl");
+    setUploadProgress(0);
+    setErrors((prev) => ({ ...prev, trailerUrl: null, submit: null }));
+    try {
+      const res = await uploadVideo(file, (percent) => setUploadProgress(percent));
+      const url = res.data?.url;
+      if (!url) {
+        throw new Error("Không nhận được URL video từ máy chủ");
+      }
+      setForm((prev) => ({ ...prev, trailerUrl: url }));
+      setFileNames((prev) => ({ ...prev, trailerUrl: file.name }));
+    } catch (err) {
+      setErrors((prev) => ({
+        ...prev,
+        trailerUrl: getApiErrorMessage(err, "Không thể tải video lên"),
+      }));
+    } finally {
+      e.target.value = "";
+      setUploadingField(null);
+      setUploadProgress(0);
+    }
+  };
+
   const validate = () => {
     const errs = {};
 
     if (!form.title.trim()) errs.title = "Tên phim không được để trống";
-    if (!form.posterUrl.trim()) errs.posterUrl = "Poster URL không được để trống";
+    if (!form.posterUrl.trim()) errs.posterUrl = "Vui lòng tải lên ảnh áp phích từ máy";
     if (!form.genreIds || form.genreIds.length === 0) {
       errs.genreIds = "Vui lòng chọn ít nhất một thể loại";
     }
@@ -158,12 +243,6 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
     }
     if (!form.releaseDate) errs.releaseDate = "Ngày khởi chiếu không được để trống";
     if (!form.status) errs.status = "Vui lòng chọn trạng thái";
-    if (
-      form.trailerUrl.trim() &&
-      !YOUTUBE_PATTERN.test(form.trailerUrl.trim())
-    ) {
-      errs.trailerUrl = "Trailer URL không hợp lệ. Vui lòng dùng link Youtube";
-    }
 
     setErrors(errs);
     return Object.keys(errs).length === 0;
@@ -211,8 +290,9 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
   };
 
   const posterPreview = getPosterUrl(form.posterUrl);
-  const trailerEmbed = getYoutubeEmbedUrl(form.trailerUrl);
+  const trailerMedia = getTrailerMedia(form.trailerUrl);
   const isLoading = loadingGenres || loadingMovie;
+  const isUploading = Boolean(uploadingField);
 
   return (
     <div className="movie-modal-overlay" onClick={onClose}>
@@ -284,32 +364,46 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label" htmlFor="posterUrl">
-                    Đường dẫn áp phích *
-                  </label>
-                  <div className="trailer-input-row">
-                    <input
-                      id="posterUrl"
-                      name="posterUrl"
-                      className={`form-input ${errors.posterUrl ? "error" : ""}`}
-                      value={form.posterUrl}
-                      onChange={handleChange}
-                      placeholder="https://..."
-                    />
-                    <label
-                      className={`btn-upload-image ${uploadingField || saving ? "disabled" : ""}`}
-                    >
-                      <input
-                        type="file"
-                        accept="image/*"
-                        hidden
-                        disabled={Boolean(uploadingField) || saving}
-                        onChange={(e) => handleImageUpload("posterUrl", e)}
-                      />
-                      {uploadingField === "posterUrl"
-                        ? "Đang tải ảnh lên..."
-                        : "Chọn ảnh từ máy"}
-                    </label>
+                  <label className="form-label">Ảnh áp phích (Poster) *</label>
+                  <div className={`media-upload-box ${errors.posterUrl ? "error" : ""}`}>
+                    <div className="media-upload-info">
+                      <span className="media-upload-status">
+                        {uploadingField === "posterUrl"
+                          ? "Đang tải ảnh áp phích lên..."
+                          : form.posterUrl
+                          ? fileNames.posterUrl ||
+                            extractMediaFileName(form.posterUrl, "Đã tải ảnh áp phích")
+                          : "Chưa chọn ảnh áp phích (JPG, PNG, WebP · tối đa 10MB)"}
+                      </span>
+                    </div>
+                    <div className="media-upload-actions">
+                      <label
+                        className={`btn-upload-image ${isUploading || saving ? "disabled" : ""}`}
+                      >
+                        <input
+                          type="file"
+                          accept="image/*"
+                          hidden
+                          disabled={isUploading || saving}
+                          onChange={(e) => handleImageUpload("posterUrl", e)}
+                        />
+                        {uploadingField === "posterUrl"
+                          ? "Đang tải..."
+                          : form.posterUrl
+                          ? "Đổi ảnh"
+                          : "Chọn ảnh từ máy"}
+                      </label>
+                      {form.posterUrl && (
+                        <button
+                          type="button"
+                          className="btn-clear-trailer"
+                          disabled={isUploading || saving}
+                          onClick={() => handleClearMedia("posterUrl")}
+                        >
+                          Xóa
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {errors.posterUrl && (
                     <span className="form-error">{errors.posterUrl}</span>
@@ -317,32 +411,46 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label" htmlFor="bannerUrl">
-                    Đường dẫn ảnh bìa
-                  </label>
-                  <div className="trailer-input-row">
-                    <input
-                      id="bannerUrl"
-                      name="bannerUrl"
-                      className={`form-input ${errors.bannerUrl ? "error" : ""}`}
-                      value={form.bannerUrl}
-                      onChange={handleChange}
-                      placeholder="https://..."
-                    />
-                    <label
-                      className={`btn-upload-image ${uploadingField || saving ? "disabled" : ""}`}
-                    >
-                      <input
-                        type="file"
-                        accept="image/*"
-                        hidden
-                        disabled={Boolean(uploadingField) || saving}
-                        onChange={(e) => handleImageUpload("bannerUrl", e)}
-                      />
-                      {uploadingField === "bannerUrl"
-                        ? "Đang tải ảnh lên..."
-                        : "Chọn ảnh từ máy"}
-                    </label>
+                  <label className="form-label">Ảnh bìa (Banner)</label>
+                  <div className={`media-upload-box ${errors.bannerUrl ? "error" : ""}`}>
+                    <div className="media-upload-info">
+                      <span className="media-upload-status">
+                        {uploadingField === "bannerUrl"
+                          ? "Đang tải ảnh bìa lên..."
+                          : form.bannerUrl
+                          ? fileNames.bannerUrl ||
+                            extractMediaFileName(form.bannerUrl, "Đã tải ảnh bìa")
+                          : "Chưa chọn ảnh bìa (tỷ lệ ngang 16:9 · tối đa 10MB)"}
+                      </span>
+                    </div>
+                    <div className="media-upload-actions">
+                      <label
+                        className={`btn-upload-image ${isUploading || saving ? "disabled" : ""}`}
+                      >
+                        <input
+                          type="file"
+                          accept="image/*"
+                          hidden
+                          disabled={isUploading || saving}
+                          onChange={(e) => handleImageUpload("bannerUrl", e)}
+                        />
+                        {uploadingField === "bannerUrl"
+                          ? "Đang tải..."
+                          : form.bannerUrl
+                          ? "Đổi ảnh"
+                          : "Chọn ảnh từ máy"}
+                      </label>
+                      {form.bannerUrl && (
+                        <button
+                          type="button"
+                          className="btn-clear-trailer"
+                          disabled={isUploading || saving}
+                          onClick={() => handleClearMedia("bannerUrl")}
+                        >
+                          Xóa
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {errors.bannerUrl && (
                     <span className="form-error">{errors.bannerUrl}</span>
@@ -350,27 +458,56 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label" htmlFor="trailerUrl">
-                    Đường dẫn đoạn giới thiệu trên YouTube
-                  </label>
-                  <div className="trailer-input-row">
-                    <input
-                      id="trailerUrl"
-                      name="trailerUrl"
-                      className={`form-input ${errors.trailerUrl ? "error" : ""}`}
-                      value={form.trailerUrl}
-                      onChange={handleChange}
-                      placeholder="https://www.youtube.com/watch?v=..."
-                    />
-                    {form.trailerUrl && (
-                      <button
-                        type="button"
-                        className="btn-clear-trailer"
-                        onClick={handleClearTrailer}
+                  <label className="form-label">Video đoạn giới thiệu (Trailer)</label>
+                  <div className={`media-upload-box ${errors.trailerUrl ? "error" : ""}`}>
+                    <div className="media-upload-info">
+                      <span className="media-upload-status">
+                        {uploadingField === "trailerUrl"
+                          ? `Đang tải video lên... ${uploadProgress}%`
+                          : form.trailerUrl
+                          ? fileNames.trailerUrl ||
+                            (trailerMedia?.type === "youtube"
+                              ? "Đoạn giới thiệu hiện tại (YouTube)"
+                              : extractMediaFileName(form.trailerUrl, "Đã tải video giới thiệu"))
+                          : "Chưa chọn video giới thiệu (MP4, WebM, MOV · tối đa 100MB)"}
+                      </span>
+                      {uploadingField === "trailerUrl" && (
+                        <div className="media-upload-progress">
+                          <div
+                            className="media-upload-progress-bar"
+                            style={{ width: `${uploadProgress}%` }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                    <div className="media-upload-actions">
+                      <label
+                        className={`btn-upload-image ${isUploading || saving ? "disabled" : ""}`}
                       >
-                        Xóa đoạn giới thiệu
-                      </button>
-                    )}
+                        <input
+                          type="file"
+                          accept="video/mp4,video/webm,video/quicktime,video/*"
+                          hidden
+                          disabled={isUploading || saving}
+                          onChange={handleVideoUpload}
+                        />
+                        {uploadingField === "trailerUrl"
+                          ? `${uploadProgress}%`
+                          : form.trailerUrl
+                          ? "Đổi video"
+                          : "Chọn video từ máy"}
+                      </label>
+                      {form.trailerUrl && (
+                        <button
+                          type="button"
+                          className="btn-clear-trailer"
+                          disabled={isUploading || saving}
+                          onClick={() => handleClearMedia("trailerUrl")}
+                        >
+                          Xóa
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {errors.trailerUrl && (
                     <span className="form-error">{errors.trailerUrl}</span>
@@ -552,21 +689,40 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
                   </div>
                 </div>
 
+                {form.bannerUrl && (
+                  <div className="preview-section">
+                    <h3>Xem trước Ảnh bìa</h3>
+                    <div className="banner-preview-wrap">
+                      <img
+                        src={form.bannerUrl}
+                        alt="Xem trước ảnh bìa"
+                        className="banner-preview-img"
+                      />
+                    </div>
+                  </div>
+                )}
+
                 <div className="preview-section">
                   <h3>Xem trước đoạn giới thiệu</h3>
-                  {trailerEmbed ? (
+                  {trailerMedia?.type === "youtube" ? (
                     <div className="trailer-preview-wrap">
                       <iframe
-                        src={trailerEmbed}
+                        src={trailerMedia.embedUrl}
                         title="Xem trước đoạn giới thiệu"
                         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                         allowFullScreen
                       />
                     </div>
-                  ) : form.trailerUrl.trim() ? (
-                    <p className="preview-hint preview-hint-error">
-                      Đường dẫn đoạn giới thiệu chưa hợp lệ. Vui lòng dùng liên kết YouTube.
-                    </p>
+                  ) : trailerMedia?.type === "video" ? (
+                    <div className="trailer-preview-wrap">
+                      <video
+                        key={trailerMedia.src}
+                        src={trailerMedia.src}
+                        controls
+                        playsInline
+                        preload="metadata"
+                      />
+                    </div>
                   ) : (
                     <p className="preview-hint">Chưa có đoạn giới thiệu</p>
                   )}
@@ -590,9 +746,11 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
               <button
                 type="submit"
                 className="btn-save"
-                disabled={saving || Boolean(uploadingField)}
+                disabled={saving || isUploading}
               >
-                {uploadingField
+                {uploadingField === "trailerUrl"
+                  ? `Đang tải video (${uploadProgress}%)...`
+                  : isUploading
                   ? "Đang tải ảnh lên..."
                   : saving
                   ? "Đang lưu..."
