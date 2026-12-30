@@ -559,6 +559,24 @@
   padding-right: 0.25rem;
 }
 
+.seat-map .seat-row {
+  width: max-content;
+  min-width: 100%;
+  grid-template-columns: 20px max-content;
+  gap: 0.4rem;
+}
+
+.seat-map .seat-row-grid {
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+
+.seat-map .seat-dot {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+}
+
 .seat-row {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr);
