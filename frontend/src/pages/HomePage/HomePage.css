@@ -2,7 +2,7 @@
 .cx-home-hero { display: grid; grid-template-columns: 1.2fr 1fr; align-items: center; min-height: 430px; overflow: hidden; margin-bottom: 24px; padding: 38px 48px; border: 1px solid #ffffff0a; border-radius: 25px; background: radial-gradient(ellipse at 90% 15%, #522c4b33, transparent 65%), linear-gradient(130deg, #201920, #16151a 65%); }
 .cx-home-intro { position: relative; z-index: 2; padding-block: 18px; }
 .cx-home-intro > .cx-eyebrow .cx-icon { width: 14px; height: 14px; }
-.cx-home-intro h1 { margin: 22px 0 18px; font-size: clamp(32px, 4vw, 52px); font-weight: 750; letter-spacing: -.055em; line-height: 1.15; color: #f4eaf1; }
+.cx-home-intro h1 { margin: 22px 0 18px; font-size: clamp(32px, 4vw, 52px); font-weight: 750; letter-spacing: -.035em; line-height: 1.18; color: #f4eaf1; }
 .cx-home-intro h1 > span { color: #c998b3; }
 .cx-home-intro > p { margin: 0; max-width: 400px; color: #9f8ba6; font-size: 13px; line-height: 1.95; }
 .cx-home-hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
