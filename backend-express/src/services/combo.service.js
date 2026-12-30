@@ -13,11 +13,40 @@ const mapToResponse = (combo) => ({
   isActive: combo.isActive,
 });
 
+const ALLOWED_CATEGORIES = ['COMBO', 'POPCORN', 'DRINK'];
+const ALLOWED_SIZES = ['S', 'M', 'L'];
+
+const validateComboRequest = (request) => {
+  if (!request?.name || !String(request.name).trim()) {
+    throw new ApiError(400, 'Tên đồ ăn kèm không được để trống');
+  }
+  if (request.price === undefined || request.price === null || request.price === '') {
+    throw new ApiError(400, 'Giá đồ ăn kèm là bắt buộc');
+  }
+  const price = Number(request.price);
+  if (!Number.isFinite(price) || price < 0) {
+    throw new ApiError(400, 'Giá đồ ăn kèm phải lớn hơn hoặc bằng 0');
+  }
+  const category = request.category || 'COMBO';
+  if (!ALLOWED_CATEGORIES.includes(category)) {
+    throw new ApiError(400, 'Loại sản phẩm không hợp lệ');
+  }
+  const size = request.size || 'M';
+  if (!ALLOWED_SIZES.includes(size)) {
+    throw new ApiError(400, 'Kích cỡ sản phẩm không hợp lệ');
+  }
+  return {
+    name: String(request.name).trim(),
+    description: request.description ? String(request.description).trim() : '',
+    price,
+    imageUrl: request.imageUrl || null,
+    category,
+    size,
+  };
+};
+
 export const getAllCombos = async () => {
   const combos = await Combo.find();
-  if (combos.length === 0) {
-    throw new ApiError(404, 'Không có dữ liệu combo');
-  }
   return combos.map(mapToResponse);
 };
 
@@ -33,30 +62,27 @@ export const getComboById = async (id) => {
 };
 
 export const createCombo = async (request) => {
+  const validated = validateComboRequest(request);
   const combo = await Combo.create({
-    name: request.name,
-    description: request.description,
-    price: request.price,
-    imageUrl: request.imageUrl,
-    category: request.category || 'COMBO',
-    size: request.size || 'M',
-    isActive: request.isActive !== undefined && request.isActive !== null ? request.isActive : true,
+    ...validated,
+    isActive: request.isActive !== undefined && request.isActive !== null ? Boolean(request.isActive) : true,
   });
   return mapToResponse(combo);
 };
 
 export const updateCombo = async (id, request) => {
+  const validated = validateComboRequest(request);
   const combo = await Combo.findById(id);
   if (!combo) throw new ApiError(404, 'Không tìm thấy combo');
 
-  combo.name = request.name;
-  combo.description = request.description;
-  combo.price = request.price;
-  combo.imageUrl = request.imageUrl;
-  if (request.category) combo.category = request.category;
-  if (request.size) combo.size = request.size;
+  combo.name = validated.name;
+  combo.description = validated.description;
+  combo.price = validated.price;
+  combo.imageUrl = validated.imageUrl;
+  combo.category = validated.category;
+  combo.size = validated.size;
   if (request.isActive !== undefined && request.isActive !== null) {
-    combo.isActive = request.isActive;
+    combo.isActive = Boolean(request.isActive);
   }
 
   await combo.save();
@@ -80,7 +106,14 @@ export const deleteCombo = async (id) => {
   if (hasOrders) {
     combo.isActive = false;
     await combo.save();
-    return;
+    return {
+      action: 'DEACTIVATED',
+      message: 'Combo đã có đơn hàng nên đã chuyển sang trạng thái ngừng bán',
+    };
   }
   await Combo.findByIdAndDelete(id);
+  return {
+    action: 'DELETED',
+    message: 'Đã xóa combo thành công!',
+  };
 };

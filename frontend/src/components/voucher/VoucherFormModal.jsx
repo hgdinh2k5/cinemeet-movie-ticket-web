@@ -1,8 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   createVoucher,
   updateVoucher,
 } from "../../services/voucherService";
+import { getApiErrorMessage } from "../../utils/apiError";
 import "./VoucherFormModal.css";
 
 // ============================================
@@ -50,37 +51,49 @@ const INITIAL_FORM = {
   endTime: "",
 };
 
+function toVietnamDateTimeInput(value) {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value).substring(0, 16);
+  const shifted = new Date(d.getTime() + 7 * 60 * 60 * 1000);
+  return shifted.toISOString().slice(0, 16);
+}
+
+function toVietnamIso(value) {
+  if (!value) return "";
+  const raw = String(value).trim();
+  if (!raw) return "";
+  if (/(Z|[+-]\d{2}:\d{2})$/i.test(raw)) return raw;
+  return `${raw}+07:00`;
+}
+
+function buildInitialForm(voucher) {
+  if (!voucher) return INITIAL_FORM;
+  return {
+    name: voucher.name || "",
+    code: voucher.code || "",
+    description: voucher.description || "",
+    voucherType: voucher.voucherType || "PERCENT_DISCOUNT",
+    discountPercent: voucher.discountPercent ?? "",
+    buyQuantity: voucher.buyQuantity ?? "",
+    freeQuantity: voucher.freeQuantity ?? "",
+    minTickets: voucher.minTickets ?? "",
+    maxDiscountAmount: voucher.maxDiscountAmount ?? "",
+    minimumOrderAmount: voucher.minimumOrderAmount ?? "",
+    usageLimit: voucher.usageLimit ?? "",
+    startTime: toVietnamDateTimeInput(voucher.startTime),
+    endTime: toVietnamDateTimeInput(voucher.endTime),
+  };
+}
+
 // ============================================
 // Component
 // ============================================
 export default function VoucherFormModal({ voucher, onClose, onSuccess }) {
   const isEditing = !!voucher;
-  const [form, setForm] = useState(INITIAL_FORM);
+  const [form, setForm] = useState(() => buildInitialForm(voucher));
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState({});
-
-  // Populate form khi edit
-  useEffect(() => {
-    if (voucher) {
-      setForm({
-        name: voucher.name || "",
-        code: voucher.code || "",
-        description: voucher.description || "",
-        voucherType: voucher.voucherType || "PERCENT_DISCOUNT",
-        discountPercent: voucher.discountPercent ?? "",
-        buyQuantity: voucher.buyQuantity ?? "",
-        freeQuantity: voucher.freeQuantity ?? "",
-        minTickets: voucher.minTickets ?? "",
-        maxDiscountAmount: voucher.maxDiscountAmount ?? "",
-        minimumOrderAmount: voucher.minimumOrderAmount ?? "",
-        usageLimit: voucher.usageLimit ?? "",
-        startTime: voucher.startTime
-          ? voucher.startTime.substring(0, 16)
-          : "",
-        endTime: voucher.endTime ? voucher.endTime.substring(0, 16) : "",
-      });
-    }
-  }, [voucher]);
 
   // ---- Handlers ----
   const handleChange = (e) => {
@@ -196,8 +209,8 @@ export default function VoucherFormModal({ voucher, onClose, onSuccess }) {
         ? Number(form.minimumOrderAmount)
         : null,
       usageLimit: form.usageLimit ? Number(form.usageLimit) : null,
-      startTime: form.startTime,
-      endTime: form.endTime,
+      startTime: toVietnamIso(form.startTime),
+      endTime: toVietnamIso(form.endTime),
     };
 
     try {
@@ -210,9 +223,7 @@ export default function VoucherFormModal({ voucher, onClose, onSuccess }) {
         onSuccess("Tạo voucher mới thành công!");
       }
     } catch (err) {
-      const msg =
-        err.response?.data?.message || err.response?.data || "Có lỗi xảy ra";
-      setErrors({ submit: msg });
+      setErrors({ submit: getApiErrorMessage(err, "Có lỗi xảy ra") });
     } finally {
       setSaving(false);
     }

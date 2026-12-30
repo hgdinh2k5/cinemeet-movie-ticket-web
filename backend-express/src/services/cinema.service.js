@@ -1,4 +1,7 @@
 import Cinema from '../models/Cinema.js';
+import Room from '../models/Room.js';
+import Showtime from '../models/Showtime.js';
+import Staff from '../models/Staff.js';
 import { cinemaFactory } from '../patterns/factory/cinemaFactory.js';
 import ApiError from '../utils/apiError.util.js';
 
@@ -56,6 +59,25 @@ export const updateCinema = async (id, request) => {
 };
 
 export const deleteCinema = async (id) => {
-  const cinema = await Cinema.findByIdAndDelete(id);
+  const cinema = await Cinema.findById(id);
   if (!cinema) throw new ApiError(404, 'Cinema not found');
+
+  const [hasRooms, hasShowtimes, hasStaff] = await Promise.all([
+    Room.exists({ cinema: id }),
+    Showtime.exists({ cinema: id }),
+    Staff.exists({ workingCinema: id }),
+  ]);
+
+  if (hasRooms || hasShowtimes || hasStaff) {
+    const reasons = [];
+    if (hasRooms) reasons.push('phòng chiếu');
+    if (hasShowtimes) reasons.push('lịch chiếu');
+    if (hasStaff) reasons.push('nhân viên');
+    throw new ApiError(
+      400,
+      `Không thể xóa rạp chiếu vì vẫn còn ${reasons.join(', ')} trực thuộc`
+    );
+  }
+
+  await Cinema.findByIdAndDelete(id);
 };

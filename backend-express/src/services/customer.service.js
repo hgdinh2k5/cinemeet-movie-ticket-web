@@ -183,18 +183,21 @@ export const updateAvatar = async (email, file) => {
   return getCustomerByEmail(email);
 };
 
+const escapeRegex = (str) => String(str).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 // Các hàm dành cho Admin (ManagerCustomerController)
 export const getAllCustomersForAdmin = async (query = {}) => {
   const filter = {};
   if (query.status && query.status !== 'ALL') {
-    filter.status = query.status;
+    const normalizedStatus = String(query.status).trim().toUpperCase();
+    filter.status = normalizedStatus === 'BLOCKED' ? AccountStatus.LOCKED : normalizedStatus;
   }
   const dateRange = buildDateRangeFilter(query.fromDate, query.toDate);
   if (dateRange) {
     filter.createdAt = dateRange;
   }
   if (query.search && String(query.search).trim()) {
-    const regex = new RegExp(String(query.search).trim(), 'i');
+    const regex = new RegExp(escapeRegex(query.search), 'i');
     filter.$or = [{ fullName: regex }, { email: regex }, { phoneNumber: regex }];
   }
 

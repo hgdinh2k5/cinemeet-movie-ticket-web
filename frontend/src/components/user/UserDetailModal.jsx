@@ -22,6 +22,7 @@ const DefaultAvatar = () => (
 
 const STATUS_LABELS = {
   ACTIVE: "Đang hoạt động",
+  LOCKED: "Đang bị khóa",
   BLOCKED: "Đang bị khóa",
 };
 

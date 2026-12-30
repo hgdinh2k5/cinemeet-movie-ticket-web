@@ -7,53 +7,67 @@ import Showtime from '../models/Showtime.js';
 import Admin from '../models/Admin.js';
 import Staff from '../models/Staff.js';
 import { BookingStatus, MovieStatus, PaymentStatus, Role } from '../constants/enums.js';
+import { formatVietnamDate, parseVietnamDateTime } from '../utils/dateFilter.util.js';
 import ApiError from '../utils/apiError.util.js';
 
 const TOP_LIMIT = 10;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const pad2 = (n) => String(n).padStart(2, '0');
-const formatDate = (date) =>
-  `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
 
-const startOfDay = (date) => {
-  const d = new Date(date);
-  d.setHours(0, 0, 0, 0);
-  return d;
+const startOfVietnamDay = (dateInput) => {
+  const dateStr =
+    typeof dateInput === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateInput.trim())
+      ? dateInput.trim()
+      : formatVietnamDate(dateInput instanceof Date ? dateInput : parseVietnamDateTime(dateInput));
+  const parsed = new Date(`${dateStr}T00:00:00.000+07:00`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
 };
 
-const addDays = (date, days) => {
-  const d = new Date(date);
-  d.setDate(d.getDate() + days);
-  return d;
+const addVietnamDays = (date, days) => new Date(date.getTime() + days * DAY_MS);
+
+const getVietnamParts = (date) => {
+  const shifted = new Date(date.getTime() + 7 * 60 * 60 * 1000);
+  return {
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth() + 1,
+    day: shifted.getUTCDate(),
+  };
 };
 
 const resolveDateRange = (period = 'LAST_30_DAYS', fromDate, toDate) => {
-  const today = startOfDay(new Date());
+  const today = startOfVietnamDay(new Date());
+  const { year, month } = getVietnamParts(today);
 
   switch (String(period).toUpperCase()) {
     case 'TODAY':
       return { from: today, to: today };
     case 'LAST_7_DAYS':
-      return { from: addDays(today, -6), to: today };
+      return { from: addVietnamDays(today, -6), to: today };
     case 'LAST_30_DAYS':
-      return { from: addDays(today, -29), to: today };
+      return { from: addVietnamDays(today, -29), to: today };
     case 'MONTH':
-      return { from: new Date(today.getFullYear(), today.getMonth(), 1), to: today };
+      return { from: new Date(`${year}-${pad2(month)}-01T00:00:00.000+07:00`), to: today };
     case 'YEAR':
-      return { from: new Date(today.getFullYear(), 0, 1), to: today };
+      return { from: new Date(`${year}-01-01T00:00:00.000+07:00`), to: today };
     case 'CUSTOM': {
       if (!fromDate || !toDate) {
         throw new ApiError(400, 'fromDate và toDate là bắt buộc với bộ lọc CUSTOM');
       }
-      const from = startOfDay(new Date(fromDate));
-      const to = startOfDay(new Date(toDate));
+      const parsedFrom = parseVietnamDateTime(fromDate);
+      const parsedTo = parseVietnamDateTime(toDate);
+      if (!parsedFrom || !parsedTo) {
+        throw new ApiError(400, 'Định dạng fromDate hoặc toDate không hợp lệ');
+      }
+      const from = startOfVietnamDay(parsedFrom);
+      const to = startOfVietnamDay(parsedTo);
       if (from > to) {
         throw new ApiError(400, 'fromDate phải nhỏ hơn hoặc bằng toDate');
       }
       return { from, to };
     }
     default:
-      return { from: addDays(today, -29), to: today };
+      return { from: addVietnamDays(today, -29), to: today };
   }
 };
 
@@ -113,8 +127,8 @@ const safeRevenue = async (start, end) => {
 
 export const getOverview = async ({ period = 'LAST_30_DAYS', fromDate, toDate }) => {
   const range = resolveDateRange(period, fromDate, toDate);
-  const start = startOfDay(range.from);
-  const end = addDays(range.to, 1);
+  const start = range.from;
+  const end = addVietnamDays(range.to, 1);
 
   const [revenue, showtimesCount, slowStats] = await Promise.all([
     safeRevenue(start, end),
@@ -161,11 +175,12 @@ const buildMonthlyRevenue = async (start, end) => {
   }
 
   const items = [];
-  let cursorYear = start.getFullYear();
-  let cursorMonth = start.getMonth() + 1;
-  const lastDate = addDays(end, -1);
-  const lastYear = lastDate.getFullYear();
-  const lastMonth = lastDate.getMonth() + 1;
+  const startParts = getVietnamParts(start);
+  const lastParts = getVietnamParts(addVietnamDays(end, -1));
+  let cursorYear = startParts.year;
+  let cursorMonth = startParts.month;
+  const lastYear = lastParts.year;
+  const lastMonth = lastParts.month;
 
   while (cursorYear < lastYear || (cursorYear === lastYear && cursorMonth <= lastMonth)) {
     const key = `${cursorYear}-${cursorMonth}`;
@@ -204,15 +219,15 @@ const buildRevenueByDay = async (start, end) => {
   const revenueMap = new Map(rows.map((r) => [r._id, r.revenue || 0]));
   const items = [];
   let cursor = new Date(start);
-  const endDate = addDays(end, -1);
+  const endDate = addVietnamDays(end, -1);
 
   while (cursor <= endDate) {
-    const dateStr = formatDate(cursor);
+    const dateStr = formatVietnamDate(cursor);
     items.push({
       date: dateStr,
       revenue: revenueMap.get(dateStr) || 0,
     });
-    cursor = addDays(cursor, 1);
+    cursor = addVietnamDays(cursor, 1);
   }
 
   return items;
@@ -310,15 +325,15 @@ const buildTicketsSoldByDay = async (start, end) => {
   const ticketMap = new Map(rows.map((r) => [r._id, r.ticketCount || 0]));
   const items = [];
   let cursor = new Date(start);
-  const endDate = addDays(end, -1);
+  const endDate = addVietnamDays(end, -1);
 
   while (cursor <= endDate) {
-    const dateStr = formatDate(cursor);
+    const dateStr = formatVietnamDate(cursor);
     items.push({
       date: dateStr,
       ticketCount: ticketMap.get(dateStr) || 0,
     });
-    cursor = addDays(cursor, 1);
+    cursor = addVietnamDays(cursor, 1);
   }
 
   return items;
@@ -348,12 +363,27 @@ const buildRevenueByHour = async (start, end) => {
 };
 
 export const getCharts = async ({ period = 'LAST_30_DAYS', fromDate, toDate }) => {
-  const range = resolveDateRange(period, fromDate, toDate);
-  const chartStart = startOfDay(range.from);
-  const chartEnd = addDays(range.to, 1);
+  const normalizedPeriod = String(period).toUpperCase();
+  const range = resolveDateRange(normalizedPeriod, fromDate, toDate);
+  const chartStart = range.from;
+  const chartEnd = addVietnamDays(range.to, 1);
 
-  const monthlyStart = new Date(range.to.getFullYear(), range.to.getMonth() - 11, 1);
-  const monthlyEnd = new Date(range.to.getFullYear(), range.to.getMonth() + 1, 1);
+  const toParts = getVietnamParts(range.to);
+  let monthlyStart;
+  let monthlyEnd;
+  if (normalizedPeriod === 'YEAR') {
+    monthlyStart = new Date(`${toParts.year}-01-01T00:00:00.000+07:00`);
+    monthlyEnd = new Date(`${toParts.year + 1}-01-01T00:00:00.000+07:00`);
+  } else {
+    const startDateUtc = new Date(Date.UTC(toParts.year, toParts.month - 12, 1));
+    const endDateUtc = new Date(Date.UTC(toParts.year, toParts.month, 1));
+    monthlyStart = new Date(
+      `${startDateUtc.getUTCFullYear()}-${pad2(startDateUtc.getUTCMonth() + 1)}-01T00:00:00.000+07:00`
+    );
+    monthlyEnd = new Date(
+      `${endDateUtc.getUTCFullYear()}-${pad2(endDateUtc.getUTCMonth() + 1)}-01T00:00:00.000+07:00`
+    );
+  }
 
   const [
     monthlyRevenue,
@@ -374,9 +404,9 @@ export const getCharts = async ({ period = 'LAST_30_DAYS', fromDate, toDate }) =
   ]);
 
   return {
-    period: String(period).toUpperCase(),
-    fromDate: formatDate(range.from),
-    toDate: formatDate(range.to),
+    period: normalizedPeriod,
+    fromDate: formatVietnamDate(range.from),
+    toDate: formatVietnamDate(range.to),
     monthlyRevenue,
     revenueByDay,
     topMoviesByRevenue,

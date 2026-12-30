@@ -6,9 +6,10 @@ import Message from '../models/Message.js';
 import Review from '../models/Review.js';
 import MovieHistory from '../models/MovieHistory.js';
 import Voucher from '../models/Voucher.js';
-import { AgeRating, MovieStatus, parseMovieStatus } from '../constants/enums.js';
+import { AgeRating, MovieStatus, Role, parseMovieStatus } from '../constants/enums.js';
 import { movieSearchContext } from '../patterns/strategy/movieSearchStrategy.js';
 import { buildDateRangeFilter } from '../utils/dateFilter.util.js';
+import { evictSlowStatsCache } from './dashboard.service.js';
 import ApiError from '../utils/apiError.util.js';
 
 const YOUTUBE_URL_PATTERN =
@@ -121,7 +122,7 @@ export const getMovies = async ({ search, status, page = 0, size = 10, sortDirec
   };
 };
 
-export const searchMovies = async (query) => {
+export const searchMovies = async (query, user = null) => {
   const searchReq = { ...query };
   if (typeof searchReq.genreIds === 'string') {
     searchReq.genreIds = searchReq.genreIds
@@ -132,7 +133,8 @@ export const searchMovies = async (query) => {
   if (searchReq.status) {
     searchReq.status = parseMovieStatus(searchReq.status);
   }
-  searchReq.isAdminContext = searchReq.adminContext === 'true' || searchReq.adminContext === true;
+  const wantsAdminContext = searchReq.adminContext === 'true' || searchReq.adminContext === true;
+  searchReq.isAdminContext = wantsAdminContext && user?.role === Role.ADMIN;
 
   let sortByField = 'releaseDate';
   const rawSort = String(searchReq.sortBy || '').toLowerCase();
@@ -144,12 +146,18 @@ export const searchMovies = async (query) => {
   const pageNum = Math.max(0, Number(searchReq.page) || 0);
   const pageSize = Math.max(1, Number(searchReq.size) || 10);
 
+  // Unify release date filtering via buildDateRangeFilter to avoid conflicting filters
+  const rawReleaseFrom = searchReq.fromDate || searchReq.releaseFrom;
+  const rawReleaseTo = searchReq.toDate || searchReq.releaseTo;
+  delete searchReq.releaseFrom;
+  delete searchReq.releaseTo;
+
   const mongoFilter = movieSearchContext.buildMongoQuery(searchReq);
-  const releaseRange = buildDateRangeFilter(
-    searchReq.fromDate || searchReq.releaseFrom,
-    searchReq.toDate || searchReq.releaseTo
-  );
+  const releaseRange = buildDateRangeFilter(rawReleaseFrom, rawReleaseTo);
   if (releaseRange) {
+    if (releaseRange.$gte && releaseRange.$lte && releaseRange.$gte > releaseRange.$lte) {
+      throw new ApiError(400, 'Ngày bắt đầu không được lớn hơn ngày kết thúc');
+    }
     mongoFilter.releaseDate = releaseRange;
   }
 
@@ -276,6 +284,7 @@ export const createMovie = async (request, creatorEmail = 'System') => {
   await applyRequestToMovie(request, movie);
   movie.createdBy = creatorEmail;
   await movie.save();
+  evictSlowStatsCache();
   return getMovieById(movie._id);
 };
 
@@ -299,6 +308,7 @@ export const updateMovieStatus = async (id, status) => {
 
   movie.status = parsedStatus;
   await movie.save();
+  evictSlowStatsCache();
   return getMovieById(movie._id);
 };
 
@@ -312,6 +322,7 @@ export const deleteMovie = async (id) => {
     }
     movie.status = MovieStatus.ENDED;
     await movie.save();
+    evictSlowStatsCache();
     return {
       action: 'ENDED',
       message: 'Phim đã được chuyển sang trạng thái Ended vì có dữ liệu liên quan',
@@ -319,6 +330,7 @@ export const deleteMovie = async (id) => {
   }
 
   await Movie.findByIdAndDelete(id);
+  evictSlowStatsCache();
   return {
     action: 'DELETED',
     message: 'Đã xóa phim thành công',

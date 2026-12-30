@@ -11,6 +11,7 @@ import {
   buildDateRangeFilter,
   formatVietnamDate,
   formatVietnamTime,
+  parseVietnamDateTime,
 } from '../utils/dateFilter.util.js';
 import ApiError from '../utils/apiError.util.js';
 
@@ -208,7 +209,10 @@ export const getShowtimeById = async (id) => {
 
 export const createShowtime = async (request) => {
   validateRequest(request);
-  const startTime = new Date(request.startTime);
+  const startTime = parseVietnamDateTime(request.startTime);
+  if (!startTime) {
+    throw new ApiError(400, 'Định dạng giờ bắt đầu không hợp lệ');
+  }
   if (startTime < new Date()) {
     throw new ApiError(400, 'Không thể tạo lịch chiếu trong quá khứ');
   }
@@ -256,12 +260,17 @@ export const updateShowtime = async (id, request) => {
   }
 
   const locked = await hasRelatedData(id);
-  const newStart = new Date(request.startTime);
+  const newStart = parseVietnamDateTime(request.startTime);
+  if (!newStart) {
+    throw new ApiError(400, 'Định dạng giờ bắt đầu không hợp lệ');
+  }
+  const startChanged =
+    Math.floor(showtime.startTime.getTime() / 60000) !== Math.floor(newStart.getTime() / 60000);
   const coreChanged =
     showtime.movie.toString() !== movie._id.toString() ||
     showtime.cinema.toString() !== cinema._id.toString() ||
     showtime.room.toString() !== room._id.toString() ||
-    showtime.startTime.getTime() !== newStart.getTime();
+    startChanged;
 
   if (locked && coreChanged) {
     throw new ApiError(
@@ -276,12 +285,19 @@ export const updateShowtime = async (id, request) => {
     validateReferences(movie, cinema, room);
   }
 
-  const endTime = new Date(newStart.getTime() + (movie.duration + ROOM_BUFFER_MINUTES) * 60000);
-  if (!locked || showtime.startTime.getTime() !== newStart.getTime()) {
-    await ensureRoomAvailable(room._id, newStart, endTime, id);
+  const effectiveStart = locked && !startChanged ? showtime.startTime : newStart;
+  const endTime = new Date(effectiveStart.getTime() + (movie.duration + ROOM_BUFFER_MINUTES) * 60000);
+  if (!locked || startChanged) {
+    await ensureRoomAvailable(room._id, effectiveStart, endTime, id);
   }
 
-  showtimeFactory.updateShowtime(showtime, request, movie, cinema._id, room._id);
+  showtimeFactory.updateShowtime(
+    showtime,
+    { ...request, startTime: effectiveStart },
+    movie,
+    cinema._id,
+    room._id
+  );
   await showtime.save();
   return getShowtimeById(id);
 };

@@ -8,8 +8,6 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  LineChart,
-  Line,
   Area,
   AreaChart,
 } from "recharts";
@@ -19,6 +17,7 @@ import {
   getBookingTrend,
   getAllBookings,
 } from "../../services/bookingAdminService";
+import { getApiErrorMessage } from "../../utils/apiError";
 import FilterBar from "../../components/common/FilterBar";
 import "./BookingManagementPage.css";
 
@@ -62,12 +61,27 @@ const QUARTERS = [
   { value: 4, label: "Quý 4 (T10-T12)" },
 ];
 
-const YEARS = [2024, 2025, 2026];
-
 const currentDate = new Date();
 const currentYear = currentDate.getFullYear();
 const currentMonth = currentDate.getMonth() + 1;
 const currentQuarter = Math.ceil(currentMonth / 3);
+const startYear = Math.min(2024, currentYear);
+const endYear = Math.max(2026, currentYear + 1);
+const YEARS = Array.from({ length: endYear - startYear + 1 }, (_, i) => startYear + i);
+
+function toComparableDateString(value) {
+  if (!value) return null;
+  if (typeof value === "string") {
+    const vnMatch = value.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+    if (vnMatch) {
+      return `${vnMatch[3]}-${vnMatch[2]}-${vnMatch[1]}`;
+    }
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const shifted = new Date(date.getTime() + 7 * 60 * 60 * 1000);
+  return shifted.toISOString().slice(0, 10);
+}
 
 // ============================================
 // Custom Tooltip for Charts
@@ -134,6 +148,7 @@ export default function BookingManagementPage() {
     setTableStatusFilter(next.status || "ALL");
   }, []);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   // Build filter params
   const getFilterParams = useCallback(() => {
@@ -144,51 +159,57 @@ export default function BookingManagementPage() {
   }, [filterType, year, month, quarter]);
 
   // Fetch all data
-  const fetchData = useCallback(async () => {
-    try {
-      setLoading(true);
-      const params = getFilterParams();
-
-      const [overviewRes, movieRes, trendRes, bookingsRes] = await Promise.all([
-        getBookingOverview(params),
-        getBookingsByMovie({ ...params, limit: 10 }),
-        getBookingTrend(params),
-        getAllBookings(params),
-      ]);
-
-      setOverview(overviewRes.data);
-      setMovieStats(movieRes.data);
-      setTrendData(trendRes.data);
-      setBookings(bookingsRes.data);
-    } catch (err) {
-      console.error("Error fetching booking data:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [getFilterParams]);
-
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    let cancelled = false;
+    const loadData = async () => {
+      try {
+        setLoading(true);
+        setError("");
+        const params = getFilterParams();
+
+        const [overviewRes, movieRes, trendRes, bookingsRes] = await Promise.all([
+          getBookingOverview(params),
+          getBookingsByMovie({ ...params, limit: 10 }),
+          getBookingTrend(params),
+          getAllBookings(params),
+        ]);
+
+        if (cancelled) return;
+        setOverview(overviewRes.data);
+        setMovieStats(movieRes.data || []);
+        setTrendData(trendRes.data || []);
+        setBookings(bookingsRes.data || []);
+      } catch (err) {
+        if (cancelled) return;
+        console.error("Error fetching booking data:", err);
+        setError(getApiErrorMessage(err, "Không thể tải dữ liệu đặt vé"));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    loadData();
+    return () => {
+      cancelled = true;
+    };
+  }, [getFilterParams]);
 
   // Filter bookings table by status, search & date range
   const filteredBookings = bookings.filter((b) => {
-    const activeStatus = sharedFilter.status !== "ALL" ? sharedFilter.status : tableStatusFilter;
-    if (activeStatus !== "ALL" && b.status !== activeStatus) return false;
+    if (tableStatusFilter !== "ALL" && b.status !== tableStatusFilter) return false;
     if (sharedFilter.search) {
       const kw = sharedFilter.search.toLowerCase();
-      const text = [b.bookingCode, b.customerName, b.movieTitle, b.cinemaName]
+      const text = [b.bookingCode, b.customerName, b.customerEmail, b.movieTitle, b.cinemaName]
+        .filter(Boolean)
         .join(" ")
         .toLowerCase();
       if (!text.includes(kw)) return false;
     }
     if (sharedFilter.fromDate || sharedFilter.toDate) {
-      const dateVal = b.createdAt || b.bookingDate;
-      if (dateVal) {
-        const dStr = new Date(dateVal).toISOString().slice(0, 10);
-        if (sharedFilter.fromDate && dStr < sharedFilter.fromDate) return false;
-        if (sharedFilter.toDate && dStr > sharedFilter.toDate) return false;
-      }
+      const dStr = toComparableDateString(b.createdAt || b.bookingDate);
+      if (!dStr) return false;
+      if (sharedFilter.fromDate && dStr < sharedFilter.fromDate) return false;
+      if (sharedFilter.toDate && dStr > sharedFilter.toDate) return false;
     }
     return true;
   });
@@ -285,6 +306,22 @@ export default function BookingManagementPage() {
           </div>
         )}
       </div>
+
+      {error && (
+        <div
+          style={{
+            marginBottom: "1rem",
+            padding: "0.75rem 1rem",
+            borderRadius: "0.5rem",
+            background: "rgba(239, 68, 68, 0.12)",
+            border: "1px solid rgba(239, 68, 68, 0.3)",
+            color: "#fca5a5",
+          }}
+          role="alert"
+        >
+          {error}
+        </div>
+      )}
 
       {loading ? (
         <div className="booking-loading">
@@ -428,7 +465,8 @@ export default function BookingManagementPage() {
                 <option value="ALL">Tất cả trạng thái</option>
                 <option value="CONFIRMED">Đã xác nhận</option>
                 <option value="PENDING">Đang chờ</option>
-                <option value="CANCELLED"> Đã huỷ</option>
+                <option value="CANCELLED">Đã huỷ</option>
+                <option value="EXPIRED">Hết hạn</option>
               </select>
             </div>
 
@@ -474,18 +512,22 @@ export default function BookingManagementPage() {
                         </td>
                         <td>
                           <div className="booking-seats">
-                            {b.seatLabels.map((s) => (
-                              <span key={s} className="seat-tag">{s}</span>
-                            ))}
+                            {(b.seatLabels || []).length > 0 ? (
+                              (b.seatLabels || []).map((s) => (
+                                <span key={s} className="seat-tag">{s}</span>
+                              ))
+                            ) : (
+                              <span style={{ color: "var(--text-muted)" }}>—</span>
+                            )}
                           </div>
                         </td>
                         <td>
                           <span className="booking-table-amount">
-                            {formatFullCurrency(b.totalAmount)}
+                            {formatFullCurrency(b.totalAmount || 0)}
                           </span>
                         </td>
                         <td>
-                          <span className={`booking-status ${b.status.toLowerCase()}`}>
+                          <span className={`booking-status ${(b.status || "").toLowerCase()}`}>
                             {STATUS_LABELS[b.status] || displayStatus(b.status)}
                           </span>
                         </td>

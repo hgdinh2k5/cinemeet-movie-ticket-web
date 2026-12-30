@@ -8,6 +8,7 @@ import {
   deleteVoucher,
 } from "../../../services/voucherService";
 import VoucherFormModal from "../../../components/voucher/VoucherFormModal";
+import { getApiErrorMessage } from "../../../utils/apiError";
 import "./VoucherManagementPage.css";
 
 // ============================================
@@ -58,29 +59,46 @@ export default function VoucherManagementPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingVoucher, setEditingVoucher] = useState(null);
 
+  // ---- Toast ----
+  const showToast = useCallback((message, type = "success") => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3000);
+  }, []);
+
   // ---- Fetch vouchers ----
   const fetchVouchers = useCallback(async () => {
     try {
       setLoading(true);
       const res = await getAllVouchers();
-      setVouchers(res.data);
+      setVouchers(res.data || []);
     } catch (err) {
       console.error("Lỗi tải danh sách voucher:", err);
-      showToast("Không thể tải danh sách mã giảm giá", "error");
+      showToast(getApiErrorMessage(err, "Không thể tải danh sách mã giảm giá"), "error");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [showToast]);
 
   useEffect(() => {
-    fetchVouchers();
-  }, [fetchVouchers]);
-
-  // ---- Toast ----
-  const showToast = (message, type = "success") => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
-  };
+    let cancelled = false;
+    (async () => {
+      try {
+        setLoading(true);
+        const res = await getAllVouchers();
+        if (!cancelled) setVouchers(res.data || []);
+      } catch (err) {
+        if (!cancelled) {
+          console.error("Lỗi tải danh sách voucher:", err);
+          showToast(getApiErrorMessage(err, "Không thể tải danh sách mã giảm giá"), "error");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [showToast]);
 
   // ---- Actions ----
   const handleActivate = async (id) => {
@@ -89,7 +107,7 @@ export default function VoucherManagementPage() {
       showToast("Kích hoạt mã giảm giá thành công!");
       fetchVouchers();
     } catch (err) {
-      showToast("Lỗi khi kích hoạt mã giảm giá", "error");
+      showToast(getApiErrorMessage(err, "Lỗi khi kích hoạt mã giảm giá"), "error");
     }
   };
 
@@ -105,7 +123,7 @@ export default function VoucherManagementPage() {
       );
       showToast("Tạm ngưng mã giảm giá thành công!");
     } catch (err) {
-      showToast("Lỗi khi tạm ngưng mã giảm giá", "error");
+      showToast(getApiErrorMessage(err, "Lỗi khi tạm ngưng mã giảm giá"), "error");
     }
   };
 
@@ -116,7 +134,7 @@ export default function VoucherManagementPage() {
       showToast("Xoá mã giảm giá thành công!");
       fetchVouchers();
     } catch (err) {
-      showToast("Lỗi khi xoá mã giảm giá", "error");
+      showToast(getApiErrorMessage(err, "Lỗi khi xoá mã giảm giá"), "error");
     }
   };
 
@@ -369,6 +387,7 @@ export default function VoucherManagementPage() {
       {/* Modal */}
       {modalOpen && (
         <VoucherFormModal
+          key={editingVoucher?.id || "new"}
           voucher={editingVoucher}
           onClose={handleModalClose}
           onSuccess={handleModalSuccess}
