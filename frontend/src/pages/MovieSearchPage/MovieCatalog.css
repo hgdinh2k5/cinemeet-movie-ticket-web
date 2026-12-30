@@ -1,0 +1,43 @@
+.movie-search-page-container.cx-catalog-page { background: var(--cx-page); color: var(--cx-text); font-family: var(--font-body, sans-serif); }
+.cx-catalog-header { display: flex; align-items: center; justify-content: space-between; gap: 25px; padding-block: 43px 34px; border-bottom: 1px solid #ffffff08; }
+.cx-catalog-header h1 { margin: 13px 0 13px; font-size: clamp(29px, 3.3vw, 43px); line-height: 1.2; font-weight: 700; letter-spacing: -.05em; color: #e9dbea; }
+.cx-catalog-header p { max-width: 510px; margin: 0; font-size: 13px; line-height: 1.9; color: #8b7597; }
+.cx-catalog-header-icon { display: grid; place-items: center; width: 72px; height: 82px; flex: 0 0 auto; border: 1px solid #a975a320; border-radius: 22px; color: #a575a0; background: #552e4e15; transform: rotate(5deg); }
+.cx-catalog-header-icon .cx-icon { width: 32px; height: 32px; stroke-width: 1.1; }
+.cx-catalog-page .search-layout-grid { display: grid; grid-template-columns: 265px minmax(0, 1fr); align-items: start; gap: 28px; margin-top: 28px; }
+.cx-catalog-page .filters-sidebar-card { position: sticky; top: 100px; max-height: calc(100dvh - 125px); overflow-y: auto; padding: 21px; border: 1px solid #ffffff0b; border-radius: 17px; background: #18171c; box-shadow: none; scrollbar-width: thin; scrollbar-color: #48324d transparent; }
+.cx-catalog-page .sidebar-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 21px; padding-bottom: 17px; border-bottom: 1px solid #ffffff09; }
+.cx-catalog-page .sidebar-header h2 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 15px; font-weight: 600; color: #d5bfdc; }
+.cx-catalog-page .sidebar-header h2 .cx-icon { width: 15px; height: 15px; color: #9b759e; }
+.cx-catalog-page .reset-filter-btn { padding: 0; border: 0; background: none; color: #a776a1; font-size: 10px; }
+.cx-catalog-page .filter-group { margin-bottom: 18px; }
+.cx-catalog-page .filter-group > label { display: block; margin-bottom: 9px; color: #b8a1c1; font-size: 11px; font-weight: 550; }
+.cx-catalog-page .filter-input-text, .cx-catalog-page .filter-select-input { width: 100%; min-height: 41px; padding: 10px 11px; border: 1px solid #ffffff0c; border-radius: 9px; background: #201d25; color: #ccbad6; font-size: 11px; line-height: 1.6; box-shadow: none; }
+.cx-catalog-page .filter-input-text::placeholder { color: #74617f; }
+.cx-catalog-page .filter-input-text:focus, .cx-catalog-page .filter-select-input:focus { outline: none; border-color: #a4679870; box-shadow: 0 0 0 3px #a4679808; }
+.cx-catalog-page .genres-checkbox-container { padding: 12px; border: 1px solid #ffffff08; border-radius: 10px; background: #141218; max-height: 165px; scrollbar-width: thin; }
+.cx-catalog-page .checkbox-item-label { display: flex; align-items: center; gap: 8px; padding: 5px 0; margin: 0; color: #9c83aa; font-size: 10px; }
+.cx-catalog-page .checkbox-item-label input { width: 13px; height: 13px; accent-color: #be5f92; }
+.cx-catalog-page .filter-row { gap: 10px; }
+.cx-catalog-page .range-inputs { gap: 7px; }
+.cx-catalog-page .range-separator { color: #685573; font-size: 11px; }
+.cx-catalog-page .filters-sidebar-card button[type=submit] { min-height: 42px; padding: 11px; border: 0; border-radius: 10px; background: #e50914; color: white; font-size: 12px; font-weight: 600; box-shadow: none; }
+.cx-catalog-page .results-toolbar-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; padding: 0 0 21px; margin: 0; border: none; border-radius: 0; background: none; }
+.cx-catalog-page .total-results-count { color: #9d83ad; font-size: 12px; }
+.cx-catalog-page .total-results-count strong { color: #e2bddc; font-size: 15px; }
+.cx-catalog-page .sort-by-container { gap: 9px; }
+.cx-catalog-page .sort-by-container label { color: #7e668e; font-size: 10px; }
+.cx-catalog-page .sort-select-input { padding: 10px 12px; border: 1px solid #ffffff0c; border-radius: 9px; background: #1d1a22; color: #bfa7ce; font-size: 11px; }
+.cx-catalog-page .search-movies-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 21px 18px; }
+.cx-catalog-page .search-pagination { display: flex; justify-content: center; align-items: center; gap: 16px; margin: 30px 0 8px; }
+.cx-catalog-page .pagination-btn-nav { padding: 9px 13px; border: 1px solid #ffffff0e; border-radius: 9px; background: #211c28; color: #ba9dcc; font-size: 11px; }
+.cx-catalog-page .pagination-info { color: #8f749f; font-size: 10px; }
+.cx-catalog-page .search-results-empty, .cx-catalog-page .search-results-loading { padding: 45px 24px; border: 1px solid #ffffff09; border-radius: 16px; background: #17141c; text-align: center; }
+.cx-catalog-page .search-results-empty h3 { font-size: 20px; color: #d5b6e1; }
+.cx-catalog-page .search-results-empty p, .cx-catalog-page .search-results-loading p { color: #8a6e9c; font-size: 12px; line-height: 1.8; }
+.cx-catalog-page .search-results-error-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px; margin-bottom: 20px; border: 1px solid #bc648a33; border-radius: 12px; background: #7e25421a; color: #e6a4c0; font-size: 12px; }
+.cx-catalog-page .search-results-error-banner p { margin: 0; }
+.cx-mobile-filter-bar { display: none; }
+@media (max-width: 1200px) { .cx-catalog-page .search-movies-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1050px) { .cx-catalog-page .search-layout-grid { grid-template-columns: 225px minmax(0, 1fr); gap: 20px; } .cx-catalog-page .filters-sidebar-card { padding: 17px; } .cx-catalog-page .search-movies-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .cx-catalog-header { padding-block: 30px 25px; } .cx-catalog-header h1 { font-size: 31px; } .cx-catalog-header-icon { display: none; } .cx-mobile-filter-bar { display: block; margin-top: 20px; } .cx-mobile-filter-bar > button { width: 100%; } .cx-catalog-page .search-layout-grid { grid-template-columns: 1fr; margin-top: 23px; } .cx-catalog-page .filters-sidebar-card { display: none; position: static; max-height: none; } .cx-catalog-page .filters-sidebar-card.is-mobile-open { display: block; } .cx-catalog-page .search-movies-grid { gap: 18px 13px; } .cx-catalog-page .results-toolbar-header { gap: 12px; } .cx-catalog-page .sort-by-container label { display: none; } }

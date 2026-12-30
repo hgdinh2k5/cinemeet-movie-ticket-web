@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { displayStatus } from "../../../utils/displayLabels.js";
+import { confirmAction } from "../../../utils/feedback.js";
+import authStorage from "../../../utils/authStorage.js";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   acceptMovieInvitation,
   cancelCineMeetGroup,
@@ -10,24 +13,23 @@ import {
   getMatchMessages,
   rejectMovieInvitation,
   selectGroupSeat,
+  resetGroupSeats,
   sendMatchMessage,
   getGroupVNPayUrl,
   getGroupSeats,
 } from "../../../services/cinemeetService";
 import { cineMeetRealtime } from "../../../services/cineMeetRealtime";
+import { sameId } from "../../../services/cineMeetIds";
+import ChatAvatar from "./ChatAvatar";
+import ChatIcon from "./ChatIcon";
+import InvitationPicker from "./InvitationPicker";
+import SeatPlan from "./SeatPlan";
+import useDialogFocus from "../../../hooks/useDialogFocus";
 
 const invitationLabels = {
   PROPOSED: "Đang chờ phản hồi",
   ACCEPTED: "Đã chấp nhận",
   REJECTED: "Đã từ chối",
-  CANCELLED: "Đã hủy",
-};
-
-const groupLabels = {
-  WAITING: "Đang chờ đặt vé",
-  PROCESSING: "Đang xử lý",
-  COMPLETED: "Hoàn tất",
-  EXPIRED: "Hết hạn",
   CANCELLED: "Đã hủy",
 };
 
@@ -42,73 +44,48 @@ const formatDateTime = (value) =>
       })
     : "";
 
-const seatTypeLabels = {
-  STANDARD: "Thường",
-  VIP: "VIP",
-  COUPLE: "Đôi",
-};
-
-const parseSeatLabel = (label = "") => {
-  const match = String(label).match(/^([A-Za-z]+)(\d+)$/);
-  return {
-    row: match?.[1] ?? "Khác",
-    column: Number(match?.[2] ?? 0),
-  };
-};
-
-const buildSeatRows = (seats = []) => {
-  const rows = new Map();
-  seats.forEach((seat) => {
-    const parsed = parseSeatLabel(seat.label);
-    if (!rows.has(parsed.row)) rows.set(parsed.row, []);
-    rows.get(parsed.row).push({ ...seat, rowLabel: parsed.row, columnNumber: parsed.column });
-  });
-
-  return [...rows.entries()]
-    .sort(([rowA], [rowB]) => rowA.localeCompare(rowB, "vi", { numeric: true }))
-    .map(([rowLabel, rowSeats]) => ({
-      rowLabel,
-      seats: rowSeats.sort((a, b) => a.columnNumber - b.columnNumber),
-    }));
-};
-
-const findAdjacentSeatIds = (anchorSeat, seats = [], members = []) => {
-  if (!anchorSeat) return new Set();
-
-  const occupiedIds = new Set(members.map((member) => Number(member.seatId)).filter(Boolean));
-  const parsedAnchor = parseSeatLabel(anchorSeat.label);
-  return new Set(
-    seats
-      .filter((seat) => {
-        const parsedSeat = parseSeatLabel(seat.label);
-        const isNextToAnchor =
-          parsedSeat.row === parsedAnchor.row
-          && Math.abs(parsedSeat.column - parsedAnchor.column) === 1;
-        return isNextToAnchor && seat.available && !occupiedIds.has(Number(seat.id));
-      })
-      .map((seat) => Number(seat.id)),
-  );
-};
-
 export default function ChatPanel({ match, onClose, onReport }) {
   const [messages, setMessages] = useState([]);
   const [invitations, setInvitations] = useState([]);
   const [group, setGroup] = useState(null);
   const [groupSeats, setGroupSeats] = useState([]);
+  const [loadingSeats, setLoadingSeats] = useState(false);
+  const [loadingShowtimes, setLoadingShowtimes] = useState(false);
+  const [activePane, setActivePane] = useState("chat");
   const [showtimes, setShowtimes] = useState([]);
   const [selectedShowtimeId, setSelectedShowtimeId] = useState("");
   const [showInvitationForm, setShowInvitationForm] = useState(false);
   const [content, setContent] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const actionInFlight = useRef(false);
+  const dialogRef = useDialogFocus(true, () => { if (!busy) onClose(); });
   const [error, setError] = useState("");
   const [hasMoreMessages, setHasMoreMessages] = useState(true);
-  const bottomRef = useRef(null);
-  const currentUser = JSON.parse(localStorage.getItem("user") || "{}");
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
+  const scrollRef = useRef(null);
+  const scrollAnchorRef = useRef(null);
+  const seatLoadRequestRef = useRef(0);
+  const groupLoadRequestRef = useRef(0);
+  const nearBottomRef = useRef(true);
+  const messageInputRef = useRef(null);
+  const currentUser = JSON.parse(authStorage.getItem("user") || "{}");
+
+  useEffect(() => {
+    const previousFocus = document.activeElement;
+    messageInputRef.current?.focus();
+    return () => {
+      previousFocus?.focus?.();
+    };
+  }, [match.matchId]);
 
   const loadMessages = useCallback(async () => {
     const { data } = await getMatchMessages(match.matchId);
-    setMessages(data ?? []);
+    setMessages((previous) => {
+      const merged = new Map(previous.map((message) => [message.id, message]));
+      (data ?? []).forEach((message) => merged.set(message.id, message));
+      return [...merged.values()].sort((a, b) => new Date(a.sentAt) - new Date(b.sentAt));
+    });
     if (!data || data.length < 50) {
       setHasMoreMessages(false);
     } else {
@@ -121,23 +98,36 @@ export default function ChatPanel({ match, onClose, onReport }) {
     setInvitations(data ?? []);
   }, [match.matchId]);
 
+  const applyGroup = useCallback((data) => setGroup((previous) => {
+    if (data && sameId(previous?.id, data.id)) {
+      if ((data.seatSelectionVersion ?? 0) < (previous.seatSelectionVersion ?? 0)) return previous;
+      if (["COMPLETED", "CANCELLED", "EXPIRED"].includes(previous.status) &&
+          ["WAITING", "PROCESSING"].includes(data.status)) return previous;
+    }
+    return data ?? null;
+  }), []);
+
   const loadGroupSeats = useCallback(async (groupId) => {
     if (!groupId) return;
+    const request = ++seatLoadRequestRef.current;
+    setLoadingSeats(true);
     try {
       const { data } = await getGroupSeats(groupId);
-      setGroupSeats(data?.availableSeats ?? []);
-    } catch (e) {
-      console.error("Failed to load group seats", e);
-    }
+      if (request === seatLoadRequestRef.current) setGroupSeats(data?.availableSeats ?? []);
+    } catch {
+      if (request === seatLoadRequestRef.current) setError("Không thể tải sơ đồ ghế. Vui lòng thử lại.");
+    } finally { if (request === seatLoadRequestRef.current) setLoadingSeats(false); }
   }, []);
 
   const loadGroup = useCallback(async () => {
+    const request = ++groupLoadRequestRef.current;
     const { data } = await getCineMeetGroupForMatch(match.matchId);
-    setGroup(data ?? null);
+    if (request !== groupLoadRequestRef.current) return;
+    applyGroup(data);
     if (data?.id) {
-      loadGroupSeats(data.id);
+      await loadGroupSeats(data.id);
     }
-  }, [match.matchId, loadGroupSeats]);
+  }, [match.matchId, loadGroupSeats, applyGroup]);
 
   const loadConversation = useCallback(async () => {
     await Promise.all([loadMessages(), loadInvitations(), loadGroup()]);
@@ -151,6 +141,8 @@ export default function ChatPanel({ match, onClose, onReport }) {
       const firstMessageId = messages[0].id;
       const { data } = await getMatchMessages(match.matchId, firstMessageId);
       if (data && data.length > 0) {
+        const area = scrollRef.current;
+        if (area) scrollAnchorRef.current = { height: area.scrollHeight, top: area.scrollTop };
         setMessages((prev) => [...data, ...prev]);
         if (data.length < 50) {
           setHasMoreMessages(false);
@@ -189,7 +181,7 @@ export default function ChatPanel({ match, onClose, onReport }) {
           );
           return;
         }
-        if (event?.type?.startsWith("INVITATION_")) {
+        if (event?.type?.startsWith("INVITATION_") || event?.type?.startsWith("MOVIE_DATE_")) {
           loadInvitations().catch(() => {});
           return;
         }
@@ -206,25 +198,56 @@ export default function ChatPanel({ match, onClose, onReport }) {
     };
   }, [loadConversation, loadInvitations, loadGroup, match.matchId]);
 
+  useEffect(() => cineMeetRealtime.onConnectionChange((connected) => {
+    setRealtimeConnected(connected);
+    if (connected) loadConversation().catch(() => {});
+  }), [loadConversation]);
+
+  useEffect(() => {
+    if (realtimeConnected) return undefined;
+    const timer = window.setInterval(() => loadConversation().catch(() => {}), 15000);
+    return () => window.clearInterval(timer);
+  }, [realtimeConnected, loadConversation]);
+
   useEffect(() => {
     if (!group?.id) return;
     const unsubscribe = cineMeetRealtime.subscribe(
       `/topic/cinemeet/groups/${group.id}`,
       (event) => {
         if (event?.type === "GROUP_UPDATED" && event.payload) {
-          setGroup(event.payload);
+          groupLoadRequestRef.current += 1;
+          applyGroup(event.payload);
           loadGroupSeats(event.payload.id);
         }
       }
     );
     return () => unsubscribe();
-  }, [group?.id, loadGroupSeats]);
+  }, [group?.id, loadGroupSeats, applyGroup]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, invitations, group]);
+    if (!group?.id || !["WAITING", "PROCESSING"].includes(group.status)) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") loadGroup().catch(() => {});
+    };
+    const timer = window.setInterval(refresh, 10000);
+    window.addEventListener("focus", refresh);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); };
+  }, [group?.id, group?.status, loadGroup]);
+
+  useLayoutEffect(() => {
+    const area = scrollRef.current;
+    if (!area) return;
+    if (scrollAnchorRef.current) {
+      area.scrollTop = scrollAnchorRef.current.top + area.scrollHeight - scrollAnchorRef.current.height;
+      scrollAnchorRef.current = null;
+    } else if (nearBottomRef.current) {
+      area.scrollTop = area.scrollHeight;
+    }
+  }, [messages, invitations]);
 
   const runAction = async (action) => {
+    if (actionInFlight.current) return;
+    actionInFlight.current = true;
     setBusy(true);
     setError("");
     try {
@@ -233,51 +256,61 @@ export default function ChatPanel({ match, onClose, onReport }) {
     } catch (err) {
       setError(err?.response?.data?.message ?? "Không thể thực hiện thao tác.");
     } finally {
+      actionInFlight.current = false;
       setBusy(false);
     }
   };
 
   const runGroupAction = async (action) => {
+    if (actionInFlight.current) return;
+    actionInFlight.current = true;
     setBusy(true);
     setError("");
     try {
-      const { data } = await action();
-      setGroup(data ?? null);
+      const result = await action();
+      if (!result?.data) return;
+      const { data } = result;
+      applyGroup(data);
       if (data?.id) {
         await loadGroupSeats(data.id);
       }
     } catch (err) {
       setError(err?.response?.data?.message ?? "Không thể thực hiện thao tác.");
+      if (err?.response?.status === 409 && group?.id) await loadGroup().catch(() => {});
     } finally {
+      actionInFlight.current = false;
       setBusy(false);
     }
   };
 
   const openInvitationForm = async () => {
     setError("");
+    setShowInvitationForm(true);
+    setActivePane("plan");
+    setLoadingShowtimes(true);
     try {
       const { data } = await getCineMeetShowtimes();
       const upcoming = (data ?? []).filter((item) => new Date(item.startTime) > new Date());
       setShowtimes(upcoming);
       setSelectedShowtimeId(upcoming[0]?.id ?? "");
-      setShowInvitationForm(true);
     } catch (err) {
       setError(err?.response?.data?.message ?? "Không tải được danh sách suất chiếu.");
-    }
+    } finally { setLoadingShowtimes(false); }
   };
 
   const handleCreateInvitation = () =>
     runAction(async () => {
       if (!selectedShowtimeId) throw new Error("Vui lòng chọn suất chiếu");
-      const selectedShowtime = showtimes.find(st => st.id === Number(selectedShowtimeId));
-      await createMovieInvitation(match.matchId, Number(selectedShowtimeId), selectedShowtime?.movieId);
+      const selectedShowtime = showtimes.find(st => sameId(st.id, selectedShowtimeId));
+      await createMovieInvitation(match.matchId, selectedShowtimeId, selectedShowtime?.movieId);
       setShowInvitationForm(false);
     });
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     const text = content.trim();
-    if (!text || busy) return;
+    if (!text || busy || actionInFlight.current) return;
+    actionInFlight.current = true;
     setBusy(true);
     setError("");
     try {
@@ -286,336 +319,123 @@ export default function ChatPanel({ match, onClose, onReport }) {
         previous.some((message) => message.id === data.id) ? previous : [...previous, data],
       );
       setContent("");
+      nearBottomRef.current = true;
+      messageInputRef.current?.focus();
     } catch (err) {
       setError(err?.response?.data?.message ?? "Không gửi được tin nhắn.");
     } finally {
+      actionInFlight.current = false;
       setBusy(false);
     }
   };
 
   const pendingInvitation = invitations.find((item) => item.status === "PROPOSED");
-  const currentMember = group?.members?.find((member) => Number(member.customerId) === Number(currentUser.id));
-  const companionMember = group?.members?.find((member) => Number(member.customerId) !== Number(currentUser.id));
-  const seatRows = buildSeatRows(groupSeats);
-  const seatOwners = new Map((group?.members ?? [])
-    .filter((member) => member.seatId)
-    .map((member) => [Number(member.seatId), member]));
-  const seatById = new Map(groupSeats.map((seat) => [Number(seat.id), seat]));
-  const anchorSeat = currentMember?.seatId
-    ? seatById.get(Number(currentMember.seatId))
-    : seatById.get(Number(companionMember?.seatId));
-  const recommendedSeatIds = findAdjacentSeatIds(anchorSeat, groupSeats, group?.members);
-  const hasSeatRecommendation = recommendedSeatIds.size > 0 && !currentMember?.seatId;
-  const displayedMembers = [...(group?.members ?? [])].sort((left, right) => {
-    if (Number(left.customerId) === Number(currentUser.id)) return -1;
-    if (Number(right.customerId) === Number(currentUser.id)) return 1;
-    return 0;
-  });
-  const timelineItems = [
-    ...messages.map((message) => ({
-      type: "message",
-      id: message.id,
-      occurredAt: message.sentAt,
-      data: message,
-    })),
-    ...invitations.map((invitation) => ({
-      type: "invitation",
-      id: invitation.id,
-      occurredAt: invitation.proposedAt,
-      data: invitation,
-    })),
-    ...(group ? [{
-      type: "group",
-      id: group.id,
-      occurredAt: group.createdAt,
-      data: group,
-    }] : []),
-  ].sort((left, right) => {
-    const leftTime = new Date(left.occurredAt).getTime();
-    const rightTime = new Date(right.occurredAt).getTime();
-    return (Number.isNaN(leftTime) ? 0 : leftTime) - (Number.isNaN(rightTime) ? 0 : rightTime);
-  });
+  const canInvite = !pendingInvitation && (!group || ["CANCELLED", "EXPIRED", "COMPLETED"].includes(group.status));
+  const hasPlan = showInvitationForm || Boolean(group);
+  const peerName = match.peer?.name || "Người bạn xem phim";
+  const timeline = [
+    ...messages.map((data) => ({ type: "message", id: data.id, occurredAt: data.sentAt, data })),
+    ...invitations.map((data) => ({ type: "invitation", id: data.id, occurredAt: data.proposedAt, data })),
+  ].sort((a, b) => (new Date(a.occurredAt).getTime() || 0) - (new Date(b.occurredAt).getTime() || 0));
+  const reportPeer = () => onReport?.({ type: "USER", userId: match.peer?.customerId, userName: peerName });
+  const refreshPlan = () => loadGroup().catch(() => setError("Không thể cập nhật buổi xem. Vui lòng thử lại."));
 
-  return (
-    <div className="fixed inset-0 z-[2100] flex items-center justify-center bg-black/75 p-4" onMouseDown={onClose}>
-      <section
-        className="flex h-[min(720px,90vh)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#3a3a3a] bg-[#171717] shadow-2xl"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <header className="flex items-center justify-between border-b border-[#303030] px-4 py-3">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 overflow-hidden rounded-full bg-[#2a2a2a]">
-              {match.peer?.avatar ? (
-                <img src={match.peer.avatar} alt={match.peer.name} className="h-full w-full object-cover" />
-              ) : null}
-            </div>
-            <div>
-              <h3 className="font-semibold text-white">{match.peer?.name || "Cuộc trò chuyện"}</h3>
-              <p className="text-xs text-[#8f8f8f]">Match #{match.matchId}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onReport?.({
-                type: "USER",
-                userId: match.peer?.customerId,
-                userName: match.peer?.name,
-              })}
-              className="rounded-lg px-3 py-2 text-xs text-[#999] hover:bg-red-500/10 hover:text-red-300"
-            >
-              Báo cáo
-            </button>
-            {!pendingInvitation && (!group || ["CANCELLED", "EXPIRED", "COMPLETED"].includes(group.status)) ? (
-              <button
-                type="button"
-                onClick={openInvitationForm}
-                className="rounded-lg border border-[#e50914]/60 px-3 py-2 text-xs font-semibold text-[#ff7d85] hover:bg-[#e50914]/15"
-              >
-                Rủ đi xem phim
-              </button>
-            ) : null}
-            <button type="button" onClick={onClose} className="rounded-lg px-3 py-2 text-[#b3b3b3] hover:bg-white/10 hover:text-white">
-              ✕
-            </button>
-          </div>
-        </header>
-
-        {showInvitationForm ? (
-          <div className="border-b border-[#303030] bg-[#202020] p-4">
-            <p className="mb-2 text-sm font-semibold text-white">Chọn suất chiếu để gửi lời mời</p>
-            <div className="flex gap-2">
-              <select
-                value={selectedShowtimeId}
-                onChange={(event) => setSelectedShowtimeId(event.target.value)}
-                className="min-w-0 flex-1 rounded-lg border border-[#3a3a3a] bg-[#151515] px-3 py-2 text-sm text-white"
-              >
-                {showtimes.map((showtime) => (
-                  <option key={showtime.id} value={showtime.id}>
-                    {showtime.movieTitle} · {showtime.cinemaName} · {formatDateTime(showtime.startTime)}
-                  </option>
-                ))}
-              </select>
-              <button disabled={!selectedShowtimeId || busy} onClick={handleCreateInvitation} className="rounded-lg bg-[#e50914] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
-                Gửi lời mời
-              </button>
-              <button onClick={() => setShowInvitationForm(false)} className="rounded-lg border border-[#444] px-3 py-2 text-sm text-white">
-                Hủy
-              </button>
-            </div>
-            {showtimes.length === 0 ? <p className="mt-2 text-xs text-[#999]">Hiện chưa có suất chiếu khả dụng.</p> : null}
-          </div>
-        ) : null}
-
-        <div className="cinemeet-scroll flex-1 space-y-3 overflow-y-auto p-4">
-          {hasMoreMessages && !loading ? (
-            <button
-              type="button"
-              onClick={loadOlderMessages}
-              disabled={busy}
-              className="mx-auto block rounded-lg border border-[#3a3a3a] bg-[#222] px-3 py-1.5 text-xs text-white transition hover:bg-[#2d2d2d] disabled:opacity-50"
-            >
-              Tải tin nhắn cũ hơn
-            </button>
-          ) : null}
-          {loading ? <p className="text-center text-sm text-[#8f8f8f]">Đang tải cuộc trò chuyện...</p> : null}
-          {timelineItems.map((item) => {
-            if (item.type === "message") {
-              const message = item.data;
-              const mine = Number(message.senderId) === Number(currentUser.id);
-              return (
-              <div key={`message-${message.id}`} className={`group flex items-end gap-2 ${mine ? "justify-end" : "justify-start"}`}>
-                <div className={`max-w-[78%] rounded-2xl px-3 py-2 ${mine ? "bg-[#e50914] text-white" : "bg-[#292929] text-white"}`}>
-                  {!mine ? <p className="mb-1 text-[11px] font-semibold text-[#ff8a91]">{message.senderName}</p> : null}
-                  <p className="whitespace-pre-wrap break-words text-sm">{message.content}</p>
-                  <p className={`mt-1 text-right text-[10px] ${mine ? "text-white/70" : "text-[#8f8f8f]"}`}>
-                    {formatDateTime(message.sentAt)}
-                  </p>
-                </div>
-                {!mine ? (
-                  <button
-                    type="button"
-                    onClick={() => onReport?.({
-                      type: "MESSAGE",
-                      messageId: message.id,
-                      messageContent: message.content,
-                      userId: message.senderId,
-                      userName: message.senderName,
-                    })}
-                    className="mb-1 rounded px-2 py-1 text-[10px] text-[#777] opacity-0 transition hover:bg-red-500/10 hover:text-red-300 group-hover:opacity-100 focus:opacity-100"
-                  >
-                    Báo cáo
-                  </button>
-                ) : null}
-              </div>
-              );
-            }
-
-            if (item.type === "invitation") {
-              const invitation = item.data;
-              const mine = Number(invitation.proposerId) === Number(currentUser.id);
-              return (
-              <div key={`invitation-${invitation.id}`} className="rounded-xl border border-[#5a4520] bg-[#282015] p-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-[#ffc83b]">Lời mời xem phim</p>
-                    <p className="mt-1 font-semibold text-white">{invitation.movieTitle}</p>
-                    <p className="text-xs text-[#c8c8c8]">{invitation.cinemaName} · {invitation.roomName}</p>
-                    <p className="text-xs text-[#c8c8c8]">{formatDateTime(invitation.startTime)}</p>
-                    <p className="mt-1 text-xs text-[#ffc83b]">{invitationLabels[invitation.status] ?? invitation.status}</p>
-                  </div>
-                  {invitation.moviePosterUrl ? <img src={invitation.moviePosterUrl} alt="" className="h-20 w-14 rounded object-cover" /> : null}
-                </div>
-                {invitation.status === "PROPOSED" ? (
-                  <div className="mt-3 flex gap-2">
-                    {mine ? (
-                      <button disabled={busy} onClick={() => runAction(() => cancelMovieInvitation(match.matchId, invitation.id))} className="rounded-lg border border-[#555] px-3 py-1.5 text-xs text-white">
-                        Hủy lời mời
-                      </button>
-                    ) : (
-                      <>
-                        <button disabled={busy} onClick={() => runAction(() => acceptMovieInvitation(match.matchId, invitation.id))} className="rounded-lg bg-[#e50914] px-3 py-1.5 text-xs font-semibold text-white">
-                          Đồng ý
-                        </button>
-                        <button disabled={busy} onClick={() => runAction(() => rejectMovieInvitation(match.matchId, invitation.id))} className="rounded-lg border border-[#555] px-3 py-1.5 text-xs text-white">
-                          Từ chối
-                        </button>
-                      </>
-                    )}
-                  </div>
-                ) : null}
-              </div>
-              );
-            }
-
-            if (item.type === "group") {
-              const group = item.data;
-              return (
-            <div className="rounded-xl border border-[#27543a] bg-[#15251c] p-3">
-              <div className="flex justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-[#62d98b]">Nhóm xem phim</p>
-                  <p className="mt-1 font-semibold text-white">{group.movieTitle}</p>
-                  <p className="text-xs text-[#c8c8c8]">{group.cinemaName} · {group.roomName}</p>
-                  <p className="text-xs text-[#c8c8c8]">{formatDateTime(group.startTime)}</p>
-                </div>
-                <span className="h-fit rounded-full bg-[#21452f] px-2 py-1 text-xs text-[#8cf0ad]">
-                  {groupLabels[group.status] ?? group.status}
-                </span>
-              </div>
-              <div className="mt-3 space-y-2">
-                {displayedMembers.map((member) => (
-                  <div key={member.customerId} className="flex items-center justify-between rounded-lg bg-black/20 px-3 py-2 text-xs">
-                    <span className="text-white">
-                      {Number(member.customerId) === Number(currentUser.id) ? "Bạn" : member.displayName}
-                      {member.seatLabel ? ` - Ghế ${member.seatLabel}` : " - Chưa chọn ghế"}
-                      {member.amount ? ` - ${member.amount.toLocaleString('vi-VN')} VNĐ` : ""}
-                    </span>
-                    <span className="text-[#8cf0ad]">{member.status}</span>
-                  </div>
-                ))}
-              </div>
-              {["WAITING", "PROCESSING"].includes(group.status) ? (
-                <div className="mt-3 space-y-3">
-                  <div className="cinemeet-seat-picker">
-                    <div className="cinemeet-screen">
-                      <span>Màn hình</span>
-                    </div>
-                    <div className="cinemeet-seat-map" aria-label="Sơ đồ chọn ghế">
-                      {seatRows.length > 0 ? seatRows.map((row) => (
-                        <div className="cinemeet-seat-row" key={row.rowLabel}>
-                          <span className="cinemeet-seat-row-label">{row.rowLabel}</span>
-                          <div className="cinemeet-seat-row-grid">
-                            {row.seats.map((seat) => {
-                              const owner = seatOwners.get(Number(seat.id));
-                              const isMine = Number(currentMember?.seatId) === Number(seat.id);
-                              const isCompanion = owner && !isMine;
-                              const isRecommended = hasSeatRecommendation && recommendedSeatIds.has(Number(seat.id));
-                              const disabled = busy || (!seat.available && !isMine);
-                              return (
-                                <button
-                                  type="button"
-                                  key={seat.id}
-                                  disabled={disabled}
-                                  title={`${seat.label} - ${seatTypeLabels[seat.seatType] ?? seat.seatType ?? "Ghế"}${
-                                    owner ? ` - ${owner.displayName}` : ""
-                                  }`}
-                                  aria-pressed={isMine}
-                                  onClick={() => runGroupAction(() => selectGroupSeat(group.id, Number(seat.id)))}
-                                  className={[
-                                    "cinemeet-seat",
-                                    seat.seatType?.toLowerCase(),
-                                    seat.available ? "is-available" : "is-unavailable",
-                                    isMine ? "is-mine" : "",
-                                    isCompanion ? "is-companion" : "",
-                                    isRecommended ? "is-recommended" : "",
-                                  ].filter(Boolean).join(" ")}
-                                >
-                                  <span>{seat.label}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )) : (
-                        <p className="cinemeet-seat-empty">Chưa có sơ đồ ghế cho phòng này.</p>
-                      )}
-                    </div>
-                    {hasSeatRecommendation ? (
-                      <p className="cinemeet-seat-hint">
-                        Người đi cùng đã chọn ghế {companionMember?.seatLabel}. Các ghế viền sáng là ghế kế bên phù hợp cho bạn.
-                      </p>
-                    ) : null}
-                    <div className="cinemeet-seat-legend">
-                      <span><i className="cinemeet-seat-swatch is-available" /> Còn trống</span>
-                      <span><i className="cinemeet-seat-swatch is-recommended" /> Nên chọn kế bên</span>
-                      <span><i className="cinemeet-seat-swatch is-mine" /> Ghế của bạn</span>
-                      <span><i className="cinemeet-seat-swatch is-companion" /> Người đi cùng</span>
-                      <span><i className="cinemeet-seat-swatch is-unavailable" /> Đã giữ/đã đặt</span>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button disabled={busy} onClick={() => runGroupAction(async () => {
-                      const { data } = await getGroupVNPayUrl(group.id);
-                      if (data?.url) {
-                        window.location.href = data.url;
-                      }
-                      return { data: group }; // Fake return to avoid errors in runGroupAction
-                    })} className="rounded-lg bg-[#26834a] px-3 py-1.5 text-xs font-semibold text-white">
-                      Thanh toán bằng VNPay
-                    </button>
-                    <button disabled={busy} onClick={() => runGroupAction(() => cancelCineMeetGroup(group.id))} className="rounded-lg border border-[#555] px-3 py-1.5 text-xs text-white">
-                      Hủy nhóm
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-            </div>
-              );
-            }
-
-            return null;
-          })}
-          <div ref={bottomRef} />
+  return <div className="cinemeet-chat-backdrop cm-chat-backdrop" onMouseDown={(event) => {
+    if (event.target === event.currentTarget && !busy) onClose();
+  }}>
+    <section ref={dialogRef} data-testid="cinemeet-chat-panel" role="dialog" aria-modal="true"
+      aria-label={`Cuộc trò chuyện với ${peerName}`} className="cinemeet-chat-dialog cm-chat">
+      <header className="cm-chat-header">
+        <div className="cm-chat-identity"><ChatAvatar name={peerName} src={match.peer?.avatar} />
+          <div><span className="cm-overline">CINEMEET · KẾT NỐI CỦA BẠN</span><h3>{peerName}</h3>
+            <p role="status"><i className={realtimeConnected ? "is-connected" : ""} />{realtimeConnected ? "Đã kết nối trò chuyện" : "Đang đồng bộ tin nhắn"}</p></div>
         </div>
-
-        <form onSubmit={handleSubmit} className="border-t border-[#303030] p-3">
-          {error ? <p className="mb-2 text-xs text-red-400">{error}</p> : null}
-          <div className="flex gap-2">
-            <input
-              data-testid="cinemeet-message-input"
-              value={content}
-              onChange={(event) => setContent(event.target.value)}
-              maxLength={1000}
-              placeholder="Nhập tin nhắn..."
-              className="min-w-0 flex-1 rounded-xl border border-[#3a3a3a] bg-[#222] px-3 py-2.5 text-sm text-white outline-none focus:border-[#e50914]"
-            />
-            <button data-testid="cinemeet-message-send" type="submit" disabled={!content.trim() || busy} className="rounded-xl bg-[#e50914] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#ff1a26] disabled:opacity-50">
-              Gửi
-            </button>
+        <div className="cm-chat-header-actions">
+          {canInvite ? <button data-testid="cinemeet-invitation-open" type="button" className="cm-button cm-button-primary" aria-label="Rủ đi xem phim"
+            disabled={loadingShowtimes || busy} onClick={openInvitationForm}><ChatIcon name="ticket" /><span>Rủ đi xem phim</span></button> :
+            group ? <button type="button" className="cm-button cm-button-secondary" aria-label="Buổi xem của hai bạn" onClick={() => setActivePane("plan")}><ChatIcon name="seats" /><span>Buổi xem của hai bạn</span></button> : null}
+          <button type="button" className="cm-icon-button cm-header-report" onClick={reportPeer} title="Báo cáo hồ sơ" aria-label="Báo cáo hồ sơ"><ChatIcon name="flag" /></button>
+          <button type="button" className="cm-icon-button" disabled={busy} onClick={onClose} aria-label="Đóng cuộc trò chuyện"><ChatIcon name="close" /></button>
+        </div>
+      </header>
+      {error ? <div className="cm-chat-error" role="alert"><p>{error}</p><button type="button" className="cm-icon-button" aria-label="Đóng thông báo lỗi" onClick={() => setError("")}><ChatIcon name="close" /></button></div> : null}
+      {hasPlan ? <nav className="cm-chat-mobile-tabs" aria-label="Nội dung cuộc trò chuyện">
+        <button type="button" className={activePane === "chat" ? "is-active" : ""} onClick={() => setActivePane("chat")}><ChatIcon name="message" />Trò chuyện</button>
+        <button type="button" className={activePane === "plan" ? "is-active" : ""} onClick={() => setActivePane("plan")}><ChatIcon name="ticket" />{showInvitationForm ? "Gửi lời mời" : "Buổi xem"}</button>
+      </nav> : null}
+      <div className={`cm-chat-workspace ${hasPlan ? "has-plan" : ""}`} data-pane={activePane}>
+        <div className="cm-chat-conversation">
+          <div ref={scrollRef} className="cm-chat-timeline cinemeet-scroll" onScroll={(event) => {
+            const area = event.currentTarget;
+            nearBottomRef.current = area.scrollHeight - area.scrollTop - area.clientHeight < 80;
+          }}>
+            <div className="cm-conversation-intro"><span className="cm-intro-icon"><ChatIcon name="message" /></span>
+              <strong>Một cuộc trò chuyện, một buổi xem mới.</strong><p>Hai bạn đã kết nối. Bắt đầu bằng một bộ phim yêu thích nhé.</p></div>
+            {hasMoreMessages && !loading ? <button type="button" onClick={loadOlderMessages} disabled={busy} className="cm-load-older">Xem tin nhắn trước đó</button> : null}
+            {loading ? <p className="cm-inline-empty" role="status">Đang tải cuộc trò chuyện…</p> : null}
+            {!loading && !timeline.length ? <div className="cm-chat-starters">{["Chào bạn, bạn thích thể loại phim nào?", "Dạo này có phim nào bạn muốn xem không?"].map((text) =>
+              <button type="button" key={text} onClick={() => { setContent(text); messageInputRef.current?.focus(); }}>{text}</button>)}</div> : null}
+            {timeline.map((item, index) => {
+              const day = new Date(item.occurredAt).toLocaleDateString("vi-VN");
+              const previousDay = index ? new Date(timeline[index - 1].occurredAt).toLocaleDateString("vi-VN") : null;
+              const message = item.type === "message" ? item.data : null;
+              const mine = message && sameId(message.senderId, currentUser.id);
+              return <div className="cm-timeline-entry" key={`${item.type}-${item.id}`}>
+                {day !== previousDay ? <div className="cm-day-divider"><span>{day}</span></div> : null}
+                {message ? <div className={`cm-message-row ${mine ? "is-mine" : "is-peer"}`}>
+                  {!mine ? <ChatAvatar name={message.senderName || peerName} src={match.peer?.avatar} className="cm-message-avatar" /> : null}
+                  <div className="cm-message-bubble"><p>{message.content}</p><time title={formatDateTime(message.sentAt)}>
+                    {new Date(message.sentAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}{mine ? <ChatIcon name="check" /> : null}</time></div>
+                  {!mine ? <button type="button" className="cm-message-report cm-icon-button" data-testid={`cinemeet-report-message-${message.id}`}
+                    title="Báo cáo tin nhắn" aria-label="Báo cáo tin nhắn" onClick={() => onReport?.({ type: "MESSAGE", messageId: message.id,
+                      messageContent: message.content, userId: message.senderId, userName: message.senderName })}><ChatIcon name="flag" /></button> : null}
+                </div> : <InvitationCard invitation={item.data} currentUserId={currentUser.id} busy={busy}
+                  onAccept={() => runAction(async () => { await acceptMovieInvitation(match.matchId, item.data.id); setActivePane("plan"); })}
+                  onReject={() => runAction(() => rejectMovieInvitation(match.matchId, item.data.id))}
+                  onCancel={() => runAction(() => cancelMovieInvitation(match.matchId, item.data.id))} />}
+              </div>;
+            })}
           </div>
-        </form>
-      </section>
-    </div>
-  );
+          <form onSubmit={handleSubmit} className="cm-chat-composer"><div className="cm-composer-input">
+            <textarea ref={messageInputRef} data-testid="cinemeet-message-input" rows={1} aria-label="Tin nhắn" value={content}
+              onChange={(event) => setContent(event.target.value)} maxLength={1000} placeholder={`Nhắn cho ${peerName}…`}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault(); event.currentTarget.form?.requestSubmit();
+                }
+              }} />
+            <button data-testid="cinemeet-message-send" type="submit" className="cm-send-button" disabled={!content.trim() || busy} aria-label="Gửi tin nhắn"><ChatIcon name="send" /></button>
+          </div><p>Enter để gửi <span>·</span> Shift + Enter để xuống dòng</p></form>
+        </div>
+        {hasPlan ? <aside className="cm-chat-plan cinemeet-scroll" aria-label="Cùng lên lịch xem phim">
+          {showInvitationForm ? <InvitationPicker showtimes={showtimes} selectedId={selectedShowtimeId} onSelect={setSelectedShowtimeId}
+            onSubmit={handleCreateInvitation} onCancel={() => { setShowInvitationForm(false); setActivePane("chat"); }} busy={busy} loading={loadingShowtimes} /> :
+            group ? <SeatPlan group={group} seats={groupSeats} currentUserId={currentUser.id} busy={busy} loadingSeats={loadingSeats}
+              onSelect={(seatId) => runGroupAction(() => selectGroupSeat(group.id, seatId))}
+              onReset={async () => { if (await confirmAction("Bỏ lựa chọn ghế của cả hai để chọn một cặp ghế khác?")) runGroupAction(() => resetGroupSeats(group.id)); }}
+              onPay={() => runGroupAction(async () => {
+                const { data } = await getGroupVNPayUrl(group.id);
+                if (!data?.url) throw new Error("Không tạo được liên kết thanh toán.");
+                window.location.assign(data.url);
+              })} onCancel={async () => { if (await confirmAction("Hủy buổi xem này của hai bạn?")) runGroupAction(() => cancelCineMeetGroup(group.id)); }}
+              onRefresh={refreshPlan} /> : null}
+        </aside> : null}
+      </div>
+    </section>
+  </div>;
+}
+
+function InvitationCard({ invitation, currentUserId, busy, onAccept, onReject, onCancel }) {
+  const mine = sameId(invitation.proposerId, currentUserId);
+  return <article className="cm-invitation-card"><span className="cm-overline"><ChatIcon name="ticket" />{mine ? "BẠN ĐÃ GỬI LỜI MỜI" : "MỘT LỜI HẸN DÀNH CHO BẠN"}</span>
+    <div className="cm-invitation-film"><div><h4>{invitation.movieTitle}</h4><p>{invitation.cinemaName} · {invitation.roomName}</p>
+      <time>{formatDateTime(invitation.startTime)}</time></div>
+      {typeof invitation.moviePosterUrl === "string" && invitation.moviePosterUrl ? <img src={invitation.moviePosterUrl} alt="" /> : null}</div>
+    <span className={`cm-invitation-status is-${invitation.status?.toLowerCase()}`}>{invitationLabels[invitation.status] ?? displayStatus(invitation.status)}</span>
+    {invitation.status === "PROPOSED" ? <div className="cm-invitation-actions">{mine ?
+      <button data-testid="cinemeet-invitation-cancel" type="button" className="cm-button cm-button-secondary" disabled={busy} onClick={onCancel}>Hủy lời mời</button> : <>
+        <button data-testid="cinemeet-invitation-accept" type="button" className="cm-button cm-button-primary" disabled={busy} onClick={onAccept}><ChatIcon name="check" />Đồng ý cùng xem</button>
+        <button data-testid="cinemeet-invitation-reject" type="button" className="cm-button cm-button-secondary" disabled={busy} onClick={onReject}>Để dịp khác</button>
+      </>}</div> : null}
+  </article>;
 }

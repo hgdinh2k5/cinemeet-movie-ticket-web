@@ -263,7 +263,7 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
                       className="form-input"
                       value={form.englishTitle}
                       onChange={handleChange}
-                      placeholder="English title"
+                      placeholder="Tên phim bằng tiếng Anh"
                     />
                   </div>
                 </div>
@@ -285,7 +285,7 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
 
                 <div className="form-group">
                   <label className="form-label" htmlFor="posterUrl">
-                    Poster URL *
+                    Đường dẫn áp phích *
                   </label>
                   <div className="trailer-input-row">
                     <input
@@ -318,7 +318,7 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
 
                 <div className="form-group">
                   <label className="form-label" htmlFor="bannerUrl">
-                    Banner URL
+                    Đường dẫn ảnh bìa
                   </label>
                   <div className="trailer-input-row">
                     <input
@@ -351,7 +351,7 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
 
                 <div className="form-group">
                   <label className="form-label" htmlFor="trailerUrl">
-                    Trailer Youtube URL
+                    Đường dẫn đoạn giới thiệu trên YouTube
                   </label>
                   <div className="trailer-input-row">
                     <input
@@ -368,7 +368,7 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
                         className="btn-clear-trailer"
                         onClick={handleClearTrailer}
                       >
-                        Xóa trailer
+                        Xóa đoạn giới thiệu
                       </button>
                     )}
                   </div>
@@ -538,11 +538,11 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
 
               <div className="movie-form-preview">
                 <div className="preview-section">
-                  <h3>Xem trước Poster</h3>
+                  <h3>Xem trước Áp phích</h3>
                   <div className="poster-preview-wrap">
                     <img
                       src={posterPreview}
-                      alt="Poster preview"
+                      alt="Xem trước áp phích"
                       className="poster-preview-img"
                       onError={(e) => {
                         e.currentTarget.onerror = null;
@@ -553,22 +553,22 @@ export default function MovieFormModal({ movie, onClose, onSuccess }) {
                 </div>
 
                 <div className="preview-section">
-                  <h3>Xem trước Trailer</h3>
+                  <h3>Xem trước đoạn giới thiệu</h3>
                   {trailerEmbed ? (
                     <div className="trailer-preview-wrap">
                       <iframe
                         src={trailerEmbed}
-                        title="Trailer preview"
+                        title="Xem trước đoạn giới thiệu"
                         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                         allowFullScreen
                       />
                     </div>
                   ) : form.trailerUrl.trim() ? (
                     <p className="preview-hint preview-hint-error">
-                      URL trailer không hợp lệ. Vui lòng dùng link Youtube.
+                      Đường dẫn đoạn giới thiệu chưa hợp lệ. Vui lòng dùng liên kết YouTube.
                     </p>
                   ) : (
-                    <p className="preview-hint">Chưa có trailer</p>
+                    <p className="preview-hint">Chưa có đoạn giới thiệu</p>
                   )}
                 </div>
               </div>

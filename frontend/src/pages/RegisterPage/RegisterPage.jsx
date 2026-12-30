@@ -1,7 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import AuthLayout from "../../components/common/AuthLayout";
+import CinemaBrand from "../../components/common/CinemaBrand";
+import UiIcon from "../../components/common/UiIcon";
 import "./RegisterPage.css";
-import { register } from "../../services/authService";
+import { register, login } from "../../services/authService";
+import { storeLogin } from "../../services/preferenceService";
 import { getApiErrorMessage } from "../../utils/apiError";
 
 const normalizePhoneNumber = (phone) => {
@@ -59,6 +63,7 @@ export default function RegisterPage() {
     confirmPassword: "",
   });
 
+  const [visiblePasswords, setVisiblePasswords] = useState({ password: false, confirmPassword: false });
   const [phoneError, setPhoneError] = useState("");
   const [emailError, setEmailError] = useState("");
   const [fullNameError, setFullNameError] = useState("");
@@ -173,7 +178,14 @@ export default function RegisterPage() {
       };
 
       await register(payload);
-      navigate(hasPendingBookingDraft ? "/login?from=chatbot" : "/login", { replace: true });
+      try {
+        const { data: user } = await login({ email: payload.email, password: payload.password });
+        if (!user?.token || !user?.id) throw new Error("Login unavailable");
+        storeLogin(user);
+        navigate(user.preferenceSurveyStatus === "PENDING" ? "/preferences/onboarding" : "/", { replace: true });
+      } catch {
+        navigate(hasPendingBookingDraft ? "/login?from=chatbot" : "/login", { replace: true });
+      }
     } catch (err) {
       const status = err.response?.status;
       let msgStr;
@@ -208,139 +220,40 @@ export default function RegisterPage() {
     }
   };
 
-  return (
-    <div className="register-page">
-      <div className="register-card">
-        <div className="register-header">
-          <h1>MovieHub</h1>
-          <p>Tạo tài khoản mới</p>
-        </div>
-
-        {hasPendingBookingDraft && (
-          <div style={{ background: "rgba(255,200,59,0.12)", border: "1px solid rgba(255,200,59,0.4)", color: "#fde68a", padding: "10px 12px", borderRadius: "8px", fontSize: "13px", marginBottom: "14px" }}>
-            🎟️ Phiếu đặt vé từ Trợ lý CINEMAX đang được giữ tạm. Sau khi đăng ký và đăng nhập, biểu mẫu xác nhận sẽ tự mở lại để bạn thanh toán VNPay!
-          </div>
-        )}
-        {error && <div className="error-box">{error}</div>}
-
-        <form onSubmit={handleSubmit} noValidate>
-          <div className="input-group">
-            <label htmlFor="register-full-name">Họ và tên</label>
-
-            <input
-              id="register-full-name"
-              data-testid="register-full-name"
-              type="text"
-              name="fullName"
-              placeholder="Nhập họ và tên"
-              value={formData.fullName}
-              onChange={handleChange}
-              onBlur={handleFullNameBlur}
-              autoComplete="name"
-              maxLength={100}
-              aria-invalid={Boolean(fullNameError)}
-              className={fullNameError ? "input-invalid" : ""}
-            />
-            {fullNameError && <span className="field-error-text">{fullNameError}</span>}
-          </div>
-
-          <div className="input-group">
-            <label htmlFor="register-phone">Số điện thoại</label>
-
-            <input
-              id="register-phone"
-              data-testid="register-phone"
-              type="tel"
-              name="phone"
-              maxLength={15}
-              placeholder="Nhập số điện thoại (10 số, bắt đầu bằng 0)"
-              value={formData.phone}
-              onChange={handleChange}
-              onBlur={handlePhoneBlur}
-              autoComplete="tel"
-              inputMode="tel"
-              className={phoneError ? "input-invalid" : ""}
-              aria-invalid={Boolean(phoneError)}
-            />
-            {phoneError && <span className="field-error-text">{phoneError}</span>}
-          </div>
-
-          <div className="input-group">
-            <label htmlFor="register-email">Email</label>
-
-            <input
-              id="register-email"
-              data-testid="register-email"
-              type="email"
-              name="email"
-              placeholder="Nhập email"
-              value={formData.email}
-              onChange={handleChange}
-              onBlur={handleEmailBlur}
-              autoComplete="email"
-              maxLength={254}
-              className={emailError ? "input-invalid" : ""}
-              aria-invalid={Boolean(emailError)}
-            />
-            {emailError && <span className="field-error-text">{emailError}</span>}
-          </div>
-
-          <div className="input-group">
-            <label htmlFor="register-password">Mật khẩu</label>
-
-            <input
-              id="register-password"
-              data-testid="register-password"
-              type="password"
-              name="password"
-              placeholder="Ít nhất 8 ký tự, có chữ hoa, chữ thường và số"
-              value={formData.password}
-              onChange={handleChange}
-              onBlur={handlePasswordBlur}
-              autoComplete="new-password"
-              maxLength={72}
-              aria-invalid={Boolean(passwordError)}
-              className={passwordError ? "input-invalid" : ""}
-            />
-            {passwordError && <span className="field-error-text">{passwordError}</span>}
-          </div>
-
-          <div className="input-group">
-            <label htmlFor="register-confirm-password">Xác nhận mật khẩu</label>
-
-            <input
-              id="register-confirm-password"
-              data-testid="register-confirm-password"
-              type="password"
-              name="confirmPassword"
-              placeholder="Nhập lại mật khẩu"
-              value={formData.confirmPassword}
-              onChange={handleChange}
-              onBlur={handleConfirmPasswordBlur}
-              autoComplete="new-password"
-              maxLength={72}
-              aria-invalid={Boolean(confirmPasswordError)}
-              className={confirmPasswordError ? "input-invalid" : ""}
-            />
-            {confirmPasswordError && <span className="field-error-text">{confirmPasswordError}</span>}
-          </div>
-
-          <button
-            type="submit"
-            id="register-submit"
-            data-testid="register-submit"
-            className="register-btn"
-            disabled={loading}
-          >
-            {loading ? "Đang đăng ký..." : "Đăng ký"}
-          </button>
-        </form>
-
-        <div className="login-link">
-          Đã có tài khoản?
-          <Link to="/login">Đăng nhập</Link>
-        </div>
-      </div>
-    </div>
-  );
+  const fields = [
+    { id: "register-full-name", name: "fullName", label: "Họ và tên", placeholder: "Nhập họ và tên", type: "text", autoComplete: "name", maxLength: 100, icon: "user", error: fullNameError, onBlur: handleFullNameBlur },
+    { id: "register-phone", name: "phone", label: "Số điện thoại", placeholder: "Nhập số điện thoại (10 số, bắt đầu bằng 0)", type: "tel", autoComplete: "tel", inputMode: "tel", maxLength: 15, icon: "phone", error: phoneError, onBlur: handlePhoneBlur },
+    { id: "register-email", name: "email", label: "Email", placeholder: "Nhập email", type: "email", autoComplete: "email", inputMode: "email", maxLength: 254, icon: "mail", error: emailError, onBlur: handleEmailBlur },
+    { id: "register-password", name: "password", label: "Mật khẩu", placeholder: "Ít nhất 8 ký tự, có chữ hoa, chữ thường và số", type: "password", autoComplete: "new-password", maxLength: 72, icon: "lock", error: passwordError, onBlur: handlePasswordBlur },
+    { id: "register-confirm-password", name: "confirmPassword", label: "Xác nhận mật khẩu", placeholder: "Nhập lại mật khẩu", type: "password", autoComplete: "new-password", maxLength: 72, icon: "lock", error: confirmPasswordError, onBlur: handleConfirmPasswordBlur },
+  ];
+  return <AuthLayout className="cx-auth-register-page" aside={
+    <div className="cx-auth-story cx-register-art" aria-hidden="true">
+      <div className="cx-register-ticket"><div className="cx-register-ticket-brand"><CinemaBrand /></div>
+        <div className="cx-register-frame"><UiIcon name="film" /></div>
+        <div className="cx-register-perforation" /><div className="cx-register-ticket-icons"><UiIcon name="ticket" /><span /><UiIcon name="heart" /></div></div>
+    </div>}>
+    <section className="cx-auth-card" aria-labelledby="register-title">
+      <header className="cx-auth-card-header"><h1 id="register-title">Tạo tài khoản mới</h1></header>
+      {hasPendingBookingDraft && <div className="cx-auth-notice"><UiIcon name="ticket" /><p>Phiếu đặt vé từ Trợ lý CINEMAX đang được giữ tạm. Sau khi đăng ký và đăng nhập, biểu mẫu xác nhận sẽ tự mở lại để bạn thanh toán VNPay!</p></div>}
+      {error && <div className="cx-auth-error" role="alert">{error}</div>}
+      <form id="cinemax-register" name="register" autoComplete="on" onSubmit={handleSubmit} noValidate aria-busy={loading}>
+        {fields.map(field => <div className="cx-auth-field" key={field.name}>
+          <label htmlFor={field.id}>{field.label}</label>
+          <div className={`cx-auth-input${field.error ? " is-invalid" : ""}`}><UiIcon name={field.icon} />
+            <input id={field.id} data-testid={field.id} name={field.name} type={field.type === "password" && visiblePasswords[field.name] ? "text" : field.type}
+              placeholder={field.placeholder} value={formData[field.name]} onChange={handleChange} onBlur={field.onBlur}
+              autoComplete={field.autoComplete} inputMode={field.inputMode} autoCapitalize={field.name === "email" ? "none" : undefined} spellCheck={false} maxLength={field.maxLength}
+              disabled={loading} required aria-invalid={Boolean(field.error)} aria-describedby={field.error ? `${field.id}-error` : undefined} />
+            {field.type === "password" && <button type="button" className="cx-auth-password-toggle" disabled={loading}
+              onClick={() => setVisiblePasswords(prev => ({ ...prev, [field.name]: !prev[field.name] }))} aria-pressed={visiblePasswords[field.name]} aria-controls={field.id}
+              aria-label={`${visiblePasswords[field.name] ? "Ẩn" : "Hiện"} ${field.label.toLocaleLowerCase("vi-VN")}`}><UiIcon name={visiblePasswords[field.name] ? "eye-off" : "eye"} /></button>}
+          </div>{field.error && <span className="cx-auth-field-error" id={`${field.id}-error`}>{field.error}</span>}
+        </div>)}
+        <button type="submit" id="register-submit" data-testid="register-submit" className="cx-auth-submit" disabled={loading}>
+          {loading ? <><span className="cx-auth-progress" aria-hidden="true" /> Đang đăng ký...</> : <>Đăng ký <UiIcon name="arrow" /></>}</button>
+      </form>
+      <div className="cx-auth-register">Đã có tài khoản? <Link to="/login">Đăng nhập <UiIcon name="right" /></Link></div>
+    </section>
+  </AuthLayout>;
 }

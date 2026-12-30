@@ -1,3 +1,4 @@
+import { displayStatus } from "../../utils/displayLabels.js";
 import { useState, useEffect, useCallback } from "react";
 import {
   BarChart,
@@ -7,8 +8,6 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  LineChart,
-  Line,
   Area,
   AreaChart,
 } from "recharts";
@@ -18,6 +17,7 @@ import {
   getBookingTrend,
   getAllBookings,
 } from "../../services/bookingAdminService";
+import { getApiErrorMessage } from "../../utils/apiError";
 import FilterBar from "../../components/common/FilterBar";
 import "./BookingManagementPage.css";
 
@@ -61,12 +61,27 @@ const QUARTERS = [
   { value: 4, label: "Quý 4 (T10-T12)" },
 ];
 
-const YEARS = [2024, 2025, 2026];
-
 const currentDate = new Date();
 const currentYear = currentDate.getFullYear();
 const currentMonth = currentDate.getMonth() + 1;
 const currentQuarter = Math.ceil(currentMonth / 3);
+const startYear = Math.min(2024, currentYear);
+const endYear = Math.max(2026, currentYear + 1);
+const YEARS = Array.from({ length: endYear - startYear + 1 }, (_, i) => startYear + i);
+
+function toComparableDateString(value) {
+  if (!value) return null;
+  if (typeof value === "string") {
+    const vnMatch = value.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+    if (vnMatch) {
+      return `${vnMatch[3]}-${vnMatch[2]}-${vnMatch[1]}`;
+    }
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const shifted = new Date(date.getTime() + 7 * 60 * 60 * 1000);
+  return shifted.toISOString().slice(0, 10);
+}
 
 // ============================================
 // Custom Tooltip for Charts
@@ -79,10 +94,10 @@ function MovieTooltip({ active, payload }) {
     <div className="chart-custom-tooltip">
       <div className="chart-tooltip-label">{data.movieTitle}</div>
       <div className="chart-tooltip-row">
-        🎫 Vé bán: <span>{data.ticketCount.toLocaleString("vi-VN")}</span>
+         Vé bán: <span>{data.ticketCount.toLocaleString("vi-VN")}</span>
       </div>
       <div className="chart-tooltip-row">
-        💰 Doanh thu: <span>{formatFullCurrency(data.revenue)}</span>
+         Doanh thu: <span>{formatFullCurrency(data.revenue)}</span>
       </div>
     </div>
   );
@@ -95,10 +110,10 @@ function TrendTooltip({ active, payload, label }) {
     <div className="chart-custom-tooltip">
       <div className="chart-tooltip-label">{label}</div>
       <div className="chart-tooltip-row">
-        🎫 Vé bán: <span>{data.ticketCount.toLocaleString("vi-VN")}</span>
+         Vé bán: <span>{data.ticketCount.toLocaleString("vi-VN")}</span>
       </div>
       <div className="chart-tooltip-row">
-        💰 Doanh thu: <span>{formatFullCurrency(data.revenue)}</span>
+         Doanh thu: <span>{formatFullCurrency(data.revenue)}</span>
       </div>
     </div>
   );
@@ -133,6 +148,7 @@ export default function BookingManagementPage() {
     setTableStatusFilter(next.status || "ALL");
   }, []);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   // Build filter params
   const getFilterParams = useCallback(() => {
@@ -143,51 +159,57 @@ export default function BookingManagementPage() {
   }, [filterType, year, month, quarter]);
 
   // Fetch all data
-  const fetchData = useCallback(async () => {
-    try {
-      setLoading(true);
-      const params = getFilterParams();
-
-      const [overviewRes, movieRes, trendRes, bookingsRes] = await Promise.all([
-        getBookingOverview(params),
-        getBookingsByMovie({ ...params, limit: 10 }),
-        getBookingTrend(params),
-        getAllBookings(params),
-      ]);
-
-      setOverview(overviewRes.data);
-      setMovieStats(movieRes.data);
-      setTrendData(trendRes.data);
-      setBookings(bookingsRes.data);
-    } catch (err) {
-      console.error("Error fetching booking data:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [getFilterParams]);
-
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    let cancelled = false;
+    const loadData = async () => {
+      try {
+        setLoading(true);
+        setError("");
+        const params = getFilterParams();
+
+        const [overviewRes, movieRes, trendRes, bookingsRes] = await Promise.all([
+          getBookingOverview(params),
+          getBookingsByMovie({ ...params, limit: 10 }),
+          getBookingTrend(params),
+          getAllBookings(params),
+        ]);
+
+        if (cancelled) return;
+        setOverview(overviewRes.data);
+        setMovieStats(movieRes.data || []);
+        setTrendData(trendRes.data || []);
+        setBookings(bookingsRes.data || []);
+      } catch (err) {
+        if (cancelled) return;
+        console.error("Error fetching booking data:", err);
+        setError(getApiErrorMessage(err, "Không thể tải dữ liệu đặt vé"));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    loadData();
+    return () => {
+      cancelled = true;
+    };
+  }, [getFilterParams]);
 
   // Filter bookings table by status, search & date range
   const filteredBookings = bookings.filter((b) => {
-    const activeStatus = sharedFilter.status !== "ALL" ? sharedFilter.status : tableStatusFilter;
-    if (activeStatus !== "ALL" && b.status !== activeStatus) return false;
+    if (tableStatusFilter !== "ALL" && b.status !== tableStatusFilter) return false;
     if (sharedFilter.search) {
       const kw = sharedFilter.search.toLowerCase();
-      const text = [b.bookingCode, b.customerName, b.movieTitle, b.cinemaName]
+      const text = [b.bookingCode, b.customerName, b.customerEmail, b.movieTitle, b.cinemaName]
+        .filter(Boolean)
         .join(" ")
         .toLowerCase();
       if (!text.includes(kw)) return false;
     }
     if (sharedFilter.fromDate || sharedFilter.toDate) {
-      const dateVal = b.createdAt || b.bookingDate;
-      if (dateVal) {
-        const dStr = new Date(dateVal).toISOString().slice(0, 10);
-        if (sharedFilter.fromDate && dStr < sharedFilter.fromDate) return false;
-        if (sharedFilter.toDate && dStr > sharedFilter.toDate) return false;
-      }
+      const dStr = toComparableDateString(b.createdAt || b.bookingDate);
+      if (!dStr) return false;
+      if (sharedFilter.fromDate && dStr < sharedFilter.fromDate) return false;
+      if (sharedFilter.toDate && dStr > sharedFilter.toDate) return false;
     }
     return true;
   });
@@ -200,7 +222,7 @@ export default function BookingManagementPage() {
       {/* Header */}
       <div className="booking-page-header">
         <h1 className="booking-page-title">
-          <span className="booking-page-title-icon">🎫</span>
+          
           Quản lý Đặt Vé
         </h1>
       </div>
@@ -285,6 +307,22 @@ export default function BookingManagementPage() {
         )}
       </div>
 
+      {error && (
+        <div
+          style={{
+            marginBottom: "1rem",
+            padding: "0.75rem 1rem",
+            borderRadius: "0.5rem",
+            background: "rgba(239, 68, 68, 0.12)",
+            border: "1px solid rgba(239, 68, 68, 0.3)",
+            color: "#fca5a5",
+          }}
+          role="alert"
+        >
+          {error}
+        </div>
+      )}
+
       {loading ? (
         <div className="booking-loading">
           <div className="booking-loading-spinner" />
@@ -296,7 +334,7 @@ export default function BookingManagementPage() {
           {overview && (
             <div className="booking-summary-cards">
               <div className="summary-card tickets">
-                <div className="summary-card-icon">🎟️</div>
+                
                 <div className="summary-card-info">
                   <div className="summary-card-label">Tổng vé đã bán</div>
                   <div className="summary-card-value">
@@ -307,7 +345,7 @@ export default function BookingManagementPage() {
               </div>
 
               <div className="summary-card revenue">
-                <div className="summary-card-icon">💰</div>
+                
                 <div className="summary-card-info">
                   <div className="summary-card-label">Tổng doanh thu</div>
                   <div className="summary-card-value">
@@ -318,7 +356,7 @@ export default function BookingManagementPage() {
               </div>
 
               <div className="summary-card fillrate">
-                <div className="summary-card-icon">📊</div>
+                
                 <div className="summary-card-info">
                   <div className="summary-card-label">Tỷ lệ lấp đầy</div>
                   <div className="summary-card-value">
@@ -335,8 +373,8 @@ export default function BookingManagementPage() {
             {/* Bar Chart — Top phim */}
             <div className="booking-chart-card">
               <h3 className="booking-chart-title">
-                <span className="booking-chart-title-icon">🏆</span>
-                Top phim bán vé tốt nhất
+                
+                Phim bán vé nhiều nhất
               </h3>
               <ResponsiveContainer width="100%" height={380}>
                 <BarChart
@@ -353,7 +391,7 @@ export default function BookingManagementPage() {
                   <YAxis
                     type="category"
                     dataKey="movieTitle"
-                    width={140}
+                    width={170}
                     tick={{ fill: "#b0b0b8", fontSize: 11 }}
                   />
                   <Tooltip content={<MovieTooltip />} cursor={{ fill: "rgba(255,255,255,0.03)" }} />
@@ -377,7 +415,7 @@ export default function BookingManagementPage() {
             {/* Line/Area Chart — Xu hướng */}
             <div className="booking-chart-card">
               <h3 className="booking-chart-title">
-                <span className="booking-chart-title-icon">📈</span>
+                
                 Xu hướng bán vé
               </h3>
               <ResponsiveContainer width="100%" height={380}>
@@ -417,7 +455,7 @@ export default function BookingManagementPage() {
           <div className="booking-table-section">
             <div className="booking-table-header">
               <h3 className="booking-table-title">
-                📋 Chi tiết đặt vé gần đây
+                 Chi tiết đặt vé gần đây
               </h3>
               <select
                 className="booking-table-filter"
@@ -425,9 +463,10 @@ export default function BookingManagementPage() {
                 onChange={(e) => setTableStatusFilter(e.target.value)}
               >
                 <option value="ALL">Tất cả trạng thái</option>
-                <option value="CONFIRMED">✅ Đã xác nhận</option>
-                <option value="PENDING">⏳ Đang chờ</option>
-                <option value="CANCELLED">❌ Đã huỷ</option>
+                <option value="CONFIRMED">Đã xác nhận</option>
+                <option value="PENDING">Đang chờ</option>
+                <option value="CANCELLED">Đã huỷ</option>
+                <option value="EXPIRED">Hết hạn</option>
               </select>
             </div>
 
@@ -449,7 +488,7 @@ export default function BookingManagementPage() {
                   {filteredBookings.length === 0 ? (
                     <tr>
                       <td colSpan={8} style={{ textAlign: "center", padding: "2rem", color: "var(--text-muted)" }}>
-                        Không có dữ liệu booking phù hợp.
+                        Không có đơn đặt vé phù hợp.
                       </td>
                     </tr>
                   ) : (
@@ -473,19 +512,23 @@ export default function BookingManagementPage() {
                         </td>
                         <td>
                           <div className="booking-seats">
-                            {b.seatLabels.map((s) => (
-                              <span key={s} className="seat-tag">{s}</span>
-                            ))}
+                            {(b.seatLabels || []).length > 0 ? (
+                              (b.seatLabels || []).map((s) => (
+                                <span key={s} className="seat-tag">{s}</span>
+                              ))
+                            ) : (
+                              <span style={{ color: "var(--text-muted)" }}>—</span>
+                            )}
                           </div>
                         </td>
                         <td>
                           <span className="booking-table-amount">
-                            {formatFullCurrency(b.totalAmount)}
+                            {formatFullCurrency(b.totalAmount || 0)}
                           </span>
                         </td>
                         <td>
-                          <span className={`booking-status ${b.status.toLowerCase()}`}>
-                            {STATUS_LABELS[b.status] || b.status}
+                          <span className={`booking-status ${(b.status || "").toLowerCase()}`}>
+                            {STATUS_LABELS[b.status] || displayStatus(b.status)}
                           </span>
                         </td>
                       </tr>

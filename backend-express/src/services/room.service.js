@@ -42,8 +42,9 @@ const toSeatResponses = (seats) => {
 };
 
 const toResponse = async (room) => {
-  const [seatDocs, hasFutureShowtimes] = await Promise.all([
+  const [seatDocs, hasAnyShowtimes, hasFutureShowtimes] = await Promise.all([
     Seat.find({ room: room._id }),
+    Showtime.exists({ room: room._id }),
     Showtime.exists({
       room: room._id,
       startTime: { $gt: new Date() },
@@ -85,7 +86,7 @@ const toResponse = async (room) => {
     cinemaId: room.cinema?._id ? room.cinema._id.toString() : room.cinema?.toString() || null,
     cinemaName: room.cinema?.name || '',
     seats: layoutSeats,
-    hasShowtimes: Boolean(hasFutureShowtimes),
+    hasShowtimes: Boolean(hasAnyShowtimes),
     hasFutureShowtimes: Boolean(hasFutureShowtimes),
   };
 };
@@ -171,28 +172,22 @@ export const updateRoom = async (id, request) => {
   const requestedPreset = request.layoutPreset || room.layoutPreset || 'STANDARD_8X10';
   const requestedRoomType = request.roomType || room.roomType;
   const requestedStatus = normalizeStatus(request.status || room.status);
-  const hasFutureShowtimes = Boolean(
-    await Showtime.exists({
-      room: id,
-      startTime: { $gt: new Date() },
-      status: { $ne: ShowtimeStatus.CANCELLED },
-    })
-  );
+  const hasAnyShowtimes = Boolean(await Showtime.exists({ room: id }));
   const cinemaChanged = room.cinema.toString() !== cinema._id.toString();
   const layoutChanged =
     (room.layoutPreset || 'STANDARD_8X10') !== requestedPreset || room.roomType !== requestedRoomType;
 
-  if (hasFutureShowtimes && (cinemaChanged || layoutChanged)) {
+  if (hasAnyShowtimes && (cinemaChanged || layoutChanged)) {
     throw new ApiError(
       400,
-      'Không thể đổi rạp hoặc layout ghế khi phòng đã có suất chiếu tương lai'
+      'Không thể đổi rạp hoặc layout ghế khi phòng đã có lịch chiếu'
     );
   }
 
   room.name = request.name.trim();
   room.status = requestedStatus;
 
-  if (!hasFutureShowtimes) {
+  if (!hasAnyShowtimes) {
     room.cinema = cinema._id;
     room.roomType = requestedRoomType;
     room.layoutPreset = requestedPreset;

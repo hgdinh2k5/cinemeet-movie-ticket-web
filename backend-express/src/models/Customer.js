@@ -3,6 +3,19 @@ import User from './User.js';
 import { Role } from '../constants/enums.js';
 
 const customerSchema = new mongoose.Schema({
+  preferenceSurveyStatus: {
+    type: String,
+    enum: ['PENDING', 'COMPLETED', 'SKIPPED'],
+  },
+  preferenceSurveyUpdatedAt: Date,
+  preferredActors: { type: [String], default: undefined },
+  preferredDirectors: { type: [String], default: undefined },
+  preferredLanguages: { type: [String], default: undefined },
+  preferenceInteractions: [{
+    movie: { type: mongoose.Schema.Types.ObjectId, ref: 'Movie', required: true },
+    kind: { type: String, enum: ['DETAIL', 'RECOMMENDATION', 'SEARCH'], default: 'DETAIL' },
+    at: { type: Date, default: Date.now },
+  }],
   loyaltyPoints: {
     type: Number,
     default: 0,

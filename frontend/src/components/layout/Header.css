@@ -1,157 +1,38 @@
-.header {
-  background: linear-gradient(to bottom, rgba(15, 15, 15, 1), rgba(15, 15, 15, 0.95));
-  border-bottom: 2px solid var(--accent-red);
-  padding: 1rem 0;
-  position: sticky;
-  top: 0;
-  z-index: 500;
-  backdrop-filter: blur(10px);
-}
-
-.header-content {
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: 0 2rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.logo {
-  display: inline-flex;
-  font-size: 2rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 2px;
-  background: linear-gradient(135deg, var(--accent-red), var(--accent-gold));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  margin: 0;
-  transition: all 0.3s ease;
-  text-decoration: none;
-}
-
-.logo:hover {
-  transform: scale(1.05);
-  text-shadow: 0 0 20px rgba(229, 9, 20, 0.5);
-}
-
-.nav {
-  display: flex;
-  gap: 2rem;
-  align-items: center;
-}
-
-.nav-link {
-  font-size: 1rem;
-  font-weight: 600;
-  color: var(--text-light);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  position: relative;
-  transition: all 0.3s ease;
-}
-
-.nav-link::after {
-  content: '';
-  position: absolute;
-  bottom: -5px;
-  left: 0;
-  width: 0;
-  height: 2px;
-  background: var(--accent-red);
-  transition: width 0.3s ease;
-}
-
-.nav-link:hover {
-  color: var(--accent-red);
-}
-
-.nav-link:hover::after {
-  width: 100%;
-}
-
-.admin-nav-link {
-  color: var(--accent-red);
-  font-weight: 800;
-}
-
-.cinemeet-nav-link {
-  color: var(--accent-gold);
-}
-
-.role-badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 34px;
-  padding: 0 12px;
-  border: 1px solid rgba(255, 215, 0, 0.36);
-  border-radius: 999px;
-  color: var(--accent-gold);
-  background: rgba(255, 215, 0, 0.08);
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.logout-btn {
-  min-height: 34px;
-  padding: 0 14px;
-  border: 1px solid rgba(229, 9, 20, 0.5);
-  border-radius: 6px;
-  color: var(--text-light);
-  background: rgba(229, 9, 20, 0.12);
-  font-size: 0.82rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.logout-btn:hover {
-  color: #ffffff;
-  background: var(--accent-red);
-  box-shadow: 0 0 18px rgba(229, 9, 20, 0.26);
-}
-
-@media (max-width: 768px) {
-  .header-content {
-    flex-direction: column;
-    gap: 1rem;
-    padding: 1rem;
-  }
-
-  .logo {
-    font-size: 1.5rem;
-  }
-
-  .nav {
-    gap: 1rem;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-
-  .nav-link {
-    font-size: 0.9rem;
-  }
-}
-
-@media (max-width: 480px) {
-  .header-content {
-    padding: 0.5rem 1rem;
-  }
-
-  .logo {
-    font-size: 1.2rem;
-    letter-spacing: 1px;
-  }
-
-  .nav {
-    gap: 0.75rem;
-  }
-
-  .nav-link {
-    font-size: 0.8rem;
-  }
-}
+.header { position: sticky; top: 0; z-index: 500; background: #101011f7; border-bottom: 1px solid #e5091445; backdrop-filter: blur(16px); }
+.header-content { max-width: 1480px; min-height: 78px; margin: 0 auto; padding: 0 clamp(18px, 3vw, 44px); display: flex; align-items: center; gap: clamp(24px, 5vw, 80px); }
+.header .logo { flex: 0 0 auto; font-size: 26px; font-weight: 800; letter-spacing: .12em; text-decoration: none; background: linear-gradient(120deg, #ff5b58, #ffc451); background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+.site-nav { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: clamp(8px, 1.7vw, 26px); min-width: 0; }
+.site-nav > a { padding: 10px 13px; border-radius: 10px; color: #bbb9c0; text-decoration: none; font-size: 14px; font-weight: 550; white-space: nowrap; transition: color .18s, background .18s; }
+.site-nav > a:hover { color: #fff; background: #ffffff05; }
+.site-nav > a.active { color: #ffc451; background: #ffffff06; }
+.header-dropdown { position: relative; }
+.header-account { margin-left: auto; }
+.header-dropdown-trigger { display: inline-flex; align-items: center; gap: 10px; max-width: 235px; padding: 7px 11px 7px 7px; border: 1px solid #ffffff12; border-radius: 12px; background: #ffffff04; color: #e4dfe6; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.header-dropdown-trigger:hover, .header-dropdown-trigger[aria-expanded="true"] { color: #fff; border-color: #ffffff24; background: #ffffff08; }
+.header-user-avatar { display: inline-grid; place-items: center; flex: 0 0 30px; width: 30px; height: 30px; border-radius: 9px; background: #43242b; color: #f2b1bc; font-size: 12px; }
+.header-user-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 155px; }
+.header-chevron { flex: 0 0 6px; width: 6px; height: 6px; margin: 0 2px 3px 3px; border-right: 1.5px solid #a29aa7; border-bottom: 1.5px solid #a29aa7; transform: rotate(45deg); transition: transform .18s; }
+.header-dropdown-trigger[aria-expanded="true"] .header-chevron { transform: translateY(3px) rotate(225deg); }
+.header-dropdown-panel { position: absolute; top: 100%; right: 0; z-index: 1; min-width: 228px; max-width: min(290px, calc(100vw - 24px)); padding: 9px; margin-top: 9px; border: 1px solid #ffffff12; border-radius: 16px; background: #1b1b1e; box-shadow: 0 18px 50px #0007; animation: header-menu-in .16s ease-out; }
+.header-dropdown-panel::before { content: ""; position: absolute; bottom: 100%; left: 0; right: 0; height: 11px; }
+.header-dropdown-panel a, .header-logout { display: block; width: 100%; padding: 11px 12px; border: 0; border-radius: 9px; text-align: left; text-decoration: none; background: transparent; color: #bab5c0; font: inherit; font-size: 13px; line-height: 1.5; cursor: pointer; }
+.header-dropdown-panel a:hover, .header-dropdown-panel a.active { color: #fff; background: #ffffff06; }
+.header-dropdown-caption { padding: 9px 12px 14px; margin-bottom: 5px; border-bottom: 1px solid #ffffff0c; color: #e9e3ed; font-size: 14px; overflow-wrap: anywhere; }
+.header-logout { margin-top: 5px; color: #f28b99; }
+.header-logout:hover { background: #e5091410; }
+.site-nav > .header-login-link { padding: 10px 16px; border: 1px solid #e5091440; background: #e509140e; color: #f4a4ae; }
+.site-nav :focus-visible { outline: 2px solid #ee8696; outline-offset: 3px; }
+@keyframes header-menu-in { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
+@media (max-width: 1000px) { .header-content { flex-wrap: wrap; gap: 12px 24px; padding-block: 14px; } .site-nav { flex-wrap: wrap; gap: 5px; } .site-nav > a { padding: 9px 10px; font-size: 13px; } }
+@media (max-width: 720px) { .header-content { gap: 12px; min-height: 0; } .header .logo { font-size: 22px; } .site-nav { flex-basis: 100%; justify-content: flex-start; } .header-account { margin-left: auto; } .header-dropdown-trigger { max-width: 180px; font-size: 12px; } .header-user-name { max-width: 104px; } }
+@media (max-width: 440px) { .site-nav { gap: 3px; } .site-nav > a { font-size: 12px; padding: 8px; } .header-account { margin-left: 0; } }
+@media (prefers-reduced-motion: reduce) { .header-dropdown-panel { animation: none; } .header-chevron { transition: none; } }
+.header .logo.cinemax-brand { display: inline-flex; background: none; -webkit-text-fill-color: initial; text-decoration: none; flex-shrink: 0; }
+.cinemax-brand-content { display: inline-flex; align-items: center; gap: 10px; }
+.cinemax-brand-mark { width: 42px; height: 42px; flex: 0 0 auto; filter: drop-shadow(0 4px 12px #c3203526); }
+.cinemax-brand-type { display: grid; gap: 5px; }
+.cinemax-wordmark { color: #f3e9e8; font-size: 24px; font-weight: 850; line-height: 1; letter-spacing: .09em; }
+.cinemax-wordmark > span { display: inline-block; margin-left: 1px; color: #ff7863; transform: skew(-10deg); }
+.cinemax-brand-caption { color: #937c82; font-size: 6.5px; font-weight: 650; letter-spacing: .3em; line-height: 1; }
+.header .cinemax-brand:hover .cinemax-wordmark > span { color: #ffb784; }
+@media (max-width: 1000px) { .cinemax-brand-mark { width: 37px; height: 37px; } .cinemax-wordmark { font-size: 21px; } .cinemax-brand-caption { font-size: 6px; } }

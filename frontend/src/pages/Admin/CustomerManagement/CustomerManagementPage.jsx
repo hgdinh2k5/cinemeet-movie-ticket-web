@@ -1,3 +1,5 @@
+import { displayStatus } from "../../../utils/displayLabels.js";
+import { confirmAction } from "../../../utils/feedback.js";
 import { useState, useEffect, useCallback } from "react";
 import {
   getAllUsers,
@@ -11,6 +13,7 @@ import "./CustomerManagementPage.css";
 
 const STATUS_LABELS = {
   ACTIVE: "Đang hoạt động",
+  LOCKED: "Đang bị khóa",
   BLOCKED: "Đang bị khóa",
 };
 
@@ -40,24 +43,42 @@ export default function UserManagementPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
 
+  // ---- Toast thông báo ----
+  const showToast = useCallback((message, type = "success") => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3000);
+  }, []);
+
   // ---- Tải danh sách người dùng ----
-  const fetchUsers = useCallback(async () => {
-    try {
-      setLoading(true);
-      const params = {};
-      if (search) params.search = search;
-      if (statusFilter !== "ALL") params.status = statusFilter;
-      if (dateRange.fromDate) params.fromDate = dateRange.fromDate;
-      if (dateRange.toDate) params.toDate = dateRange.toDate;
-      const res = await getAllUsers(params);
-      setUsers(res.data || res); // Tùy cấu trúc API trả về
-    } catch (err) {
-      console.error("Lỗi tải danh sách người dùng:", err);
-      showToast("Không thể tải danh sách tài khoản", "error");
-    } finally {
-      setLoading(false);
-    }
-  }, [search, statusFilter, dateRange]);
+  useEffect(() => {
+    let cancelled = false;
+    const loadUsers = async () => {
+      try {
+        setLoading(true);
+        const params = {};
+        if (search) params.search = search;
+        if (statusFilter !== "ALL") params.status = statusFilter;
+        if (dateRange.fromDate) params.fromDate = dateRange.fromDate;
+        if (dateRange.toDate) params.toDate = dateRange.toDate;
+        const res = await getAllUsers(params);
+        if (!cancelled) {
+          setUsers(Array.isArray(res.data) ? res.data : Array.isArray(res) ? res : []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error("Lỗi tải danh sách người dùng:", err);
+          showToast("Không thể tải danh sách tài khoản", "error");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    loadUsers();
+    return () => {
+      cancelled = true;
+    };
+  }, [search, statusFilter, dateRange, showToast]);
 
   const handleFilterChange = useCallback((shared) => {
     setSearch(shared.search || "");
@@ -68,23 +89,13 @@ export default function UserManagementPage() {
     });
   }, []);
 
-  useEffect(() => {
-    fetchUsers();
-  }, [fetchUsers]);
-
-  // ---- Toast thông báo ----
-  const showToast = (message, type = "success") => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
-  };
-
   // ---- Hành động Khóa / Mở khóa ----
   const handleBlock = async (id) => {
-    if (!window.confirm("Bạn có chắc chắn muốn khóa tài khoản này?")) return;
+    if (!await confirmAction("Bạn có chắc chắn muốn khóa tài khoản này?")) return;
     try {
       await blockUser(id);
       setUsers((prevUsers) =>
-        prevUsers.map((u) => (u.id === id ? { ...u, status: "BLOCKED" } : u))
+        prevUsers.map((u) => (u.id === id ? { ...u, status: "LOCKED" } : u))
       );
       showToast("Đã khóa tài khoản thành công!");
     } catch (err) {
@@ -94,7 +105,7 @@ export default function UserManagementPage() {
   };
 
   const handleUnblock = async (id) => {
-    if (!window.confirm("Bạn có chắc chắn muốn mở khóa tài khoản này?")) return;
+    if (!await confirmAction("Bạn có chắc chắn muốn mở khóa tài khoản này?")) return;
     try {
       await unblockUser(id);
       setUsers((prevUsers) =>
@@ -119,13 +130,18 @@ export default function UserManagementPage() {
 
   // ---- Bộ lọc & Tìm kiếm ----
   const filteredUsers = users.filter((u) => {
+    const kw = search.trim().toLowerCase();
     const matchesSearch =
-      !search ||
-      u.email?.toLowerCase().includes(search.toLowerCase()) ||
-      u.fullName?.toLowerCase().includes(search.toLowerCase()) ||
-      String(u.id).includes(search);
+      !kw ||
+      u.email?.toLowerCase().includes(kw) ||
+      u.fullName?.toLowerCase().includes(kw) ||
+      u.phoneNumber?.toLowerCase().includes(kw) ||
+      String(u.id).toLowerCase().includes(kw);
 
-    const matchesStatus = statusFilter === "ALL" || u.status === statusFilter;
+    const normalizedUserStatus = u.status === "BLOCKED" ? "LOCKED" : u.status;
+    const normalizedFilterStatus = statusFilter === "BLOCKED" ? "LOCKED" : statusFilter;
+    const matchesStatus =
+      normalizedFilterStatus === "ALL" || normalizedUserStatus === normalizedFilterStatus;
 
     return matchesSearch && matchesStatus;
   });
@@ -140,7 +156,7 @@ export default function UserManagementPage() {
       {/* Tiêu đề trang */}
       <div className="user-page-header">
         <h1 className="user-page-title">
-          <span className="user-page-title-icon">👥</span>
+          
           Quản lý Tài khoản Người dùng
           <span className="user-count-badge">{users.length} thành viên</span>
         </h1>
@@ -151,8 +167,8 @@ export default function UserManagementPage() {
         showStatus
         statusOptions={[
           { value: "ALL", label: "Tất cả trạng thái" },
-          { value: "ACTIVE", label: "🟢 Đang hoạt động" },
-          { value: "LOCKED", label: "🔴 Đang bị khóa" },
+          { value: "ACTIVE", label: " Đang hoạt động" },
+          { value: "LOCKED", label: " Đang bị khóa" },
         ]}
         showDateRange
         searchPlaceholder="Tìm theo Email hoặc Tên..."
@@ -166,7 +182,7 @@ export default function UserManagementPage() {
         </div>
       ) : filteredUsers.length === 0 ? (
         <div className="user-empty">
-          <div className="user-empty-icon">👥</div>
+          
           <h3>Không tìm thấy kết quả</h3>
           <p>Thử thay đổi từ khóa tìm kiếm hoặc bộ lọc trạng thái.</p>
         </div>
@@ -199,8 +215,8 @@ export default function UserManagementPage() {
                   {/* Trạng thái */}
                   <td>
                     <span className={`status-badge ${user.status?.toLowerCase() || ""}`}>
-                      {user.status === "ACTIVE" ? "🟢 " : "🔴 "}
-                      {STATUS_LABELS[user.status] || user.status}
+                      {user.status === "ACTIVE" ? " " : " "}
+                      {STATUS_LABELS[user.status] || displayStatus(user.status)}
                     </span>
                   </td>
 
@@ -217,7 +233,7 @@ export default function UserManagementPage() {
                         onClick={() => handleViewDetail(user)}
                         title="Xem chi tiết"
                       >
-                        👁️ Xem
+                         Xem
                       </button>
 
                       {user.status === "ACTIVE" ? (
@@ -226,7 +242,7 @@ export default function UserManagementPage() {
                           onClick={() => handleBlock(user.id)}
                           title="Khóa tài khoản"
                         >
-                          🔒 Khóa
+                           Khóa
                         </button>
                       ) : (
                         <button
@@ -234,7 +250,7 @@ export default function UserManagementPage() {
                           onClick={() => handleUnblock(user.id)}
                           title="Mở khóa tài khoản"
                         >
-                          🔓 Mở khóa
+                           Mở khóa
                         </button>
                       )}
                     </div>

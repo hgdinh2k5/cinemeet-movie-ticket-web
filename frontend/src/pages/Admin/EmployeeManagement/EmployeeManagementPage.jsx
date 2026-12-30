@@ -1,4 +1,7 @@
+import { displayStatus } from "../../../utils/displayLabels.js";
+import { confirmAction } from "../../../utils/feedback.js";
 import { useCallback, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   changeEmployeePassword,
@@ -18,8 +21,8 @@ import "./EmployeeManagementPage.css";
 const PAGE_SIZE = 10;
 
 const ROLE_OPTIONS = [
-  { value: "ADMIN", label: "Quản trị viên (ADMIN)" },
-  { value: "STAFF", label: "Nhân viên (STAFF)" },
+  { value: "ADMIN", label: "Quản trị viên" },
+  { value: "STAFF", label: "Nhân viên" },
 ];
 
 const STATUS_OPTIONS = [
@@ -32,7 +35,7 @@ const STATUS_OPTIONS = [
 const SEARCH_TYPE_OPTIONS = [
   { value: "all", label: "Tất cả trường" },
   { value: "fullName", label: "Họ tên" },
-  { value: "email", label: "Email" },
+  { value: "email", label: "Thư điện tử" },
   { value: "phoneNumber", label: "Số điện thoại" },
 ];
 
@@ -140,7 +143,7 @@ function EmployeeAvatar({ employee }) {
 
 export default function EmployeeManagementPage() {
   const queryClient = useQueryClient();
-  const [searchInput, setSearchInput] = useState("");
+  const [, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState("");
   const [searchType, setSearchType] = useState("all");
   const [roleFilter, setRoleFilter] = useState("ALL");
@@ -183,7 +186,6 @@ export default function EmployeeManagementPage() {
 
   const handleSharedFilterChange = useCallback((shared) => {
     setSearch(shared.search || "");
-    setSearchInput(shared.search || "");
     setCinemaFilter(shared.cinemaId || "ALL");
     setStatusFilter(shared.status || "ALL");
     setPage(0);
@@ -245,21 +247,16 @@ export default function EmployeeManagementPage() {
     queryClient.invalidateQueries({ queryKey: ["dashboard", "overview"] });
   };
 
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
-    setPage(0);
-    setSearch(searchInput);
-  };
-
   const handleResetFilters = () => {
-    setSearchInput("");
     setSearch("");
     setSearchType("all");
     setRoleFilter("ALL");
+    setCinemaFilter("ALL");
     setStatusFilter("ALL");
     setSortBy("createdAt");
     setSortDirection("desc");
     setPage(0);
+    setSearchParams(new URLSearchParams(), { replace: true });
   };
 
   const openCreateModal = () => {
@@ -358,7 +355,7 @@ export default function EmployeeManagementPage() {
   };
 
   const handleDelete = async (employee) => {
-    if (!window.confirm(`Xóa tài khoản "${employee.fullName}"?`)) return;
+    if (!await confirmAction(`Xóa tài khoản "${employee.fullName}"?`)) return;
     setActionLoadingId(employee.id);
     try {
       await deleteEmployee(employee.id);
@@ -373,7 +370,7 @@ export default function EmployeeManagementPage() {
 
   const handleLockToggle = async (employee) => {
     if (employee.status !== "LOCKED") {
-      if (!window.confirm(`Khóa tài khoản "${employee.fullName}"?`)) return;
+      if (!await confirmAction(`Khóa tài khoản "${employee.fullName}"?`)) return;
     }
 
     setActionLoadingId(employee.id);
@@ -420,41 +417,28 @@ export default function EmployeeManagementPage() {
         onFilterChange={handleSharedFilterChange}
         cinemas={cinemas}
         showCinema
-        statusOptions={[
-          { value: "ALL", label: "Tất cả trạng thái" },
-          { value: "ACTIVE", label: "Đang hoạt động" },
-          { value: "LOCKED", label: "Đã khóa" },
-        ]}
+        statusOptions={STATUS_OPTIONS}
         showStatus
         showDateRange={false}
-        searchPlaceholder="Tìm theo tên, email hoặc số điện thoại..."
+        searchPlaceholder={searchPlaceholder}
       />
 
       <div className="employee-toolbar">
-        <form className="employee-search" onSubmit={handleSearchSubmit}>
-          <select
-            value={searchType}
-            onChange={(e) => setSearchType(e.target.value)}
-            className="employee-filter-select employee-search-type"
-            aria-label="Loại tìm kiếm"
-          >
-            {SEARCH_TYPE_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          <input
-            type="text"
-            placeholder={searchPlaceholder}
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            className="employee-search-input"
-          />
-          <button type="submit" className="employee-search-btn">
-            Tìm
-          </button>
-        </form>
+        <select
+          value={searchType}
+          onChange={(e) => {
+            setSearchType(e.target.value);
+            setPage(0);
+          }}
+          className="employee-filter-select employee-search-type"
+          aria-label="Loại tìm kiếm"
+        >
+          {SEARCH_TYPE_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
 
         <select
           value={roleFilter}
@@ -474,22 +458,6 @@ export default function EmployeeManagementPage() {
         </select>
 
         <select
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value);
-            setPage(0);
-          }}
-          className="employee-filter-select"
-          aria-label="Lọc trạng thái"
-        >
-          {STATUS_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-
-        <select
           value={sortBy}
           onChange={(e) => {
             setSortBy(e.target.value);
@@ -500,7 +468,7 @@ export default function EmployeeManagementPage() {
         >
           <option value="createdAt">Ngày tạo</option>
           <option value="fullName">Họ tên</option>
-          <option value="email">Email</option>
+          <option value="email">Thư điện tử</option>
           <option value="role">Vai trò</option>
           <option value="status">Trạng thái</option>
         </select>
@@ -538,9 +506,9 @@ export default function EmployeeManagementPage() {
             <thead>
               <tr>
                 <th>STT</th>
-                <th>Avatar</th>
+                <th>Ảnh đại diện</th>
                 <th>Họ tên</th>
-                <th>Email</th>
+                <th>Thư điện tử</th>
                 <th>Số điện thoại</th>
                 <th>Vai trò</th>
                 <th>Chi nhánh</th>
@@ -576,7 +544,7 @@ export default function EmployeeManagementPage() {
                     <td>{emp.cinemaName || "—"}</td>
                     <td>
                       <span className={`status-badge status-${emp.status?.toLowerCase()}`}>
-                        {STATUS_LABELS[emp.status] || emp.status}
+                        {STATUS_LABELS[emp.status] || displayStatus(emp.status)}
                       </span>
                     </td>
                     <td>{formatDate(emp.createdAt)}</td>
@@ -661,7 +629,7 @@ export default function EmployeeManagementPage() {
             <h2>{editingEmployee ? "Sửa nhân viên" : "Thêm nhân viên"}</h2>
             <form onSubmit={handleSubmit} noValidate>
               <label>
-                Email *
+                Thư điện tử *
                 <input
                   name="email"
                   type="email"

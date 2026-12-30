@@ -14,9 +14,9 @@ import { getApiErrorMessage } from "../../utils/apiError";
 import "./StaffPosPage.css";
 
 const TABS = [
-  { key: "CHECKIN", label: "🎫 Check-in Vé" },
-  { key: "FNB", label: "🍿 Giao Bắp Nước" },
-  { key: "WALKIN", label: "🖥️ Đặt Vé Tại Quầy" },
+  { key: "CHECKIN", label: " Check-in Vé" },
+  { key: "FNB", label: " Giao Bắp Nước" },
+  { key: "WALKIN", label: " Đặt Vé Tại Quầy" },
 ];
 
 export default function StaffPosPage() {
@@ -211,7 +211,7 @@ export default function StaffPosPage() {
         {toast && <div className={`pos-toast ${toast.type}`}>{toast.message}</div>}
 
         <div className="pos-header">
-          <h1>Quầy Nhân Viên (POS)</h1>
+          <h1>Quầy bán vé tại rạp</h1>
           <div className="pos-tabs">
             {TABS.map((tab) => (
               <button
@@ -232,7 +232,7 @@ export default function StaffPosPage() {
             <form className="pos-checkin-form" onSubmit={handleCheckin}>
               <input
                 type="text"
-                placeholder="Nhập mã Booking ID..."
+                placeholder="Nhập mã đặt vé…"
                 value={checkinCode}
                 onChange={(e) => setCheckinCode(e.target.value)}
                 required

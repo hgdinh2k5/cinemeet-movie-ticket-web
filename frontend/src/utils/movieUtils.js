@@ -1,5 +1,4 @@
-export const DEFAULT_POSTER =
-  "https://via.placeholder.com/300x450/1a1a1a/e50914?text=No+Poster";
+export const DEFAULT_POSTER = "/images/movie-placeholder.svg";
 
 export const MOVIE_STATUS_LABELS = {
   NOW_SHOWING: "Đang chiếu",
@@ -28,7 +27,7 @@ export function formatDuration(minutes) {
   const mins = minutes % 60;
   if (hours === 0) return `${mins} phút`;
   if (mins === 0) return `${hours} giờ`;
-  return `${hours}h ${mins}m`;
+  return `${hours} giờ ${mins} phút`;
 }
 
 export function formatDate(dateStr) {

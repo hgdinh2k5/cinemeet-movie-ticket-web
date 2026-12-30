@@ -1,3 +1,4 @@
+import { confirmAction } from "../../../utils/feedback.js";
 import { useState, useEffect, useCallback } from "react";
 import {
   getAdminMovies,
@@ -40,7 +41,6 @@ export default function MovieManagementPage() {
   const [movies, setMovies] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [searchInput, setSearchInput] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [sortBy, setSortBy] = useState("releaseDate_desc");
   const [page, setPage] = useState(0);
@@ -90,50 +90,37 @@ export default function MovieManagementPage() {
 
   const handleSharedFilterChange = useCallback((shared) => {
     setSearch(shared.search || "");
-    setSearchInput(shared.search || "");
     setStatusFilter(shared.status || "ALL");
     setFilterReleaseFrom(shared.fromDate || "");
     setFilterReleaseTo(shared.toDate || "");
     setPage(0);
   }, []);
 
-  const fetchMovies = useCallback(async () => {
-    try {
-      setLoading(true);
-      const [sortField, sortDir] = sortBy.split("_");
-      const params = {
-        page,
-        size: PAGE_SIZE,
-        sortBy: sortField,
-        sortDirection: sortDir,
-      };
-      if (search.trim()) params.keyword = search.trim();
-      if (statusFilter !== "ALL") params.status = statusFilter;
-      if (filterReleaseFrom) params.fromDate = filterReleaseFrom;
-      if (filterReleaseTo) params.toDate = filterReleaseTo;
+  const buildMovieParams = useCallback(() => {
+    const [sortField, sortDir] = sortBy.split("_");
+    const params = {
+      page,
+      size: PAGE_SIZE,
+      sortBy: sortField,
+      sortDirection: sortDir,
+    };
+    if (search.trim()) params.keyword = search.trim();
+    if (statusFilter !== "ALL") params.status = statusFilter;
+    if (filterReleaseFrom) params.fromDate = filterReleaseFrom;
+    if (filterReleaseTo) params.toDate = filterReleaseTo;
 
-      if (showAdvanced) {
-        if (filterId.trim()) params.id = filterId.trim();
-        if (filterDirector.trim()) params.director = filterDirector.trim();
-        if (filterActor.trim()) params.actor = filterActor.trim();
-        if (filterGenreIds.length > 0) params.genreIds = filterGenreIds;
-        if (filterCreatedBy.trim()) params.createdBy = filterCreatedBy.trim();
-        if (filterCreatedFrom) params.createdFrom = filterCreatedFrom + "T00:00:00";
-        if (filterCreatedTo) params.createdTo = filterCreatedTo + "T23:59:59";
-        if (filterReleaseFrom) params.releaseFrom = filterReleaseFrom;
-        if (filterReleaseTo) params.releaseTo = filterReleaseTo;
-      }
-
-      const res = await getAdminMovies(params);
-      setMovies(res.data.content || []);
-      setTotalPages(res.data.totalPages || 0);
-      setTotalElements(res.data.totalElements || 0);
-    } catch (err) {
-      console.error("Lỗi tải danh sách phim:", err);
-      showToast("Không thể tải danh sách phim", "error");
-    } finally {
-      setLoading(false);
+    if (showAdvanced) {
+      if (filterId.trim()) params.id = filterId.trim();
+      if (filterDirector.trim()) params.director = filterDirector.trim();
+      if (filterActor.trim()) params.actor = filterActor.trim();
+      if (filterGenreIds.length > 0) params.genreIds = filterGenreIds;
+      if (filterCreatedBy.trim()) params.createdBy = filterCreatedBy.trim();
+      if (filterCreatedFrom) params.createdFrom = filterCreatedFrom + "T00:00:00";
+      if (filterCreatedTo) params.createdTo = filterCreatedTo + "T23:59:59";
+      if (filterReleaseFrom) params.releaseFrom = filterReleaseFrom;
+      if (filterReleaseTo) params.releaseTo = filterReleaseTo;
     }
+    return params;
   }, [
     page,
     search,
@@ -149,23 +136,46 @@ export default function MovieManagementPage() {
     filterCreatedTo,
     filterReleaseFrom,
     filterReleaseTo,
-    showToast
   ]);
 
+  const fetchMovies = useCallback(async () => {
+    try {
+      setLoading(true);
+      const res = await getAdminMovies(buildMovieParams());
+      setMovies(res.data.content || []);
+      setTotalPages(res.data.totalPages || 0);
+      setTotalElements(res.data.totalElements || 0);
+    } catch (err) {
+      console.error("Lỗi tải danh sách phim:", err);
+      showToast("Không thể tải danh sách phim", "error");
+    } finally {
+      setLoading(false);
+    }
+  }, [buildMovieParams, showToast]);
+
   useEffect(() => {
-    fetchMovies();
-  }, [fetchMovies]);
-
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
-    setPage(0);
-    setSearch(searchInput);
-  };
-
-  const handleStatusFilterChange = (e) => {
-    setStatusFilter(e.target.value);
-    setPage(0);
-  };
+    let cancelled = false;
+    (async () => {
+      try {
+        setLoading(true);
+        const res = await getAdminMovies(buildMovieParams());
+        if (cancelled) return;
+        setMovies(res.data.content || []);
+        setTotalPages(res.data.totalPages || 0);
+        setTotalElements(res.data.totalElements || 0);
+      } catch (err) {
+        if (!cancelled) {
+          console.error("Lỗi tải danh sách phim:", err);
+          showToast("Không thể tải danh sách phim", "error");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [buildMovieParams, showToast]);
 
   const handleSortChange = (e) => {
     setSortBy(e.target.value);
@@ -219,7 +229,7 @@ export default function MovieManagementPage() {
       ? `Phim "${movie.title}" đã có dữ liệu liên quan. Hệ thống sẽ chuyển sang trạng thái NGỪNG CHIẾU thay vì xóa. Bạn có chắc chắn?`
       : `Bạn chắc chắn muốn xóa phim "${movie.title}"? Hành động này không thể hoàn tác.`;
 
-    if (!window.confirm(confirmMessage)) return;
+    if (!await confirmAction(confirmMessage)) return;
 
     try {
       const res = await deleteAdminMovie(movie.id);
@@ -239,12 +249,12 @@ export default function MovieManagementPage() {
 
       <div className="movie-page-header">
         <h1 className="movie-page-title">
-          <span className="movie-page-title-icon">🎬</span>
+          
           Quản lý Phim
           <span className="movie-count-badge">{totalElements} phim</span>
         </h1>
         <button className="btn-create-movie" onClick={handleCreate}>
-          <span>＋</span> Thêm phim
+          Thêm phim
         </button>
       </div>
 
@@ -257,35 +267,11 @@ export default function MovieManagementPage() {
       />
 
       <div className="movie-toolbar">
-        <form className="movie-search" onSubmit={handleSearchSubmit}>
-          <span className="movie-search-icon">🔍</span>
-          <input
-            type="text"
-            placeholder="Tìm theo tên phim..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-          />
-          <button type="submit" className="btn-search">
-            Tìm
-          </button>
-        </form>
-
-        <select
-          className="movie-filter-select"
-          value={statusFilter}
-          onChange={handleStatusFilterChange}
-        >
-          {STATUS_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-
         <select
           className="movie-filter-select"
           value={sortBy}
           onChange={handleSortChange}
+          aria-label="Sắp xếp phim"
         >
           {ADMIN_SORT_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>
@@ -302,18 +288,21 @@ export default function MovieManagementPage() {
           className={`btn-toggle-advanced ${showAdvanced ? "active" : ""}`}
           onClick={() => setShowAdvanced(!showAdvanced)}
         >
-          {showAdvanced ? "⚙️ Ẩn bộ lọc nâng cao" : "⚙️ Tìm kiếm nâng cao"}
+          {showAdvanced ? " Ẩn bộ lọc nâng cao" : " Tìm kiếm nâng cao"}
         </button>
 
         {showAdvanced && (
           <div className="advanced-search-grid">
             <div className="adv-filter-group">
-              <label>ID Phim</label>
+              <label>Mã phim</label>
               <input
-                type="number"
-                placeholder="ID..."
+                type="text"
+                placeholder="Nhập mã phim (ObjectId)…"
                 value={filterId}
-                onChange={(e) => setFilterId(e.target.value)}
+                onChange={(e) => {
+                  setFilterId(e.target.value);
+                  setPage(0);
+                }}
               />
             </div>
             <div className="adv-filter-group">
@@ -322,7 +311,10 @@ export default function MovieManagementPage() {
                 type="text"
                 placeholder="Tên đạo diễn..."
                 value={filterDirector}
-                onChange={(e) => setFilterDirector(e.target.value)}
+                onChange={(e) => {
+                  setFilterDirector(e.target.value);
+                  setPage(0);
+                }}
               />
             </div>
             <div className="adv-filter-group">
@@ -331,16 +323,22 @@ export default function MovieManagementPage() {
                 type="text"
                 placeholder="Tên diễn viên..."
                 value={filterActor}
-                onChange={(e) => setFilterActor(e.target.value)}
+                onChange={(e) => {
+                  setFilterActor(e.target.value);
+                  setPage(0);
+                }}
               />
             </div>
             <div className="adv-filter-group">
               <label>Người tạo</label>
               <input
                 type="text"
-                placeholder="Email..."
+                placeholder="Thư điện tử của người tạo…"
                 value={filterCreatedBy}
-                onChange={(e) => setFilterCreatedBy(e.target.value)}
+                onChange={(e) => {
+                  setFilterCreatedBy(e.target.value);
+                  setPage(0);
+                }}
               />
             </div>
 
@@ -350,13 +348,19 @@ export default function MovieManagementPage() {
                 <input
                   type="date"
                   value={filterReleaseFrom}
-                  onChange={(e) => setFilterReleaseFrom(e.target.value)}
+                  onChange={(e) => {
+                    setFilterReleaseFrom(e.target.value);
+                    setPage(0);
+                  }}
                 />
                 <span>đến</span>
                 <input
                   type="date"
                   value={filterReleaseTo}
-                  onChange={(e) => setFilterReleaseTo(e.target.value)}
+                  onChange={(e) => {
+                    setFilterReleaseTo(e.target.value);
+                    setPage(0);
+                  }}
                 />
               </div>
             </div>
@@ -367,13 +371,19 @@ export default function MovieManagementPage() {
                 <input
                   type="date"
                   value={filterCreatedFrom}
-                  onChange={(e) => setFilterCreatedFrom(e.target.value)}
+                  onChange={(e) => {
+                    setFilterCreatedFrom(e.target.value);
+                    setPage(0);
+                  }}
                 />
                 <span>đến</span>
                 <input
                   type="date"
                   value={filterCreatedTo}
-                  onChange={(e) => setFilterCreatedTo(e.target.value)}
+                  onChange={(e) => {
+                    setFilterCreatedTo(e.target.value);
+                    setPage(0);
+                  }}
                 />
               </div>
             </div>
@@ -392,6 +402,7 @@ export default function MovieManagementPage() {
                             ? prev.filter((id) => id !== g.id)
                             : [...prev, g.id]
                         );
+                        setPage(0);
                       }}
                     />
                     <span>{g.name}</span>
@@ -402,7 +413,7 @@ export default function MovieManagementPage() {
 
             <div className="adv-actions-row">
               <button type="button" className="btn-adv-reset" onClick={handleResetAdvanced}>
-                Reset
+                Đặt lại
               </button>
             </div>
           </div>
@@ -416,7 +427,7 @@ export default function MovieManagementPage() {
         </div>
       ) : movies.length === 0 ? (
         <div className="movie-empty">
-          <div className="movie-empty-icon">🎬</div>
+          
           <h3>Chưa có phim nào</h3>
           <p>
             {search || statusFilter !== "ALL"
@@ -430,7 +441,7 @@ export default function MovieManagementPage() {
             <table className="movie-table">
               <thead>
                 <tr>
-                  <th>Poster</th>
+                  <th>Áp phích</th>
                   <th>Tên phim</th>
                   <th>Thể loại</th>
                   <th>Thời lượng</th>
@@ -500,7 +511,7 @@ export default function MovieManagementPage() {
                             onClick={() => handleEdit(movie)}
                             title="Chỉnh sửa"
                           >
-                            ✏️ Sửa
+                             Sửa
                           </button>
                           <button
                             className={`btn-action delete ${
@@ -516,7 +527,7 @@ export default function MovieManagementPage() {
                                 : "Xóa phim"
                             }
                           >
-                            {movie.hasRelatedData ? "⏹ Ngưng" : "🗑️ Xóa"}
+                            {movie.hasRelatedData ? "⏹ Ngưng" : " Xóa"}
                           </button>
                         </div>
                       </td>

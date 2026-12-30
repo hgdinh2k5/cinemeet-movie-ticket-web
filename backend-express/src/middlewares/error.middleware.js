@@ -2,13 +2,21 @@ import ApiError from '../utils/apiError.util.js';
 
 export const globalErrorHandler = (err, req, res, next) => {
   if (err instanceof ApiError) {
-    return res.status(err.statusCode).json({ message: err.message });
+    return res.status(err.statusCode).json({ message: err.message, ...(err.code ? { code: err.code } : {}) });
   }
 
   if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
     return res.status(400).json({
       message: 'Dữ liệu gửi lên không hợp lệ. Vui lòng kiểm tra lại các trường.',
     });
+  }
+
+  if (err.name === 'MulterError') {
+    const message =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? 'File tải lên vượt quá giới hạn 10MB'
+        : 'Lỗi tải file lên. Vui lòng kiểm tra lại file.';
+    return res.status(400).json({ message });
   }
 
   if (err.name === 'ValidationError') {
@@ -40,6 +48,10 @@ export const globalErrorHandler = (err, req, res, next) => {
     return res.status(400).json({ message: 'Dữ liệu đã tồn tại trong hệ thống' });
   }
 
+  if (req.originalUrl?.startsWith('/api/cinemeet')) {
+    console.error('CineMeet request failed:', err.name || 'Error');
+    return res.status(500).json({ message: 'Lỗi hệ thống CineMeet. Vui lòng thử lại sau.' });
+  }
   console.error(err);
   return res.status(500).json({
     message: `Lỗi hệ thống: ${err.message || 'Internal Server Error'}`,

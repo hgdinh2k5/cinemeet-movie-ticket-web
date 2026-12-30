@@ -1,3 +1,4 @@
+import authStorage from "../../utils/authStorage.js";
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getChatbotSuggestions, sendChatbotMessage } from '../../services/chatbotService';
@@ -5,15 +6,18 @@ import ChatbotMovieCard from './ChatbotMovieCard';
 import ChatbotBookingConfirmModal, {
   PENDING_DRAFT_KEY,
 } from './ChatbotBookingConfirmModal';
+import UiIcon from '../common/UiIcon';
+import { confirmAction, notify } from '../../utils/feedback';
 import './ChatbotWidget.css';
+import './ChatbotPolish.css';
 
 const CHAT_STORAGE_KEY = 'cinemax_chatbot_state_v1';
 const DRAFT_TTL_MS = 15 * 60 * 1000;
 
 const getStoredUser = () => {
   try {
-    const token = localStorage.getItem('token');
-    const userStr = localStorage.getItem('user');
+    const token = authStorage.getItem('token');
+    const userStr = authStorage.getItem('user');
     if (!token || !userStr) return null;
     return JSON.parse(userStr);
   } catch {
@@ -57,6 +61,12 @@ export default function ChatbotWidget() {
   const location = useLocation();
   const navigate = useNavigate();
   const messagesEndRef = useRef(null);
+  const messagesAreaRef = useRef(null);
+  const panelRef = useRef(null);
+  const inputRef = useRef(null);
+  const fabRef = useRef(null);
+  const nearBottom = useRef(true);
+  const sendInFlight = useRef(false);
 
   const isHiddenRoute =
     location.pathname.startsWith('/admin') ||
@@ -72,7 +82,7 @@ export default function ChatbotWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState(() => loadInitialChat(isLoggedIn).messages);
   const [lastSlots, setLastSlots] = useState(() => loadInitialChat(isLoggedIn).lastSlots);
-  const [suggestions, setSuggestions] = useState([]);
+  const [suggestions, setSuggestions] = useState(['Phim nào đang chiếu?', 'Gợi ý phim theo tâm trạng', 'Tìm suất chiếu tối nay', 'Kiểm tra vé của tôi']);
   const [inputValue, setInputValue] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [activeDraft, setActiveDraft] = useState(null);
@@ -103,7 +113,7 @@ export default function ChatbotWidget() {
     if (!isOpen || isWidgetHidden) return;
     getChatbotSuggestions()
       .then((res) => {
-        if (Array.isArray(res?.suggestions)) setSuggestions(res.suggestions);
+        if (Array.isArray(res?.suggestions) && res.suggestions.length) setSuggestions(res.suggestions);
       })
       .catch(() => {
         setSuggestions([
@@ -141,9 +151,21 @@ export default function ChatbotWidget() {
 
   useEffect(() => {
     if (isOpen && !isWidgetHidden) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      const area = messagesAreaRef.current;
+      if (area && nearBottom.current) area.scrollTo({ top: messages.length === 1 ? 0 : area.scrollHeight,
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     }
   }, [messages, isOpen, isSending, isWidgetHidden]);
+
+  useEffect(() => {
+    if (!isOpen || isWidgetHidden) return;
+    const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape' && panelRef.current?.contains(document.activeElement)) { event.preventDefault(); setIsOpen(false); }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => { window.cancelAnimationFrame(frame); document.removeEventListener('keydown', onKeyDown); fabRef.current?.focus(); };
+  }, [isOpen, isWidgetHidden]);
 
   if (isWidgetHidden) return null;
 
@@ -189,11 +211,14 @@ export default function ChatbotWidget() {
 
   const handleSend = async (rawText) => {
     const text = (rawText ?? inputValue).trim();
-    if (!text || isSending) return;
+    if (!text || isSending || sendInFlight.current) return;
+    sendInFlight.current = true;
+    nearBottom.current = true;
 
     const userMsg = {
       id: `u-${Date.now()}`,
       role: 'user',
+      sentAt: new Date().toISOString(),
       answer: text,
     };
 
@@ -222,6 +247,7 @@ export default function ChatbotWidget() {
       const botMsg = {
         id: `m-${Date.now()}`,
         role: 'model',
+        sentAt: new Date().toISOString(),
         answer: reply.answer,
         responseType: reply.responseType,
         cards: reply.cards || [],
@@ -261,11 +287,15 @@ export default function ChatbotWidget() {
         },
       ]);
     } finally {
+      sendInFlight.current = false;
       setIsSending(false);
     }
   };
 
-  const handleResetChat = () => {
+  const handleResetChat = async () => {
+    if (isSending) return;
+    if (messages.length > 1 && !await confirmAction('Nội dung trò chuyện hiện tại sẽ được xóa để bắt đầu một cuộc trò chuyện mới.',
+      { title: 'Bắt đầu cuộc trò chuyện mới?', confirmText: 'Bắt đầu mới', cancelText: 'Giữ cuộc trò chuyện' })) return;
     const fresh = {
       messages: [
         {
@@ -284,189 +314,46 @@ export default function ChatbotWidget() {
     setMessages(fresh.messages);
     setLastSlots(null);
     sessionStorage.removeItem(CHAT_STORAGE_KEY);
+    notify("Đã bắt đầu cuộc trò chuyện mới.", { tone: "success" });
+    inputRef.current?.focus();
   };
 
-  return (
-    <>
-      {isOpen && (
-        <aside className="cb-panel" aria-label="Trợ lý ảo CINEMAX">
-          <div className="cb-header">
-            <div className="cb-header-left">
-              <div className="cb-avatar">🎬</div>
-              <div>
-                <strong>Trợ lý CINEMAX</strong>
-                <span>Tư vấn phim &amp; Đặt vé nhanh</span>
-              </div>
-            </div>
-            <div className="cb-header-actions">
-              <button
-                type="button"
-                className="cb-icon-btn"
-                onClick={handleResetChat}
-                title="Làm mới trò chuyện"
-              >
-                ↻
-              </button>
-              <button
-                type="button"
-                className="cb-icon-btn"
-                onClick={() => setIsOpen(false)}
-                title="Thu gọn"
-              >
-                ✕
-              </button>
-            </div>
-          </div>
-
-          <div className="cb-messages">
-            {messages.map((msg) => (
-              <div key={msg.id} className={`cb-msg-group ${msg.role}`}>
-                <div className={`cb-bubble ${msg.role}`}>
-                  <p className="cb-bubble-text">{msg.answer}</p>
-                </div>
-
-                {msg.bookingDraft && (
-                  <button
-                    type="button"
-                    className="cb-reopen-draft-btn"
-                    onClick={() => {
-                      setActiveDraft(msg.bookingDraft);
-                      setActiveDraftVoucher(msg.bookingDraft.voucherCode || '');
-                    }}
-                  >
-                    {msg.bookingDraft.requiresSeatSelection
-                      ? `🪑 Mở sơ đồ chọn ghế & Xác nhận đặt vé (${msg.bookingDraft.movie?.title})`
-                      : `🎟️ Xem & Xác nhận phiếu đặt vé (${msg.bookingDraft.movie?.title})`}
-                  </button>
-                )}
-
-                {Array.isArray(msg.cards) && msg.cards.length > 0 && (
-                  <div className="cb-cards-wrap">
-                    {msg.cards.map((card) => (
-                      <ChatbotMovieCard
-                        key={card.id}
-                        card={card}
-                        onViewDetail={(id) => {
-                          setIsOpen(false);
-                          navigate(`/movies/${id}`);
-                        }}
-                        onBookMovie={(c) => handleSend(`Đặt vé phim ${c.title}`)}
-                      />
-                    ))}
-                  </div>
-                )}
-
-                {Array.isArray(msg.actions) && msg.actions.length > 0 && (
-                  <div className="cb-actions-wrap">
-                    {msg.actions
-                      .filter((a) => a.type !== 'OPEN_BOOKING_CONFIRM_FORM')
-                      .map((action, idx) => (
-                        <button
-                          key={`${msg.id}-act-${idx}`}
-                          type="button"
-                          className="cb-action-btn"
-                          onClick={() => handleAction(action, msg.bookingDraft)}
-                        >
-                          {action.label || 'Mở ngay'}
-                        </button>
-                      ))}
-                  </div>
-                )}
-
-                {msg.requiresHumanSupport && (
-                  <button
-                    type="button"
-                    className="cb-support-pill"
-                    onClick={() => handleAction({ type: 'CONTACT_SUPPORT' })}
-                  >
-                    🎧 Liên hệ Trung tâm Hỗ trợ
-                  </button>
-                )}
-
-                {Array.isArray(msg.quickReplies) && msg.quickReplies.length > 0 && (
-                  <div className="cb-quick-wrap">
-                    {msg.quickReplies.map((qr, idx) => (
-                      <button
-                        key={`${msg.id}-qr-${idx}`}
-                        type="button"
-                        className="cb-quick-chip"
-                        onClick={() => handleSend(qr)}
-                        disabled={isSending}
-                      >
-                        {qr}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-
-            {messages.length === 1 && suggestions.length > 0 && (
-              <div className="cb-quick-wrap cb-initial-suggestions">
-                {suggestions.map((sug, idx) => (
-                  <button
-                    key={`sug-${idx}`}
-                    type="button"
-                    className="cb-quick-chip"
-                    onClick={() => handleSend(sug)}
-                    disabled={isSending}
-                  >
-                    {sug}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {isSending && (
-              <div className="cb-msg-group model">
-                <div className="cb-bubble model cb-typing">
-                  <span>Trợ lý đang tìm phim và kiểm tra suất chiếu...</span>
-                </div>
-              </div>
-            )}
-            <div ref={messagesEndRef} />
-          </div>
-
-          <form
-            className="cb-input-bar"
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSend();
-            }}
-          >
-            <input
-              type="text"
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              placeholder="Hỏi phim theo tâm trạng hoặc đặt vé..."
-              maxLength={1000}
-              disabled={isSending}
-            />
-            <button type="submit" disabled={isSending || !inputValue.trim()}>
-              Gửi
-            </button>
-          </form>
-        </aside>
-      )}
-
-      <button
-        type="button"
-        className={`cb-fab ${isOpen ? 'open' : ''}`}
-        onClick={() => setIsOpen((v) => !v)}
-        aria-label="Mở trợ lý ảo CINEMAX"
-      >
-        {isOpen ? '✕' : '💬'}
-        {!isOpen && <span className="cb-fab-label">Trợ lý AI</span>}
-      </button>
-
-      {activeDraft && (
-        <ChatbotBookingConfirmModal
-          draft={activeDraft}
-          initialVoucherCode={activeDraftVoucher}
-          onClose={() => setActiveDraft(null)}
-          onDraftChange={(updated) => setActiveDraft(updated)}
-        />
-      )}
-    </>
-  );
+  return <>
+    {isOpen ? <aside ref={panelRef} id="cinemax-assistant" className="cb-panel cb-assistant" role="dialog" aria-modal="false" aria-label="Trợ lý CINEMAX">
+      <header className="cb-header"><div className="cb-header-left"><span className="cb-avatar"><UiIcon name="sparkle" /></span><div><strong>Trợ lý CINEMAX</strong><span>Cùng bạn chọn phim, đặt vé</span></div></div>
+        <div className="cb-header-actions"><button type="button" className="cb-icon-btn" disabled={isSending} onClick={handleResetChat} title="Bắt đầu trò chuyện mới" aria-label="Bắt đầu trò chuyện mới"><UiIcon name="compose" /></button>
+          <button type="button" className="cb-icon-btn" onClick={() => setIsOpen(false)} title="Thu gọn trợ lý" aria-label="Thu gọn trợ lý"><UiIcon name="close" /></button></div></header>
+      <div ref={messagesAreaRef} className="cb-messages" role="log" aria-label="Nội dung trò chuyện" aria-live="polite" aria-relevant="additions"
+        onScroll={(event) => { const area = event.currentTarget; nearBottom.current = area.scrollHeight - area.scrollTop - area.clientHeight < 90; }}>
+        {messages.filter((msg) => msg.id !== 'welcome' || messages.length === 1).map((msg) => msg.id === 'welcome' ? <div className="cb-welcome" key={msg.id}><span className="cb-welcome-symbol"><UiIcon name="sparkle" /></span>
+          <span className="cb-welcome-eyebrow">MỘT NGƯỜI BẠN ĐIỆN ẢNH</span><h3>Hôm nay, bạn muốn<br />xem điều gì?</h3><p>Tìm phim theo tâm trạng, khám phá suất chiếu và chuẩn bị buổi xem tiếp theo.</p></div> :
+          <div key={msg.id} className={`cb-msg-group ${msg.role}`}><div className="cb-message-label">{msg.role === 'user' ? 'Bạn' : 'CINEMAX'}
+            {msg.sentAt ? <time>{new Date(msg.sentAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</time> : null}</div>
+            <div className={`cb-bubble ${msg.role}`}><p className="cb-bubble-text">{msg.answer}</p></div>
+            {msg.bookingDraft ? <button type="button" className="cb-reopen-draft-btn" onClick={() => { setActiveDraft(msg.bookingDraft); setActiveDraftVoucher(msg.bookingDraft.voucherCode || ''); }}>
+              <UiIcon name="ticket" /><span>{msg.bookingDraft.requiresSeatSelection ? 'Chọn ghế và kiểm tra vé' : 'Kiểm tra và xác nhận vé'}<small>{msg.bookingDraft.movie?.title}</small></span><UiIcon name="right" /></button> : null}
+            {Array.isArray(msg.cards) && msg.cards.length ? <div className="cb-cards-wrap">{msg.cards.map((card) => <ChatbotMovieCard key={card.id} card={card}
+              onViewDetail={(id) => { setIsOpen(false); navigate(`/movies/${id}`); }} onBookMovie={(movie) => handleSend(`Đặt vé phim ${movie.title}`)} />)}</div> : null}
+            {Array.isArray(msg.actions) && msg.actions.length ? <div className="cb-actions-wrap">{msg.actions.filter((action) => action.type !== 'OPEN_BOOKING_CONFIRM_FORM').map((action, index) =>
+              <button key={`${msg.id}-action-${index}`} type="button" className="cb-action-btn" onClick={() => handleAction(action, msg.bookingDraft)}>{action.label || 'Mở ngay'}<UiIcon name="arrow" /></button>)}</div> : null}
+            {msg.requiresHumanSupport ? <button type="button" className="cb-support-pill" onClick={() => handleAction({ type: 'CONTACT_SUPPORT' })}><UiIcon name="headphones" />Liên hệ Hỗ trợ</button> : null}
+            {Array.isArray(msg.quickReplies) && msg.quickReplies.length ? <div className="cb-quick-wrap">{msg.quickReplies.map((text, index) =>
+              <button key={`${msg.id}-reply-${index}`} type="button" className="cb-quick-chip" onClick={() => handleSend(text)} disabled={isSending}>{text}</button>)}</div> : null}
+          </div>)}
+        {messages.length === 1 && suggestions.length ? <div className="cb-starter-grid">{suggestions.slice(0, 4).map((suggestion, index) =>
+          <button key={`suggestion-${index}`} type="button" onClick={() => handleSend(suggestion)} disabled={isSending}><UiIcon name={['film', 'sparkle', 'ticket', 'message'][index]} /><span>{suggestion}</span><UiIcon name="arrow" /></button>)}</div> : null}
+        {isSending ? <div className="cb-msg-group model"><div className="cb-message-label">CINEMAX</div><div className="cb-typing" role="status"><span className="cb-typing-dots" aria-hidden="true"><i /><i /><i /></span><span>Đang chuẩn bị gợi ý cho bạn…</span></div></div> : null}
+        <div ref={messagesEndRef} />
+      </div>
+      <form className="cb-input-bar" onSubmit={(event) => { event.preventDefault(); handleSend(); }}><div className="cb-composer-field"><textarea ref={inputRef} rows={1} value={inputValue}
+        aria-label="Tin nhắn cho trợ lý CINEMAX" onChange={(event) => setInputValue(event.target.value)} placeholder="Hỏi CINEMAX điều bạn đang nghĩ…" maxLength={1000} disabled={isSending}
+        onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
+        <button type="submit" disabled={!inputValue.trim() || isSending} aria-label="Gửi tin nhắn cho trợ lý"><UiIcon name="send" /></button></div></form>
+    </aside> : null}
+    <button ref={fabRef} type="button" className={`cb-fab cx-assistant-fab ${isOpen ? 'open' : ''}`} onClick={() => setIsOpen((value) => !value)}
+      aria-label={isOpen ? 'Thu gọn trợ lý CINEMAX' : 'Mở trợ lý CINEMAX'} aria-controls="cinemax-assistant" aria-expanded={isOpen}>
+      <span className="cb-fab-symbol"><UiIcon name={isOpen ? 'close' : 'sparkle'} /></span>{!isOpen ? <span className="cb-fab-label">Trợ lý CINEMAX</span> : null}
+    </button>
+    {activeDraft ? <ChatbotBookingConfirmModal draft={activeDraft} initialVoucherCode={activeDraftVoucher} onClose={() => setActiveDraft(null)} onDraftChange={(updated) => setActiveDraft(updated)} /> : null}
+  </>;
 }

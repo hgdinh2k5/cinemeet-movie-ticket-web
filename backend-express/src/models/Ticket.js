@@ -56,5 +56,13 @@ const ticketSchema = new mongoose.Schema(
   }
 );
 
+ticketSchema.index({ showtime: 1, seat: 1 }, {
+  unique: true,
+  partialFilterExpression: { status: { $in: [
+    TicketStatus.PENDING, TicketStatus.CONFIRMED, TicketStatus.ISSUED, TicketStatus.USED,
+  ] } },
+  name: 'one_active_ticket_per_showtime_seat',
+});
+
 const Ticket = mongoose.model('Ticket', ticketSchema);
 export default Ticket;

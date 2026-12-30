@@ -40,7 +40,7 @@ export const getIpAddress = (req) => {
   return req.socket?.remoteAddress || req.ip || '127.0.0.1';
 };
 
-export const createPaymentUrl = (req, amount, orderInfo, txnRef, customReturnUrl) => {
+export const createPaymentUrl = (req, amount, orderInfo, txnRef, customReturnUrl, customExpireAt) => {
   const vnp_TmnCode = process.env.VNPAY_TMN_CODE;
   const vnp_HashSecret = process.env.VNPAY_HASH_SECRET;
   const vnp_PayUrl = process.env.VNPAY_URL || 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
@@ -50,7 +50,8 @@ export const createPaymentUrl = (req, amount, orderInfo, txnRef, customReturnUrl
   const vnp_Command = process.env.VNPAY_COMMAND || 'pay';
 
   const now = new Date();
-  const expire = new Date(now.getTime() + 15 * 60 * 1000);
+  const expire = new Date(Math.min(now.getTime() + 15 * 60 * 1000,
+    customExpireAt ? new Date(customExpireAt).getTime() : Infinity));
 
   const vnp_Params = {
     vnp_Version,
@@ -92,7 +93,7 @@ export const createPaymentUrl = (req, amount, orderInfo, txnRef, customReturnUrl
 export const verifyPayment = (requestParams) => {
   const vnp_HashSecret = process.env.VNPAY_HASH_SECRET;
   const vnp_SecureHash = requestParams.vnp_SecureHash;
-  if (!vnp_SecureHash) return false;
+  if (!vnp_HashSecret || !/^[a-f0-9]{128}$/i.test(vnp_SecureHash || '')) return false;
 
   const params = { ...requestParams };
   delete params.vnp_SecureHashType;
@@ -109,5 +110,5 @@ export const verifyPayment = (requestParams) => {
   }
 
   const signValue = hmacSHA512(vnp_HashSecret, hashDataParts.join('&'));
-  return signValue === vnp_SecureHash;
+  return crypto.timingSafeEqual(Buffer.from(signValue, 'hex'), Buffer.from(vnp_SecureHash, 'hex'));
 };

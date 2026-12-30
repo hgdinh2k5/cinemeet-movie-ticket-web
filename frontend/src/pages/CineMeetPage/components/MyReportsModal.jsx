@@ -1,4 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import useDialogFocus from "../../../hooks/useDialogFocus";
+import { displayStatus } from "../../../utils/displayLabels";
 
 const STATUS_META = {
   PENDING: { label: "Chờ xử lý", detail: "Báo cáo đã được ghi nhận và đang chờ quản trị viên tiếp nhận." },
@@ -10,7 +12,7 @@ const STATUS_META = {
 const REASON_LABELS = {
   HARASSMENT: "Quấy rối hoặc bắt nạt",
   INAPPROPRIATE_CONTENT: "Nội dung không phù hợp",
-  SPAM: "Spam hoặc làm phiền",
+  SPAM: "Tin nhắn rác hoặc làm phiền",
   FAKE_PROFILE: "Hồ sơ giả mạo",
   SCAM: "Lừa đảo",
   HATE_SPEECH: "Ngôn từ thù ghét",
@@ -24,6 +26,13 @@ const formatDateTime = (value) => value
   : "";
 
 export default function MyReportsModal({ reports, loading, error, onClose, onRefresh }) {
+  const dialogRef = useDialogFocus(true, onClose);
+  const closeRef = useRef(null);
+  useEffect(() => {
+    const previousFocus = document.activeElement;
+    closeRef.current?.focus();
+    return () => previousFocus?.focus?.();
+  }, []);
   useEffect(() => {
     const handleEscape = (event) => event.key === "Escape" && onClose();
     document.addEventListener("keydown", handleEscape);
@@ -32,16 +41,16 @@ export default function MyReportsModal({ reports, loading, error, onClose, onRef
 
   return (
     <div className="report-modal-backdrop" onMouseDown={onClose}>
-      <section data-testid="cinemeet-my-reports-modal" className="my-reports-modal" onMouseDown={(event) => event.stopPropagation()}>
+      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="cinemeet-my-reports-title" data-testid="cinemeet-my-reports-modal" className="my-reports-modal" onMouseDown={(event) => event.stopPropagation()}>
         <header className="my-reports-header">
           <div>
-            <p className="report-modal-eyebrow">CineMeet Safety</p>
-            <h2>Báo cáo của tôi</h2>
+            <p className="report-modal-eyebrow">An toàn CineMeet</p>
+            <h2 id="cinemeet-my-reports-title">Báo cáo của tôi</h2>
             <p>Theo dõi tiến độ các báo cáo bạn đã gửi.</p>
           </div>
           <div className="my-reports-header-actions">
-            <button type="button" onClick={onRefresh} disabled={loading}>↻</button>
-            <button type="button" onClick={onClose} aria-label="Đóng">×</button>
+            <button type="button" onClick={onRefresh} disabled={loading} aria-label="Làm mới báo cáo">↻</button>
+            <button ref={closeRef} type="button" onClick={onClose} aria-label="Đóng">×</button>
           </div>
         </header>
 
@@ -52,7 +61,7 @@ export default function MyReportsModal({ reports, loading, error, onClose, onRef
             <div className="my-reports-empty"><strong>Chưa có báo cáo nào</strong><span>Các báo cáo đã gửi sẽ xuất hiện tại đây.</span></div>
           ) : null}
           {!loading && !error ? reports.map((report) => {
-            const status = STATUS_META[report.status] || { label: report.status, detail: "" };
+            const status = STATUS_META[report.status] || { label: displayStatus(report.status), detail: "" };
             return (
               <article data-testid={`cinemeet-my-report-${report.id}`} className="my-report-card" key={report.id}>
                 <div className="my-report-card-top">

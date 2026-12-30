@@ -50,8 +50,8 @@ export const changeStatus = async (req, res, next) => {
 
 export const deleteCombo = async (req, res, next) => {
   try {
-    await comboService.deleteCombo(req.params.id);
-    res.status(204).send();
+    const result = await comboService.deleteCombo(req.params.id);
+    res.json(result);
   } catch (error) {
     next(error);
   }

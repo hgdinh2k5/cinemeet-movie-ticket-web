@@ -11,6 +11,7 @@ import {
   buildDateRangeFilter,
   formatVietnamDate,
   formatVietnamTime,
+  parseVietnamDateTime,
 } from '../utils/dateFilter.util.js';
 import ApiError from '../utils/apiError.util.js';
 
@@ -25,8 +26,7 @@ const hasRelatedData = async (showtimeId) => {
   return Boolean(b || t || sh);
 };
 
-const toResponse = async (showtime) => {
-  const locked = await hasRelatedData(showtime._id);
+const toResponse = (showtime, locked) => {
   const { movie, cinema, room } = showtime;
 
   return {
@@ -151,7 +151,16 @@ export const getShowtimes = async ({ movieId, cinemaId, roomId, date, fromDate, 
     .populate('room')
     .sort({ startTime: 1 });
 
-  let results = await Promise.all(showtimes.map(toResponse));
+  if (showtimes.length === 0) return [];
+  const ids = showtimes.map((showtime) => showtime._id);
+  const [bookings, tickets, holds] = await Promise.all([
+    Booking.distinct('showtime', { showtime: { $in: ids } }),
+    Ticket.distinct('showtime', { showtime: { $in: ids } }),
+    SeatHold.distinct('showtime', { showtime: { $in: ids } }),
+  ]);
+  const lockedIds = new Set([...bookings, ...tickets, ...holds].map((id) => id.toString()));
+  let results = showtimes.map((showtime) =>
+    toResponse(showtime, lockedIds.has(showtime._id.toString())));
   if (search && String(search).trim()) {
     const kw = String(search).trim().toLowerCase();
     results = results.filter((st) =>
@@ -195,12 +204,15 @@ export const getShowtimeById = async (id) => {
     .populate('cinema')
     .populate('room');
   if (!showtime) throw new ApiError(404, 'Không tìm thấy lịch chiếu');
-  return toResponse(showtime);
+  return toResponse(showtime, await hasRelatedData(showtime._id));
 };
 
 export const createShowtime = async (request) => {
   validateRequest(request);
-  const startTime = new Date(request.startTime);
+  const startTime = parseVietnamDateTime(request.startTime);
+  if (!startTime) {
+    throw new ApiError(400, 'Định dạng giờ bắt đầu không hợp lệ');
+  }
   if (startTime < new Date()) {
     throw new ApiError(400, 'Không thể tạo lịch chiếu trong quá khứ');
   }
@@ -248,12 +260,17 @@ export const updateShowtime = async (id, request) => {
   }
 
   const locked = await hasRelatedData(id);
-  const newStart = new Date(request.startTime);
+  const newStart = parseVietnamDateTime(request.startTime);
+  if (!newStart) {
+    throw new ApiError(400, 'Định dạng giờ bắt đầu không hợp lệ');
+  }
+  const startChanged =
+    Math.floor(showtime.startTime.getTime() / 60000) !== Math.floor(newStart.getTime() / 60000);
   const coreChanged =
     showtime.movie.toString() !== movie._id.toString() ||
     showtime.cinema.toString() !== cinema._id.toString() ||
     showtime.room.toString() !== room._id.toString() ||
-    showtime.startTime.getTime() !== newStart.getTime();
+    startChanged;
 
   if (locked && coreChanged) {
     throw new ApiError(
@@ -268,12 +285,19 @@ export const updateShowtime = async (id, request) => {
     validateReferences(movie, cinema, room);
   }
 
-  const endTime = new Date(newStart.getTime() + (movie.duration + ROOM_BUFFER_MINUTES) * 60000);
-  if (!locked || showtime.startTime.getTime() !== newStart.getTime()) {
-    await ensureRoomAvailable(room._id, newStart, endTime, id);
+  const effectiveStart = locked && !startChanged ? showtime.startTime : newStart;
+  const endTime = new Date(effectiveStart.getTime() + (movie.duration + ROOM_BUFFER_MINUTES) * 60000);
+  if (!locked || startChanged) {
+    await ensureRoomAvailable(room._id, effectiveStart, endTime, id);
   }
 
-  showtimeFactory.updateShowtime(showtime, request, movie, cinema._id, room._id);
+  showtimeFactory.updateShowtime(
+    showtime,
+    { ...request, startTime: effectiveStart },
+    movie,
+    cinema._id,
+    room._id
+  );
   await showtime.save();
   return getShowtimeById(id);
 };

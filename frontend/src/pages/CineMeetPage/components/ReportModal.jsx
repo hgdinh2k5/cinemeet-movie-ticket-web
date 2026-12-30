@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createCineMeetReport } from "../../../services/cinemeetService";
 import { getApiErrorMessage } from "../../../utils/apiError";
 
 const REPORT_REASONS = [
   { value: "HARASSMENT", label: "Quấy rối hoặc bắt nạt" },
   { value: "INAPPROPRIATE_CONTENT", label: "Nội dung không phù hợp" },
-  { value: "SPAM", label: "Spam hoặc làm phiền" },
+  { value: "SPAM", label: "Tin nhắn rác hoặc làm phiền" },
   { value: "FAKE_PROFILE", label: "Hồ sơ giả mạo" },
   { value: "SCAM", label: "Lừa đảo" },
   { value: "HATE_SPEECH", label: "Ngôn từ thù ghét" },
@@ -17,10 +17,25 @@ export default function ReportModal({ target, onClose, onSuccess }) {
   const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const reasonRef = useRef(null);
+  const dialogRef = useRef(null);
+
+  useEffect(() => {
+    const previousFocus = document.activeElement;
+    reasonRef.current?.focus();
+    return () => previousFocus?.focus?.();
+  }, []);
 
   useEffect(() => {
     const handleEscape = (event) => {
       if (event.key === "Escape" && !submitting) onClose();
+      if (event.key !== "Tab") return;
+      const focusable = [...(dialogRef.current?.querySelectorAll("button:not(:disabled), select:not(:disabled), textarea:not(:disabled)") || [])];
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     };
     document.addEventListener("keydown", handleEscape);
     return () => document.removeEventListener("keydown", handleEscape);
@@ -55,12 +70,12 @@ export default function ReportModal({ target, onClose, onSuccess }) {
 
   return (
     <div data-testid="cinemeet-report-modal" className="report-modal-backdrop" onMouseDown={submitting ? undefined : onClose}>
-      <form className="report-modal" onSubmit={handleSubmit} onMouseDown={(event) => event.stopPropagation()}>
+      <form ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="cinemeet-report-title" className="report-modal" onSubmit={handleSubmit} onMouseDown={(event) => event.stopPropagation()}>
         <div className="report-modal-heading">
           <div className="report-modal-icon" aria-hidden="true">!</div>
           <div>
-            <p className="report-modal-eyebrow">CineMeet Safety</p>
-            <h2>Báo cáo {target.type === "MESSAGE" ? "tin nhắn" : "người dùng"}</h2>
+            <p className="report-modal-eyebrow">An toàn CineMeet</p>
+            <h2 id="cinemeet-report-title">Báo cáo {target.type === "MESSAGE" ? "tin nhắn" : "người dùng"}</h2>
           </div>
           <button type="button" className="report-modal-close" onClick={onClose} disabled={submitting} aria-label="Đóng">×</button>
         </div>
@@ -77,7 +92,7 @@ export default function ReportModal({ target, onClose, onSuccess }) {
 
         <label className="report-field">
           <span>Lý do báo cáo <em>*</em></span>
-          <select data-testid="cinemeet-report-reason" value={reason} onChange={(event) => setReason(event.target.value)} autoFocus>
+          <select ref={reasonRef} aria-invalid={Boolean(error && !reason)} aria-describedby={error ? "cinemeet-report-validation" : undefined} data-testid="cinemeet-report-reason" value={reason} onChange={(event) => { setReason(event.target.value); setError(""); }}>
             <option value="">Chọn lý do phù hợp</option>
             {REPORT_REASONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
           </select>
@@ -96,7 +111,7 @@ export default function ReportModal({ target, onClose, onSuccess }) {
         </label>
 
         <p className="report-privacy-note">Báo cáo được bảo mật. Người bị báo cáo sẽ không biết danh tính của bạn.</p>
-        {error ? <div data-testid="cinemeet-report-error" className="report-modal-error" role="alert">{error}</div> : null}
+        {error ? <div id="cinemeet-report-validation" data-testid="cinemeet-report-error" className="report-modal-error" role="alert">{error}</div> : null}
 
         <div className="report-modal-actions">
           <button type="button" className="report-button-secondary" onClick={onClose} disabled={submitting}>Hủy</button>

@@ -13,6 +13,7 @@ const router = Router();
 // --- CineMeet Discover, Location, Swipe & Matches ---
 router.get('/cinemeet/discover', cineMeetController.discover);
 router.post('/cinemeet/location', cineMeetController.updateLocation);
+router.delete('/cinemeet/location', cineMeetController.revokeLocation);
 router.post('/cinemeet/swipe/left', cineMeetController.swipeLeft);
 router.post('/cinemeet/swipe/right', cineMeetController.swipeRight);
 router.get('/cinemeet/matches', cineMeetController.getMatches);
@@ -33,6 +34,7 @@ router.put(
   '/cinemeet/matches/:matchId/movie-dates/:dateId/respond',
   movieDateController.respondToMovieDate
 );
+router.post('/cinemeet/matches/:matchId/movie-dates/:dateId/cancel', movieDateController.cancelMovieDate);
 
 router.get('/cinemeet/matches/:matchId/invitations', cineMeetGroupController.getInvitations);
 router.post('/cinemeet/matches/:matchId/invitations', cineMeetGroupController.createInvitation);
@@ -55,7 +57,6 @@ router.get('/cinemeet/matches/:matchId/group', cineMeetGroupController.getGroupF
 router.get('/cinemeet/groups/:groupId', cineMeetGroupController.getGroup);
 router.get('/cinemeet/groups/:groupId/seats', cineMeetGroupController.getGroupSeats);
 router.post('/cinemeet/groups/:groupId/seat', cineMeetGroupController.selectSeat);
-router.post('/cinemeet/groups/:groupId/payment', cineMeetGroupController.updatePayment);
 router.post('/cinemeet/groups/:groupId/cancel', cineMeetGroupController.cancelGroup);
 
 router.get('/cinemeet/groups/:groupId/messages', async (req, res, next) => {
@@ -77,15 +78,18 @@ router.post('/cinemeet/groups/:groupId/messages', async (req, res, next) => {
 
 // --- GroupBooking Controller Endpoints (VNPay) ---
 router.get('/cinemeet/group-bookings/match/:matchId', groupBookingController.getGroupForMatch);
+// Static provider callbacks must precede the dynamic groupId route.
+router.get('/cinemeet/group-bookings/vnpay-return', groupBookingController.handleVNPayReturn);
+router.get('/cinemeet/group-bookings/vnpay-ipn', groupBookingController.handleVNPayIPN);
 router.get('/cinemeet/group-bookings/:groupId', groupBookingController.getGroup);
 router.get('/cinemeet/group-bookings/:groupId/seats', groupBookingController.getGroupSeats);
+router.post('/cinemeet/group-bookings/:groupId/seats/reset', groupBookingController.resetSeats);
 router.post('/cinemeet/group-bookings/:groupId/seats/:seatId', groupBookingController.selectSeat);
 router.post(
   '/cinemeet/group-bookings/:groupId/payment/vnpay-url',
   groupBookingController.createVNPayUrl
 );
-router.get('/cinemeet/group-bookings/vnpay-return', groupBookingController.handleVNPayReturn);
-router.post('/cinemeet/group-bookings/:groupId/payment', groupBookingController.updatePaymentStatus);
+router.get('/cinemeet/group-bookings/payment-attempts/:txnRef', groupBookingController.getPaymentAttemptStatus);
 router.delete('/cinemeet/group-bookings/:groupId', groupBookingController.cancelGroup);
 
 // --- CineMeet Reports (User & Admin) ---

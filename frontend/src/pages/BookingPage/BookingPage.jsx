@@ -1,13 +1,17 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { notify } from "../../utils/feedback.js";
+import authStorage from "../../utils/authStorage.js";
+import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Header from '../../components/layout/Header';
 import Footer from '../../components/layout/Footer';
-import FilterBar from '../../components/common/FilterBar';
+import FilmCard from '../../components/movie/FilmCard';
+import UiIcon from '../../components/common/UiIcon';
+import { uniqueLabels } from '../../utils/displayLabels';
 import { getCitiesWithShowtimes, getCinemasAndShowtimes, getShowtimeSeats, checkout } from '../../services/bookingService';
 import { getMovieById, getNowShowing, getHomeMovies } from '../../services/movieService';
 import { getApplicableVouchers } from '../../services/voucherService';
 import { getActiveCombos } from '../../services/comboService';
-import { DEFAULT_POSTER, formatDate, formatDuration, getPosterUrl, getAgeRatingLabel } from '../../utils/movieUtils';
+import { DEFAULT_POSTER, formatDuration, getPosterUrl, getAgeRatingLabel } from '../../utils/movieUtils';
 import './BookingPage.css';
 
 export default function BookingPage() {
@@ -20,6 +24,8 @@ export default function BookingPage() {
   // List of movies available for booking
   const [availableMovies, setAvailableMovies] = useState([]);
   const [loadingMovies, setLoadingMovies] = useState(false);
+  const [movieListError, setMovieListError] = useState('');
+  const [movieListRetry, setMovieListRetry] = useState(0);
   const [movieSearchTerm, setMovieSearchTerm] = useState('');
 
   // State for step management: 1 (Lịch & Rạp), 2 (Ghế), 3 (Combo), 4 (Thanh toán)
@@ -32,7 +38,6 @@ export default function BookingPage() {
   // --- Step 1 States ---
   const [dates, setDates] = useState([]);
   const [selectedDate, setSelectedDate] = useState('');
-  const [showtimeFilter, setShowtimeFilter] = useState({ search: '', fromDate: '', toDate: '' });
   const [cities, setCities] = useState([]);
   const [selectedCity, setSelectedCity] = useState('');
   const [cinemas, setCinemas] = useState([]);
@@ -54,15 +59,16 @@ export default function BookingPage() {
 
   // Sync route param with state
   useEffect(() => {
-    if (routeMovieId) {
-      setSelectedMovieId(routeMovieId);
-    }
+    setSelectedMovieId(routeMovieId || null);
   }, [routeMovieId]);
 
   // 1. Fetch available movies (NOW_SHOWING)
   useEffect(() => {
+    if (selectedMovieId) return;
+
     const fetchAvailableMovies = async () => {
       setLoadingMovies(true);
+      setMovieListError('');
       try {
         let list = [];
         try {
@@ -77,14 +83,14 @@ export default function BookingPage() {
         }
         setAvailableMovies(list);
       } catch (err) {
-        console.error("Lỗi khi tải danh sách phim đang chiếu:", err);
+        setMovieListError(err.response?.data?.message || "Không tải được danh sách phim. Vui lòng thử lại.");
       } finally {
         setLoadingMovies(false);
       }
     };
 
     fetchAvailableMovies();
-  }, []);
+  }, [movieListRetry, selectedMovieId]);
 
   // 2. Initialize Dates for booking
   useEffect(() => {
@@ -141,20 +147,10 @@ export default function BookingPage() {
     }
   }, [step]);
 
-  const handleShowtimeFilterChange = useCallback((shared) => {
-    setShowtimeFilter({
-      search: shared.search || '',
-      fromDate: shared.fromDate || '',
-      toDate: shared.toDate || '',
-    });
-  }, []);
-
   // 6. Fetch Cities when Date changes
   useEffect(() => {
-    const effectiveFrom = showtimeFilter.fromDate || selectedDate;
-    const effectiveTo = showtimeFilter.toDate || selectedDate;
-    if (selectedMovieId && (effectiveFrom || effectiveTo)) {
-      getCitiesWithShowtimes(selectedMovieId, selectedDate, effectiveFrom, effectiveTo)
+    if (selectedMovieId && selectedDate) {
+      getCitiesWithShowtimes(selectedMovieId, selectedDate)
         .then(res => {
           setCities(res || []);
           if (res && res.length > 0) setSelectedCity(res[0]);
@@ -165,39 +161,18 @@ export default function BookingPage() {
         })
         .catch(console.error);
     }
-  }, [selectedMovieId, selectedDate, showtimeFilter.fromDate, showtimeFilter.toDate]);
+  }, [selectedMovieId, selectedDate]);
 
   // 7. Fetch Cinemas when City changes
   useEffect(() => {
-    const effectiveFrom = showtimeFilter.fromDate || selectedDate;
-    const effectiveTo = showtimeFilter.toDate || selectedDate;
-    if (selectedMovieId && (effectiveFrom || effectiveTo) && selectedCity) {
-      getCinemasAndShowtimes(selectedMovieId, selectedCity, selectedDate, effectiveFrom, effectiveTo)
+    if (selectedMovieId && selectedDate && selectedCity) {
+      getCinemasAndShowtimes(selectedMovieId, selectedCity, selectedDate)
         .then(setCinemas)
         .catch(console.error);
     } else {
       setCinemas([]);
     }
-  }, [selectedMovieId, selectedDate, selectedCity, showtimeFilter.fromDate, showtimeFilter.toDate]);
-
-  // Handle choosing a movie to book
-  const handleSelectMovie = (id) => {
-    setSelectedMovieId(id);
-    navigate(`/booking/${id}`, { replace: true });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  // Handle switching back to movie list
-  const handleChangeMovie = () => {
-    setSelectedMovieId(null);
-    setMovie(null);
-    setSelectedShowtime(null);
-    setSelectedSeats([]);
-    setSelectedCombos({});
-    setVoucherCode('');
-    navigate('/bookings', { replace: true });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, [selectedMovieId, selectedDate, selectedCity]);
 
   // 8. Fetch Seats when Showtime is selected & go to Step 2
   const handleSelectShowtime = async (showtime) => {
@@ -211,7 +186,7 @@ export default function BookingPage() {
       setStep(2);
     } catch (err) {
       console.error(err);
-      alert('Lỗi khi lấy sơ đồ ghế!');
+      notify('Không tải được sơ đồ ghế.', { tone: 'error' });
     }
   };
 
@@ -255,15 +230,15 @@ export default function BookingPage() {
   // 10. Handle Checkout
   const handleCheckout = async () => {
     if (selectedSeats.length === 0) {
-      alert('Vui lòng chọn ít nhất 1 ghế!');
+      notify('Vui lòng chọn ít nhất một ghế.', { tone: 'info' });
       return;
     }
     
     setIsProcessing(true);
     try {
-      const currentUser = JSON.parse(localStorage.getItem("user") || "{}");
+      const currentUser = JSON.parse(authStorage.getItem("user") || "{}");
       if (!currentUser.id) {
-        alert("Vui lòng đăng nhập để tiếp tục thanh toán.");
+        notify("Vui lòng đăng nhập để tiếp tục thanh toán.", { tone: "info" });
         navigate("/login");
         return;
       }
@@ -287,7 +262,7 @@ export default function BookingPage() {
       }
     } catch (err) {
       console.error(err);
-      alert(err.response?.data?.message || 'Có lỗi xảy ra khi thanh toán!');
+      notify(err.response?.data?.message || 'Có lỗi xảy ra khi thanh toán.', { tone: 'error' });
     } finally {
       setIsProcessing(false);
     }
@@ -345,8 +320,8 @@ export default function BookingPage() {
         
         <div className="seat-legend">
           <div className="legend-item"><span className="seat regular"></span> Thường</div>
-          <div className="legend-item"><span className="seat vip"></span> VIP</div>
-          <div className="legend-item"><span className="seat sweetbox"></span> Sweetbox</div>
+          <div className="legend-item"><span className="seat vip"></span> Cao cấp</div>
+          <div className="legend-item"><span className="seat sweetbox"></span> Ghế đôi</div>
           <div className="legend-item"><span className="seat selected"></span> Đang chọn</div>
           <div className="legend-item"><span className="seat booked"></span> Đã bán</div>
         </div>
@@ -360,106 +335,42 @@ export default function BookingPage() {
     const term = movieSearchTerm.toLowerCase();
     return (
       m.title?.toLowerCase().includes(term) ||
-      m.genre?.toLowerCase().includes(term)
+      (m.genre || uniqueLabels(m.genres || []).join(' ')).toLowerCase().includes(term)
     );
   });
 
   return (
-    <div className="booking-page-wrapper">
+    <div className="booking-page-wrapper cx-page cx-booking">
       <Header />
 
-      <main className="booking-page container-fluid">
+      <main className="booking-page cx-container">
         {/* --- VIEW 1: WHEN NO MOVIE IS SELECTED -> DISPLAY MOVIES AVAILABLE FOR BOOKING --- */}
-        {!selectedMovieId || !movie ? (
+        {loadingMovie && selectedMovieId ? <div className="cx-state" role="status"><UiIcon name="film" /><p>Đang tải thông tin phim...</p></div> : !selectedMovieId || !movie ? (
           <section className="movie-selection-container">
-            <div className="movie-selection-hero">
-              <span className="hero-badge">🎟️ ĐẶT VÉ TRỰC TUYẾN</span>
-              <h1 className="hero-title">CHỌN PHIM ĐANG CHIẾU</h1>
-              <p className="hero-desc">
-                Chọn ngay một bộ phim đang chiếu tại hệ thống rạp Cinemax để tiếp tục chọn ngày, rạp và chỗ ngồi yêu thích.
-              </p>
-
-              <div className="movie-search-wrapper">
-                <span className="search-icon">🔍</span>
-                <input
-                  type="text"
-                  className="movie-search-input"
-                  placeholder="Tìm kiếm phim đang chiếu theo tên, thể loại..."
-                  value={movieSearchTerm}
-                  onChange={(e) => setMovieSearchTerm(e.target.value)}
-                />
-                {movieSearchTerm && (
-                  <button className="clear-search-btn" onClick={() => setMovieSearchTerm('')}>✕</button>
-                )}
-              </div>
+            <div className="cx-booking-heading">
+              <div><span className="cx-eyebrow"><UiIcon name="ticket" /> MỘT BUỔI XEM ĐÁNG NHỚ</span>
+                <h1>Chọn phim. Chọn chỗ. <em>Thưởng thức.</em></h1>
+                <p>Tìm bộ phim bạn muốn xem, chọn suất chiếu và giữ chỗ yêu thích.</p></div>
+              <label className="cx-booking-search"><span>Tìm phim đang chiếu</span><div><UiIcon name="search" /><input type="search"
+                placeholder="Tên phim hoặc thể loại..." value={movieSearchTerm} onChange={(e) => setMovieSearchTerm(e.target.value)} /></div></label>
             </div>
-
+            {movieListError && <div className="cx-alert" role="alert"><span>{movieListError}</span><button className="cx-button" onClick={() => setMovieListRetry(n => n + 1)}>Thử lại</button></div>}
+            <div className="cx-booking-list-label"><h2>Phim đang chiếu</h2>{!loadingMovies && !movieListError && <span>{filteredMovies.length} bộ phim</span>}</div>
             {loadingMovies ? (
-              <div className="loading-state-box">
-                <div className="booking-spinner"></div>
+              <div className="loading-state-box cx-state" role="status">
+                <UiIcon name="film" />
                 <p>Đang tải danh sách phim có thể đặt vé...</p>
               </div>
-            ) : filteredMovies.length > 0 ? (
+            ) : movieListError ? null : filteredMovies.length > 0 ? (
               <div className="available-movies-grid">
-                {filteredMovies.map(m => {
-                  const poster = getPosterUrl(m.posterUrl || m.images || m.image);
-                  return (
-                    <div 
-                      key={m.id} 
-                      className="available-movie-card"
-                      onClick={() => handleSelectMovie(m.id)}
-                    >
-                      <div className="card-poster-wrapper">
-                        <img 
-                          src={poster} 
-                          alt={m.title} 
-                          className="card-poster"
-                          onError={(e) => { e.target.src = DEFAULT_POSTER; }}
-                        />
-                        <span className="card-badge age-badge">
-                          {m.ageRestriction || 'P'}
-                        </span>
-                        <span className="card-badge status-badge">
-                          Đang chiếu
-                        </span>
-                        <div className="card-hover-overlay">
-                          <button 
-                            className="btn-select-movie" 
-                            onClick={(e) => { e.stopPropagation(); handleSelectMovie(m.id); }}
-                          >
-                            🎟️ ĐẶT VÉ NGAY
-                          </button>
-                          <button 
-                            className="btn-view-details" 
-                            onClick={(e) => { e.stopPropagation(); navigate(`/movies/${m.id}`); }}
-                          >
-                            ℹ️ Xem chi tiết
-                          </button>
-                        </div>
-                      </div>
-                      <div className="card-body">
-                        <h3 className="movie-card-title" title={m.title}>{m.title}</h3>
-                        <div className="movie-card-meta">
-                          <span>⏱️ {formatDuration(m.duration)}</span>
-                          {m.releaseDate && <span>📅 {formatDate(m.releaseDate)}</span>}
-                        </div>
-                        <button 
-                          className="btn-book-now" 
-                          onClick={(e) => { e.stopPropagation(); handleSelectMovie(m.id); }}
-                        >
-                          Chọn Suất Chiếu →
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+                {filteredMovies.map(m => <FilmCard key={m.id} movie={m} bookingLabel="Chọn suất chiếu" />)}
               </div>
             ) : (
-              <div className="no-movies-found">
-                <span className="empty-icon">🎬</span>
+              <div className="no-movies-found cx-state">
+                
                 <h3>Không tìm thấy phim phù hợp</h3>
                 <p>Vui lòng thử tìm kiếm với từ khóa khác hoặc quay lại trang chủ.</p>
-                <button className="btn btn-secondary mt-3" onClick={() => setMovieSearchTerm('')}>
+                <button className="cx-button cx-button-secondary" onClick={() => setMovieSearchTerm('')}>
                   Xóa bộ lọc tìm kiếm
                 </button>
               </div>
@@ -480,63 +391,28 @@ export default function BookingPage() {
                   />
                 </div>
                 <div className="booking-header-info">
-                  <span className="booking-status-tag">🎬 ĐANG CHỌN ĐẶT VÉ</span>
-                  <h2>{movie.title}</h2>
+                  <span className="booking-status-tag">ĐẶT VÉ TẠI CINEMAX</span>
+                  <h1>{movie.title}</h1>
                   <p className="booking-meta">
-                    <span>⏱️ {formatDuration(movie.duration)}</span>
-                    <span>🏷️ {movie.genre || (movie.genres ? movie.genres.map(g => g.name).join(', ') : "Phim chiếu rạp")}</span>
-                    {movie.ageRestriction && <span>🔞 {getAgeRatingLabel(movie.ageRestriction)}</span>}
+                    <span>{formatDuration(movie.duration)}</span>
+                    <span> {movie.genre || uniqueLabels(movie.genres || []).join(' · ') || 'Phim chiếu rạp'}</span>
+                    {movie.ageRestriction && <span> {getAgeRatingLabel(movie.ageRestriction)}</span>}
                   </p>
                 </div>
-                <button className="change-movie-btn" onClick={handleChangeMovie} title="Chọn phim khác">
-                  🔄 Đổi phim khác
-                </button>
               </div>
             </div>
 
-            {/* Quick movie switcher bar in Step 1 */}
-            {step === 1 && availableMovies.length > 1 && (
-              <div className="quick-movie-switch-container">
-                <span className="quick-switch-label">Phim đang chiếu khác:</span>
-                <div className="quick-movie-scroll">
-                  {availableMovies.map(otherMovie => {
-                    const isCurrent = otherMovie.id === movie.id;
-                    return (
-                      <button
-                        key={otherMovie.id}
-                        className={`quick-movie-chip ${isCurrent ? 'active' : ''}`}
-                        onClick={() => handleSelectMovie(otherMovie.id)}
-                        disabled={isCurrent}
-                      >
-                        <img 
-                          src={getPosterUrl(otherMovie.posterUrl || otherMovie.images || otherMovie.image)} 
-                          alt={otherMovie.title}
-                          className="chip-poster" 
-                          onError={(e) => { e.target.src = DEFAULT_POSTER; }}
-                        />
-                        <span className="chip-title">{otherMovie.title}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+            <ol className="cx-booking-progress" aria-label="Các bước đặt vé">
+              {['Suất chiếu', 'Chỗ ngồi', 'Bắp & nước', 'Thanh toán'].map((label, i) => <li key={label} className={step === i + 1 ? 'is-current' : step > i + 1 ? 'is-complete' : ''} aria-current={step === i + 1 ? 'step' : undefined}>
+                <span>{step > i + 1 ? <UiIcon name="check" /> : i + 1}</span><strong>{label}</strong></li>)}
+            </ol>
 
-            {/* Step 1: Chọn Ngày & Rạp & Suất chiếu */}
+            {/* Step 1: Chọn ngày & rạp & Suất chiếu */}
             {step === 1 && (
               <div className="booking-step step-1">
                 <div className="step-header">
-                  <button className="back-btn" onClick={handleChangeMovie}>
-                    ← Chọn phim khác
-                  </button>
-                  <h3>Chọn Ngày & Rạp</h3>
+                  <h3>Chọn ngày & rạp</h3>
                 </div>
-
-                <FilterBar
-                  onFilterChange={handleShowtimeFilterChange}
-                  showDateRange
-                  searchPlaceholder="Tìm nhanh tên rạp..."
-                />
 
                 <div className="date-selector">
                   {dates.map(dateStr => {
@@ -566,7 +442,7 @@ export default function BookingPage() {
                         className={`city-btn ${selectedCity === city ? 'active' : ''}`}
                         onClick={() => setSelectedCity(city)}
                       >
-                        📍 {city}
+                         {city}
                       </button>
                     ))}
                   </div>
@@ -576,17 +452,12 @@ export default function BookingPage() {
 
                 {cinemas.length > 0 && (
                   <div className="cinema-list">
-                    {cinemas
-                      .filter(c =>
-                        !showtimeFilter.search ||
-                        c.cinema.name.toLowerCase().includes(showtimeFilter.search.toLowerCase())
-                      )
-                      .map(c => (
+                    {cinemas.map(c => (
                       <div key={c.cinema.id} className="cinema-item">
                         <h4>{c.cinema.name}</h4>
                         {(c.cinema.address || c.cinema.city || c.cinema.area) && (
                           <p className="cinema-address">
-                            📍 {[c.cinema.address, c.cinema.city || c.cinema.area].filter(Boolean).join(', ')}
+                             {[c.cinema.address, c.cinema.city || c.cinema.area].filter(Boolean).join(', ')}
                           </p>
                         )}
                         <div className="showtime-grid">
@@ -616,7 +487,7 @@ export default function BookingPage() {
               <div className="booking-step step-2">
                 <div className="step-header">
                   <button className="back-btn" onClick={() => setStep(1)}>← Chọn lại suất chiếu</button>
-                  <h3>Chọn Ghế Ngồi</h3>
+                  <h3>Chọn chỗ ngồi</h3>
                 </div>
                 
                 {renderSeatMap()}
@@ -635,7 +506,7 @@ export default function BookingPage() {
                     disabled={selectedSeats.length === 0}
                     onClick={() => setStep(3)}
                   >
-                    Tiếp tục chọn Bắp Nước →
+                    Tiếp tục chọn bắp & nước →
                   </button>
                 </div>
               </div>
@@ -646,7 +517,7 @@ export default function BookingPage() {
               <div className="booking-step step-3">
                 <div className="step-header">
                   <button className="back-btn" onClick={() => setStep(2)}>← Chọn lại ghế</button>
-                  <h3>Chọn Combo Bắp Nước</h3>
+                  <h3>Bắp & nước cho buổi xem</h3>
                 </div>
 
                 <div className="combo-list">
@@ -661,9 +532,9 @@ export default function BookingPage() {
                         <p className="combo-price">{combo.price.toLocaleString('vi-VN')} VNĐ</p>
                       </div>
                       <div className="combo-quantity-controls">
-                        <button onClick={() => handleComboChange(combo.id, -1)}>-</button>
+                        <button aria-label={`Giảm số lượng ${combo.name}`} disabled={!selectedCombos[combo.id]} onClick={() => handleComboChange(combo.id, -1)}>-</button>
                         <span>{selectedCombos[combo.id] || 0}</span>
-                        <button onClick={() => handleComboChange(combo.id, 1)}>+</button>
+                        <button aria-label={`Tăng số lượng ${combo.name}`} disabled={selectedCombos[combo.id] >= 10} onClick={() => handleComboChange(combo.id, 1)}>+</button>
                       </div>
                     </div>
                   ))}
@@ -677,7 +548,7 @@ export default function BookingPage() {
                     className="btn btn-primary next-btn" 
                     onClick={() => setStep(4)}
                   >
-                    Tiến hành Thanh Toán →
+                    Tiếp tục thanh toán →
                   </button>
                 </div>
               </div>
@@ -688,7 +559,7 @@ export default function BookingPage() {
               <div className="booking-step step-4">
                 <div className="step-header">
                   <button className="back-btn" onClick={() => setStep(3)}>← Chọn lại Bắp Nước</button>
-                  <h3>Xác Nhận & Thanh Toán</h3>
+                  <h3>Xác nhận & thanh toán</h3>
                 </div>
 
                 <div className="checkout-card">
@@ -709,20 +580,20 @@ export default function BookingPage() {
                   </div>
 
                   <div className="voucher-section">
-                    <label>Mã Ưu Đãi (Voucher):</label>
+                    <label>Mã Ưu Đãi (Mã giảm giá):</label>
                     <div className="voucher-input-group">
                       <input 
                         type="text" 
                         value={voucherCode} 
                         onChange={e => setVoucherCode(e.target.value)} 
-                        placeholder="Nhập mã voucher (nếu có)"
+                        placeholder="Nhập mã giảm giá (nếu có)"
                       />
                     </div>
                     <small className="text-muted">Tổng tiền thực tế sẽ được áp dụng trực tiếp qua cổng thanh toán VNPay.</small>
                     
                     {applicableVouchers.length > 0 && (
                       <div className="voucher-suggestions">
-                        <p className="voucher-suggestions-title">Voucher khả dụng cho đơn hàng này:</p>
+                        <p className="voucher-suggestions-title">Mã giảm giá khả dụng cho đơn hàng này:</p>
                         <div className="voucher-list">
                           {applicableVouchers.map(v => (
                             <div key={v.id} className="voucher-suggestion-item">

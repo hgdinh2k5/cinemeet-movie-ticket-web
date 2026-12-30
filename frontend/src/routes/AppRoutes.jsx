@@ -3,6 +3,8 @@ import { Routes, Route } from "react-router-dom";
 
 import HomePage from "../pages/HomePage/HomePage";
 import ProtectedRoute from "./ProtectedRoute";
+const InformationPage = lazy(() => import("../pages/InformationPage/InformationPage"));
+const PreferencePage = lazy(() => import("../pages/PreferencePage/PreferencePage"));
 
 const MovieDetailPage = lazy(
   () => import("../pages/MovieDetailPage/MovieDetailPage")
@@ -42,7 +44,7 @@ const RoomManagementPage = lazy(
   () => import("../pages/Admin/RoomManagement/RoomManagementPage")
 );
 const ShowtimeManagementPage = lazy(
-  () => import("../pages/Admin/ShowtimeManagement/ShowtimeManagementPage")
+  () => import("../pages/Admin/ShowTimeManagement/ShowtimeManagementPage")
 );
 const UserManagementPage = lazy(
   () => import("../pages/Admin/CustomerManagement/CustomerManagementPage")
@@ -71,11 +73,14 @@ export default function AppRoutes() {
     <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route path="/" element={<HomePage />} />
+        <Route path="/info/:slug" element={<InformationPage />} />
         <Route path="/movies" element={<MovieSearchPage />} />
         <Route path="/movies/:id" element={<MovieDetailPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/account" element={<ProfilePage />} />
+        <Route path="/preferences/onboarding" element={<ProtectedRoute><PreferencePage /></ProtectedRoute>} />
+        <Route path="/account/preferences" element={<ProtectedRoute><PreferencePage edit /></ProtectedRoute>} />
         <Route path="/bookings" element={<BookingPage />} />
         <Route path="/booking" element={<BookingPage />} />
         <Route path="/booking/:movieId" element={<BookingPage />} />
@@ -111,7 +116,14 @@ export default function AppRoutes() {
           }
         />
 
-        <Route path="/admin" element={<AdminLayout />}>
+        <Route
+          path="/admin"
+          element={
+            <ProtectedRoute requiredRole="ADMIN">
+              <AdminLayout />
+            </ProtectedRoute>
+          }
+        >
           <Route index element={<DashboardPage />} />
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="bookings" element={<BookingManagementPage />} />
@@ -124,7 +136,6 @@ export default function AppRoutes() {
           <Route path="users" element={<UserManagementPage />} />
           <Route path="cinemeet-reports" element={<CineMeetReportManagementPage />} />
           <Route path="combos" element={<ComboManagementPage />} />
-          <Route path="support" element={<SupportPage />} />
         </Route>
       </Routes>
     </Suspense>

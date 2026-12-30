@@ -1,0 +1,37 @@
+.cx-info-back { display: inline-flex; align-items: center; gap: 7px; margin-bottom: 26px; color: #b39bc0; font-size: 13px; text-decoration: none; }
+.cx-info-back .cx-icon { width: 14px; height: 14px; }
+.cx-info-heading { max-width: 830px; padding-bottom: 35px; }
+.cx-info-heading .cx-eyebrow { text-transform: uppercase; }
+.cx-info-heading h1 { margin: 17px 0; color: #eee2f1; font-size: clamp(31px, 4vw, 46px); line-height: 1.22; letter-spacing: -.045em; font-weight: 650; }
+.cx-info-heading > p { max-width: 680px; margin: 0; color: #b8a5c3; font-size: 16px; line-height: 1.9; }
+.cx-info-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 35px; border-top: 1px solid var(--cx-border); padding-top: 30px; }
+.cx-info-layout > aside { align-self: start; position: sticky; top: 110px; }
+.cx-info-layout nav { display: flex; flex-direction: column; gap: 5px; padding: 17px 12px; border: 1px solid var(--cx-border); border-radius: 15px; background: var(--cx-surface); }
+.cx-info-layout nav > span { display: block; padding: 8px 11px 14px; color: #a589b1; font-size: 10px; font-weight: 600; letter-spacing: .1em; }
+.cx-info-layout nav a { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px; border: 1px solid transparent; border-radius: 9px; color: #b5a0c0; text-decoration: none; font-size: 13px; }
+.cx-info-layout nav a.is-active { border-color: #ad668c25; background: #652d4325; color: #e8bad0; }
+.cx-info-layout nav a:hover { background: #ffffff05; color: #e3c7e9; }
+.cx-info-layout nav .cx-icon { width: 14px; height: 14px; color: #80658f; }
+.cx-info-help { padding: 22px 14px; margin-top: 15px; }
+.cx-info-help > .cx-icon { color: #c68cae; width: 24px; height: 24px; }
+.cx-info-help h2 { margin: 13px 0 9px; font-size: 16px; font-weight: 600; }
+.cx-info-help p { color: #a38eaf; font-size: 13px; line-height: 1.9; }
+.cx-info-help a { display: inline-flex; align-items: center; gap: 8px; color: #c894af; text-decoration: none; font-size: 13px; }
+.cx-info-help a .cx-icon { width: 15px; height: 15px; }
+.cx-info-article { padding: 32px; border: 1px solid var(--cx-border); border-radius: 18px; background: var(--cx-surface); }
+.cx-info-article > section { padding-bottom: 24px; margin-bottom: 25px; border-bottom: 1px solid #ffffff0a; }
+.cx-info-article h2 { margin: 0 0 14px; color: #e1cce9; font-size: 21px; font-weight: 600; line-height: 1.5; letter-spacing: -.02em; }
+.cx-info-article section p { margin: 10px 0 0; color: #b7a4c2; font-size: 15px; line-height: 1.95; }
+.cx-info-article .cx-info-sample { margin: 0 0 28px; padding: 12px 15px; border: 1px solid #b77f9430; border-radius: 9px; background: #5c324020; color: #c2a2b5; font-size: 12px; line-height: 1.8; }
+.cx-info-faq details { border-bottom: 1px solid #ffffff0c; padding-block: 20px; }
+.cx-info-faq details:first-child { padding-top: 0; }
+.cx-info-faq summary { display: flex; align-items: center; justify-content: space-between; gap: 20px; color: #dfc8e8; font-size: 16px; font-weight: 500; line-height: 1.6; list-style: none; cursor: pointer; }
+.cx-info-faq summary::-webkit-details-marker { display: none; }
+.cx-info-faq summary .cx-icon { width: 16px; height: 16px; transition: transform .15s; }
+.cx-info-faq details[open] summary .cx-icon { transform: rotate(90deg); }
+.cx-info-faq p { margin: 13px 30px 0 0; color: #b4a0c0; font-size: 15px; line-height: 1.95; }
+.cx-info-action { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 20px; padding-top: 8px; }
+.cx-info-faq + .cx-info-action { padding-top: 28px; }
+.cx-info-action p { margin: 8px 0 0; color: #a68fb3; font-size: 13px; line-height: 1.8; }
+@media (max-width: 900px) { .cx-info-layout { grid-template-columns: 215px minmax(0, 1fr); gap: 22px; } .cx-info-article { padding: 25px; } }
+@media (max-width: 700px) { .cx-info-layout { grid-template-columns: 1fr; } .cx-info-layout > aside { position: static; } .cx-info-layout nav { flex-direction: row; overflow-x: auto; padding: 8px; gap: 4px; } .cx-info-layout nav a { flex: 0 0 auto; white-space: nowrap; font-size: 12px; padding: 10px; } .cx-info-layout nav > span, .cx-info-help, .cx-info-layout nav .cx-icon { display: none; } .cx-info-article { padding: 22px; } .cx-info-article h2 { font-size: 19px; } .cx-info-heading { padding-bottom: 25px; } .cx-info-heading > p { font-size: 15px; } }

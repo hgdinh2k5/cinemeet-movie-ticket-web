@@ -1,3 +1,5 @@
+import { displayStatus } from "../../../utils/displayLabels.js";
+import { confirmAction } from "../../../utils/feedback.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getAdminCinemas } from "../../../services/cinemaAdminService";
 import {
@@ -24,7 +26,7 @@ const STATUS_OPTIONS = [
 
 const SEAT_TYPE_LABELS = {
   STANDARD: "Ghế Thường",
-  VIP: "Ghế VIP",
+  VIP: "Ghế cao cấp",
   COUPLE: "Ghế Đôi",
   AISLE: "Lối đi",
 };
@@ -32,7 +34,7 @@ const SEAT_TYPE_LABELS = {
 const LAYOUT_PRESETS = [
   {
     key: "STANDARD_8X10",
-    label: "Standard 8×10",
+    label: "Tiêu chuẩn 8×10",
     description: "8 hàng × 10 cột · 1 lối đi giữa",
     rows: 8,
     cols: 10,
@@ -46,7 +48,7 @@ const LAYOUT_PRESETS = [
   },
   {
     key: "VIP_10X12",
-    label: "VIP 10×12",
+    label: "Cao cấp 10×12",
     description: "10 hàng × 12 cột · 2 lối đi",
     rows: 10,
     cols: 12,
@@ -157,29 +159,7 @@ export default function RoomManagementPage() {
     setTimeout(() => setToast(null), 3000);
   }, []);
 
-  const fetchCinemas = useCallback(async () => {
-    try {
-      const response = await getAdminCinemas();
-      const cinemaList = response.data || [];
-      setCinemas(cinemaList);
-
-      if (cinemaList.length > 0) {
-        setForm((current) =>
-          current.cinemaId
-            ? current
-            : {
-                ...current,
-                cinemaId: cinemaList[0].id,
-              }
-        );
-      }
-    } catch (err) {
-      console.error("Không thể tải danh sách rạp:", err);
-      showToast("Không thể tải danh sách rạp", "error");
-    }
-  }, [showToast]);
-
-  const fetchRooms = useCallback(async () => {
+  const loadRooms = useCallback(async () => {
     try {
       setLoading(true);
       const params =
@@ -202,22 +182,66 @@ export default function RoomManagementPage() {
   }, [selectedCinemaId, showToast]);
 
   useEffect(() => {
-    fetchCinemas();
-  }, [fetchCinemas]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await getAdminCinemas();
+        if (cancelled) return;
+        const cinemaList = response.data || [];
+        setCinemas(cinemaList);
+
+        if (cinemaList.length > 0) {
+          setForm((current) =>
+            current.cinemaId
+              ? current
+              : {
+                  ...current,
+                  cinemaId: cinemaList[0].id,
+                }
+          );
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error("Không thể tải danh sách rạp:", err);
+          showToast("Không thể tải danh sách rạp", "error");
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [showToast]);
 
   useEffect(() => {
-    fetchRooms();
-  }, [fetchRooms]);
-
-  useEffect(() => {
-    if (editingRoom) return;
-    if (selectedCinemaId !== "ALL") {
-      setForm((current) => ({
-        ...current,
-        cinemaId: selectedCinemaId,
-      }));
-    }
-  }, [editingRoom, selectedCinemaId]);
+    let cancelled = false;
+    (async () => {
+      try {
+        setLoading(true);
+        const params =
+          selectedCinemaId === "ALL" ? {} : { cinemaId: selectedCinemaId };
+        const response = await getAdminRooms(params);
+        if (cancelled) return;
+        const roomList = response.data || [];
+        setRooms(roomList);
+        setSelectedRoom((current) => {
+          if (current && roomList.some((room) => room.id === current.id)) {
+            return roomList.find((room) => room.id === current.id);
+          }
+          return roomList[0] || null;
+        });
+      } catch (err) {
+        if (!cancelled) {
+          console.error("Không thể tải danh sách phòng chiếu:", err);
+          showToast("Không thể tải danh sách phòng chiếu", "error");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedCinemaId, showToast]);
 
   const filteredRooms = useMemo(() => {
     const keyword = search.trim().toLowerCase();
@@ -323,7 +347,7 @@ export default function RoomManagementPage() {
       }
 
       handleReset();
-      fetchRooms();
+      loadRooms();
     } catch (err) {
       showToast(getApiErrorMessage(err, "Không thể lưu phòng chiếu"), "error");
     } finally {
@@ -345,17 +369,18 @@ export default function RoomManagementPage() {
   };
 
   const handleDelete = async (room) => {
-    const message = room.hasShowtimes
-      ? "Phòng này đã có lịch chiếu nên không thể xóa."
-      : `Bạn có chắc muốn xóa phòng ${room.roomCode}?`;
+    if (room.hasShowtimes) {
+      showToast("Phòng này đã có lịch chiếu nên không thể xóa.", "error");
+      return;
+    }
 
-    if (!window.confirm(message)) return;
+    if (!await confirmAction(`Bạn có chắc muốn xóa phòng ${room.roomCode}?`)) return;
 
     try {
       await deleteAdminRoom(room.id);
       showToast("Xóa phòng chiếu thành công");
       if (editingRoom?.id === room.id) handleReset();
-      fetchRooms();
+      loadRooms();
     } catch (err) {
       showToast(getApiErrorMessage(err, "Không thể xóa phòng chiếu"), "error");
     }
@@ -425,7 +450,13 @@ export default function RoomManagementPage() {
         <select
           className="room-filter-select"
           value={selectedCinemaId}
-          onChange={(event) => setSelectedCinemaId(event.target.value)}
+          onChange={(event) => {
+            const nextCinemaId = event.target.value;
+            setSelectedCinemaId(nextCinemaId);
+            if (!editingRoom && nextCinemaId !== "ALL") {
+              setForm((current) => ({ ...current, cinemaId: nextCinemaId }));
+            }
+          }}
         >
           <option value="ALL">Tất cả rạp</option>
           {cinemas.map((cinema) => (
@@ -436,7 +467,7 @@ export default function RoomManagementPage() {
         </select>
 
         <div className="room-search">
-          <span className="room-search-icon">🔍</span>
+          
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
@@ -492,7 +523,7 @@ export default function RoomManagementPage() {
                       <td>{room.seatCount}</td>
                       <td>
                         <span className={`room-status ${room.status?.toLowerCase()}`}>
-                          {ROOM_STATUS_LABELS[room.status] || room.status}
+                          {ROOM_STATUS_LABELS[room.status] || displayStatus(room.status)}
                         </span>
                       </td>
                       <td>
@@ -510,6 +541,12 @@ export default function RoomManagementPage() {
                           <button
                             type="button"
                             className="btn-room-action delete"
+                            disabled={room.hasShowtimes}
+                            title={
+                              room.hasShowtimes
+                                ? "Phòng đã có lịch chiếu nên không thể xóa"
+                                : "Xóa phòng"
+                            }
                             onClick={(event) => {
                               event.stopPropagation();
                               handleDelete(room);
@@ -540,7 +577,7 @@ export default function RoomManagementPage() {
               <>
                 <div className="layout-stats-bar">
                   <span>Thường: <strong>{selectedSeatStats.STANDARD}</strong></span>
-                  <span>VIP: <strong>{selectedSeatStats.VIP}</strong></span>
+                  <span>Cao cấp: <strong>{selectedSeatStats.VIP}</strong></span>
                   <span>Ghế đôi: <strong>{selectedSeatStats.COUPLE}</strong></span>
                   <span>Lối đi: <strong>{selectedSeatStats.AISLE}</strong></span>
                 </div>
@@ -602,7 +639,7 @@ export default function RoomManagementPage() {
 
               {layoutLocked && (
                 <div className="room-form-note">
-                  Phòng đã có suất chiếu tương lai, chỉ có thể sửa tên và trạng thái.
+                  Phòng đã có lịch chiếu, chỉ có thể sửa tên và trạng thái.
                 </div>
               )}
 
@@ -695,7 +732,7 @@ export default function RoomManagementPage() {
                 <div className="layout-stats-bar">
                   <span>Tổng ghế: <strong>{previewStats.total}</strong></span>
                   <span>Thường: <strong>{previewStats.STANDARD}</strong></span>
-                  <span>VIP: <strong>{previewStats.VIP}</strong></span>
+                  <span>Cao cấp: <strong>{previewStats.VIP}</strong></span>
                   <span>Ghế đôi: <strong>{previewStats.COUPLE}</strong></span>
                   <span>Lối đi: <strong>{previewStats.AISLE}</strong></span>
                 </div>

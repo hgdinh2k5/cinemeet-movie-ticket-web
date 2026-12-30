@@ -1,3 +1,4 @@
+import { displayStatus } from "../../../utils/displayLabels.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   getCineMeetReports,
@@ -18,7 +19,7 @@ const STATUS_META = {
 const REASON_LABELS = {
   HARASSMENT: "Quấy rối hoặc bắt nạt",
   INAPPROPRIATE_CONTENT: "Nội dung không phù hợp",
-  SPAM: "Spam hoặc làm phiền",
+  SPAM: "Tin nhắn rác hoặc làm phiền",
   FAKE_PROFILE: "Hồ sơ giả mạo",
   SCAM: "Lừa đảo",
   HATE_SPEECH: "Ngôn từ thù ghét",
@@ -32,7 +33,7 @@ const formatDateTime = (value) => value
   : "—";
 
 function StatusBadge({ status, testId }) {
-  const meta = STATUS_META[status] || { label: status, icon: "●" };
+  const meta = STATUS_META[status] || { label: displayStatus(status), icon: "●" };
   return <span data-testid={testId} className={`cmr-status cmr-status--${status?.toLowerCase()}`}>{meta.icon} {meta.label}</span>;
 }
 
@@ -146,11 +147,11 @@ export default function CineMeetReportManagementPage() {
 
       <header className="cmr-header">
         <div>
-          <p className="cmr-kicker">CineMeet Safety Center</p>
+          <p className="cmr-kicker">Trung tâm an toàn CineMeet</p>
           <h1>Quản lý báo cáo</h1>
           <p>Tiếp nhận, xác minh và xử lý các báo cáo từ cộng đồng CineMeet.</p>
         </div>
-        <button type="button" className="cmr-refresh" onClick={loadReports} disabled={loading}>↻ Làm mới</button>
+        <button type="button" className="cmr-refresh" onClick={loadReports} disabled={loading}>Làm mới</button>
       </header>
 
       <section className="cmr-stats" aria-label="Tổng quan báo cáo">
@@ -179,7 +180,7 @@ export default function CineMeetReportManagementPage() {
           {loading ? (
             <div className="cmr-empty"><span className="cmr-spinner" /><p>Đang tải dữ liệu báo cáo...</p></div>
           ) : filteredReports.length === 0 ? (
-            <div className="cmr-empty"><span className="cmr-empty-icon">◎</span><h3>Không có dữ liệu báo cáo</h3><p>Chưa có báo cáo phù hợp với bộ lọc hiện tại.</p></div>
+            <div className="cmr-empty"><h3>Không có dữ liệu báo cáo</h3><p>Chưa có báo cáo phù hợp với bộ lọc hiện tại.</p></div>
           ) : (
             <div className="cmr-table-wrap">
               <table className="cmr-table">
@@ -243,7 +244,7 @@ export default function CineMeetReportManagementPage() {
                 {selected.targetType === "MESSAGE" ? (
                   <section className="cmr-detail-section">
                     <h3>Nội dung bị báo cáo</h3>
-                    <div className="cmr-message-evidence"><span>Tin nhắn #{selected.messageId} · Match #{selected.matchId}</span><p>“{selected.messageContent}”</p><small>{formatDateTime(selected.messageSentAt)}</small></div>
+                    <div className="cmr-message-evidence"><span>Tin nhắn #{selected.messageId} · Kết nối #{selected.matchId}</span><p>“{selected.messageContent}”</p><small>{formatDateTime(selected.messageSentAt)}</small></div>
                     {selected.evidenceMessages?.length > 0 ? (
                       <div className="cmr-context-evidence">
                         <h4>Ngữ cảnh cuộc trò chuyện</h4>

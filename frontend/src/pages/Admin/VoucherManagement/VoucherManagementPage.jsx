@@ -1,3 +1,5 @@
+import { displayStatus } from "../../../utils/displayLabels.js";
+import { confirmAction } from "../../../utils/feedback.js";
 import { useState, useEffect, useCallback } from "react";
 import {
   getAllVouchers,
@@ -6,6 +8,7 @@ import {
   deleteVoucher,
 } from "../../../services/voucherService";
 import VoucherFormModal from "../../../components/voucher/VoucherFormModal";
+import { getApiErrorMessage } from "../../../utils/apiError";
 import "./VoucherManagementPage.css";
 
 // ============================================
@@ -56,38 +59,55 @@ export default function VoucherManagementPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingVoucher, setEditingVoucher] = useState(null);
 
+  // ---- Toast ----
+  const showToast = useCallback((message, type = "success") => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3000);
+  }, []);
+
   // ---- Fetch vouchers ----
   const fetchVouchers = useCallback(async () => {
     try {
       setLoading(true);
       const res = await getAllVouchers();
-      setVouchers(res.data);
+      setVouchers(res.data || []);
     } catch (err) {
       console.error("Lỗi tải danh sách voucher:", err);
-      showToast("Không thể tải danh sách voucher", "error");
+      showToast(getApiErrorMessage(err, "Không thể tải danh sách mã giảm giá"), "error");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [showToast]);
 
   useEffect(() => {
-    fetchVouchers();
-  }, [fetchVouchers]);
-
-  // ---- Toast ----
-  const showToast = (message, type = "success") => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
-  };
+    let cancelled = false;
+    (async () => {
+      try {
+        setLoading(true);
+        const res = await getAllVouchers();
+        if (!cancelled) setVouchers(res.data || []);
+      } catch (err) {
+        if (!cancelled) {
+          console.error("Lỗi tải danh sách voucher:", err);
+          showToast(getApiErrorMessage(err, "Không thể tải danh sách mã giảm giá"), "error");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [showToast]);
 
   // ---- Actions ----
   const handleActivate = async (id) => {
     try {
       await activateVoucher(id);
-      showToast("Kích hoạt voucher thành công!");
+      showToast("Kích hoạt mã giảm giá thành công!");
       fetchVouchers();
     } catch (err) {
-      showToast("Lỗi khi kích hoạt voucher", "error");
+      showToast(getApiErrorMessage(err, "Lỗi khi kích hoạt mã giảm giá"), "error");
     }
   };
 
@@ -101,20 +121,20 @@ export default function VoucherManagementPage() {
             : voucher
         )
       );
-      showToast("Tạm ngưng voucher thành công!");
+      showToast("Tạm ngưng mã giảm giá thành công!");
     } catch (err) {
-      showToast("Lỗi khi tạm ngưng voucher", "error");
+      showToast(getApiErrorMessage(err, "Lỗi khi tạm ngưng mã giảm giá"), "error");
     }
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm("Bạn chắc chắn muốn xoá voucher này?")) return;
+    if (!await confirmAction("Bạn chắc chắn muốn xoá mã giảm giá này?")) return;
     try {
       await deleteVoucher(id);
-      showToast("Xoá voucher thành công!");
+      showToast("Xoá mã giảm giá thành công!");
       fetchVouchers();
     } catch (err) {
-      showToast("Lỗi khi xoá voucher", "error");
+      showToast(getApiErrorMessage(err, "Lỗi khi xoá mã giảm giá"), "error");
     }
   };
 
@@ -165,22 +185,22 @@ export default function VoucherManagementPage() {
       {/* Header */}
       <div className="voucher-page-header">
         <h1 className="voucher-page-title">
-          <span className="voucher-page-title-icon">🎫</span>
+          
           Quản lý Khuyến mãi
-          <span className="voucher-count-badge">{vouchers.length} voucher</span>
+          <span className="voucher-count-badge">{vouchers.length} mã giảm giá</span>
         </h1>
         <button className="btn-create-voucher" onClick={handleCreate}>
-          <span>＋</span> Tạo Voucher
+          Tạo Mã giảm giá
         </button>
       </div>
 
       {/* Toolbar */}
       <div className="voucher-toolbar">
         <div className="voucher-search">
-          <span className="voucher-search-icon">🔍</span>
+          
           <input
             type="text"
-            placeholder="Tìm theo tên hoặc mã voucher..."
+            placeholder="Tìm theo tên hoặc mã mã giảm giá..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -191,9 +211,9 @@ export default function VoucherManagementPage() {
           onChange={(e) => setStatusFilter(e.target.value)}
         >
           <option value="ALL">Tất cả trạng thái</option>
-          <option value="ACTIVE">🟢 Đang hoạt động</option>
-          <option value="SUSPENDED">🔴 Đã khóa</option>
-          <option value="EXPIRED">⚫ Hết hạn</option>
+          <option value="ACTIVE"> Đang hoạt động</option>
+          <option value="SUSPENDED"> Đã khóa</option>
+          <option value="EXPIRED"> Hết hạn</option>
         </select>
       </div>
 
@@ -205,12 +225,12 @@ export default function VoucherManagementPage() {
         </div>
       ) : filteredVouchers.length === 0 ? (
         <div className="voucher-empty">
-          <div className="voucher-empty-icon">🎫</div>
-          <h3>Chưa có voucher nào</h3>
+          
+          <h3>Chưa có mã giảm giá nào</h3>
           <p>
             {search || statusFilter !== "ALL"
-              ? "Không tìm thấy voucher phù hợp với bộ lọc."
-              : 'Nhấn "Tạo Voucher" để bắt đầu.'}
+              ? "Không tìm thấy mã giảm giá phù hợp với bộ lọc."
+              : "Nhấn \"Tạo Mã giảm giá\" để bắt đầu."}
           </p>
         </div>
       ) : (
@@ -270,7 +290,7 @@ export default function VoucherManagementPage() {
                         voucher.status?.toLowerCase() || ""
                       }`}
                     >
-                      {STATUS_LABELS[voucher.status] || voucher.status}
+                      {STATUS_LABELS[voucher.status] || displayStatus(voucher.status)}
                     </span>
                   </td>
 
@@ -317,7 +337,7 @@ export default function VoucherManagementPage() {
                           onClick={() => handleEdit(voucher)}
                           title="Chỉnh sửa"
                         >
-                          ✏️ Sửa
+                           Sửa
                         </button>
                       )}
 
@@ -329,7 +349,7 @@ export default function VoucherManagementPage() {
                           onClick={() => handleActivate(voucher.id)}
                           title="Kích hoạt"
                         >
-                          ▶ Kích hoạt
+                          Kích hoạt
                         </button>
                       )}
 
@@ -340,7 +360,7 @@ export default function VoucherManagementPage() {
                           onClick={() => handleSuspend(voucher.id)}
                           title="Khóa hoạt động"
                         >
-                          ⏸ Ngưng
+                          Ngưng
                         </button>
                       )}
 
@@ -352,7 +372,7 @@ export default function VoucherManagementPage() {
                           onClick={() => handleDelete(voucher.id)}
                           title="Xoá"
                         >
-                          🗑️
+                          Xoá
                         </button>
                       )}
                     </div>
@@ -367,6 +387,7 @@ export default function VoucherManagementPage() {
       {/* Modal */}
       {modalOpen && (
         <VoucherFormModal
+          key={editingVoucher?.id || "new"}
           voucher={editingVoucher}
           onClose={handleModalClose}
           onSuccess={handleModalSuccess}

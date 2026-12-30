@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { displayStatus } from "../../utils/displayLabels.js";
+import { confirmAction } from "../../utils/feedback.js";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   createAdminCinema,
   deleteAdminCinema,
@@ -39,26 +41,30 @@ export default function AdminCinemaPage() {
   const [toast, setToast] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
 
-  useEffect(() => {
-    fetchCinemas();
-  }, []);
-
-  const showToast = (message, type = "success") => {
+  const showToast = useCallback((message, type = "success") => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
-  };
+  }, []);
 
-  const fetchCinemas = async () => {
-    try {
-      setLoading(true);
-      const response = await getAdminCinemas();
-      setCinemas(response.data || []);
-    } catch (err) {
-      showToast(getApiErrorMessage(err, "Không thể tải danh sách rạp chiếu"), "error");
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        setLoading(true);
+        const response = await getAdminCinemas();
+        if (!cancelled) setCinemas(response.data || []);
+      } catch (err) {
+        if (!cancelled) {
+          showToast(getApiErrorMessage(err, "Không thể tải danh sách rạp chiếu"), "error");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [showToast]);
 
   const filteredCinemas = useMemo(() => {
     const keyword = query.trim().toLowerCase();
@@ -130,7 +136,7 @@ export default function AdminCinemaPage() {
   };
 
   const handleDelete = async (cinema) => {
-    if (!window.confirm(`Bạn có chắc muốn xóa rạp "${cinema.name}"?`)) return;
+    if (!await confirmAction(`Bạn có chắc muốn xóa rạp "${cinema.name}"?`)) return;
 
     try {
       await deleteAdminCinema(cinema.id);
@@ -165,12 +171,12 @@ export default function AdminCinemaPage() {
 
       <div className="cinema-page-header">
         <h1 className="cinema-page-title">
-          <span className="cinema-page-title-icon">🏢</span>
+          
           Quản lý Rạp chiếu
           <span className="cinema-count-badge">{cinemas.length} rạp</span>
         </h1>
         <button className="btn-create-cinema" onClick={handleCreate}>
-          <span>＋</span> Thêm rạp
+          Thêm rạp
         </button>
       </div>
 
@@ -195,7 +201,7 @@ export default function AdminCinemaPage() {
 
       <div className="cinema-toolbar">
         <div className="cinema-search">
-          <span className="cinema-search-icon">🔍</span>
+          
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -225,7 +231,7 @@ export default function AdminCinemaPage() {
           </div>
         ) : filteredCinemas.length === 0 ? (
           <div className="cinema-empty">
-            <div className="cinema-empty-icon">🏢</div>
+            
             <h3>Chưa có rạp chiếu</h3>
             <p>Thêm rạp mới hoặc thay đổi bộ lọc để xem dữ liệu.</p>
           </div>
@@ -252,7 +258,7 @@ export default function AdminCinemaPage() {
                     <td>{cinema.address}</td>
                     <td>
                       <span className={`cinema-status ${cinema.status?.toLowerCase()}`}>
-                        {STATUS_LABELS[cinema.status] || cinema.status}
+                        {STATUS_LABELS[cinema.status] || displayStatus(cinema.status)}
                       </span>
                     </td>
                     <td>

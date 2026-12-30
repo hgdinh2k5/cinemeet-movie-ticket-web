@@ -81,18 +81,18 @@ export default function StaffComboPage() {
         {/* Page Title & Search Header */}
         <div className="staff-combo-header">
           <div className="staff-badge">
-            <span>🛡️ STAFF PORTAL</span>
+            <span> KHU VỰC NHÂN VIÊN</span>
           </div>
-          <h1>5.1. Xác Nhận Khách Nhận Combo</h1>
-          <p>Tra cứu combo theo mã Booking hoặc mã Vé để giao cho khách hàng tại rạp</p>
+          <h1>5.1. Xác Nhận Khách Nhận Đồ ăn kèm</h1>
+          <p>Tra cứu đồ ăn kèm theo mã đặt vé hoặc mã Vé để giao cho khách hàng tại rạp</p>
 
           <form className="staff-search-box" onSubmit={handleSearch}>
             <div className="search-input-wrapper">
-              <span className="search-icon">🔍</span>
+              
               <input
                 type="text"
                 className="search-input"
-                placeholder="Nhập mã Booking (VD: 1001) hoặc Mã vé..."
+                placeholder="Nhập mã đặt vé (VD: 1001) hoặc Mã vé..."
                 value={bookingCodeInput}
                 onChange={(e) => setBookingCodeInput(e.target.value)}
               />
@@ -119,14 +119,14 @@ export default function StaffComboPage() {
         {/* Notifications */}
         {errorMsg && (
           <div className="staff-alert error">
-            <span className="alert-icon">⚠️</span>
+            
             <span>{errorMsg}</span>
           </div>
         )}
 
         {successMsg && (
           <div className="staff-alert success">
-            <span className="alert-icon">✅</span>
+            
             <span>{successMsg}</span>
           </div>
         )}
@@ -147,23 +147,23 @@ export default function StaffComboPage() {
 
             <div className="order-details-grid">
               <div className="detail-item">
-                <span className="detail-label">👤 Khách hàng</span>
+                <span className="detail-label"> Khách hàng</span>
                 <span className="detail-value">{order.customerName}</span>
               </div>
               <div className="detail-item">
-                <span className="detail-label">📞 Điện thoại</span>
+                <span className="detail-label"> Điện thoại</span>
                 <span className="detail-value">{order.customerPhone}</span>
               </div>
               <div className="detail-item">
-                <span className="detail-label">🏢 Rạp chiếu</span>
+                <span className="detail-label"> Rạp chiếu</span>
                 <span className="detail-value">{order.cinemaName} ({order.roomName})</span>
               </div>
               <div className="detail-item">
-                <span className="detail-label">🕒 Suất chiếu</span>
+                <span className="detail-label"> Suất chiếu</span>
                 <span className="detail-value">{formatDateTime(order.showtimeStart)}</span>
               </div>
               <div className="detail-item full-width">
-                <span className="detail-label">💺 Ghế ngồi</span>
+                <span className="detail-label"> Ghế ngồi</span>
                 <div className="seat-tags">
                   {order.seatLabels && order.seatLabels.length > 0 ? (
                     order.seatLabels.map((s) => (
@@ -178,11 +178,11 @@ export default function StaffComboPage() {
 
             {/* Combo Items Section */}
             <div className="combos-section">
-              <h3>🍿 Danh Sách Combo Cần Giao</h3>
+              <h3> Danh Sách Đồ ăn kèm Cần Giao</h3>
 
               {(!order.combos || order.combos.length === 0) ? (
                 <div className="no-combos">
-                  <span>ℹ️ Booking này không mua kèm Combo nào.</span>
+                  <span>Đơn đặt vé này không mua kèm đồ ăn.</span>
                 </div>
               ) : (
                 <div className="combos-list">
@@ -192,7 +192,7 @@ export default function StaffComboPage() {
                         {c.imageUrl ? (
                           <img src={c.imageUrl} alt={c.comboName} />
                         ) : (
-                          <span className="combo-placeholder-icon">🍿</span>
+                          null
                         )}
                       </div>
 
@@ -206,7 +206,7 @@ export default function StaffComboPage() {
 
                         {c.fulfillmentStatus === "RECEIVED" && (
                           <div className="fulfillment-audit-info">
-                            <span>✅ Đã giao vào {formatDateTime(c.receivedAt)}</span>
+                            <span>Đã giao vào {formatDateTime(c.receivedAt)}</span>
                             {c.confirmedByStaffName && (
                               <span className="staff-name-audit"> (Nhân viên: {c.confirmedByStaffName})</span>
                             )}
@@ -221,14 +221,14 @@ export default function StaffComboPage() {
                             onClick={() => handleConfirmReceive(c.id)}
                             disabled={confirmingId === c.id}
                           >
-                            {confirmingId === c.id ? "Đang xử lý..." : "🍿 Xác nhận đã giao"}
+                            {confirmingId === c.id ? "Đang xử lý..." : " Xác nhận đã giao"}
                           </button>
                         ) : c.fulfillmentStatus === "RECEIVED" ? (
-                          <span className="badge-received">🟢 ĐÃ GIAO</span>
+                          <span className="badge-received"> ĐÃ GIAO</span>
                         ) : c.fulfillmentStatus === "CANCELLED" ? (
-                          <span className="badge-cancelled">🔴 ĐÃ HỦY</span>
+                          <span className="badge-cancelled"> ĐÃ HỦY</span>
                         ) : (
-                          <span className="badge-unpaid">⚪ CHƯA THANH TOÁN</span>
+                          <span className="badge-unpaid"> CHƯA THANH TOÁN</span>
                         )}
                       </div>
                     </div>

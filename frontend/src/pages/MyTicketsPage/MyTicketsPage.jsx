@@ -2,142 +2,52 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import Header from "../../components/layout/Header";
 import Footer from "../../components/layout/Footer";
+import UiIcon from "../../components/common/UiIcon";
 import TicketCard from "../../components/ticket/TicketCard";
 import { getMyBookings } from "../../services/bookingUserService";
 import "./MyTicketsPage.css";
 
-// ============================================
-// Helpers
-// ============================================
-
-/**
- * Parse a "dd/mm/yyyy" date string to a Date object
- */
-function parseDateStr(dateStr) {
-  if (!dateStr) return new Date(0);
-  const parts = dateStr.split("/");
-  if (parts.length === 3) {
-    return new Date(parts[2], parts[1] - 1, parts[0]);
-  }
-  return new Date(dateStr);
+function showTimestamp(booking) {
+  const parts = String(booking.showDate || "").split("/");
+  const time = String(booking.showtime || "").match(/(\d{1,2}):(\d{2})/);
+  const date = parts.length === 3 ? new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]), Number(time?.[1] || 0), Number(time?.[2] || 0)) : new Date(booking.showDate);
+  return date.getTime();
 }
-
-const TABS = [
-  { key: "ALL", label: "Tất cả" },
-  { key: "UPCOMING", label: "Sắp chiếu" },
-  { key: "WATCHED", label: "Đã xem" },
-];
-
-// ============================================
-// Component
-// ============================================
+const isWatched = (booking, now) => booking.status === "USED" || showTimestamp(booking) < now;
+const TABS = [{ key: "ALL", label: "Tất cả vé" }, { key: "UPCOMING", label: "Sắp tới" }, { key: "WATCHED", label: "Đã xem" }];
 
 export default function MyTicketsPage() {
   const [bookings, setBookings] = useState([]);
   const [activeTab, setActiveTab] = useState("ALL");
   const [loading, setLoading] = useState(true);
-
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
-    const fetchBookings = async () => {
-      try {
-        setLoading(true);
-        const res = await getMyBookings();
-        // Chỉ lấy những vé đã thanh toán thành công
-        const successfulBookings = res.data.filter(b => b.status === "CONFIRMED" || b.status === "USED");
-        setBookings(successfulBookings);
-      } catch (err) {
-        console.error("Failed to load bookings:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchBookings();
-  }, []);
-
-  // Filter bookings based on active tab
-  const now = new Date();
-  const filteredBookings = bookings.filter((b) => {
-    const showDate = parseDateStr(b.showDate);
-
-    switch (activeTab) {
-      case "UPCOMING":
-        return showDate >= now;
-      case "WATCHED":
-        return showDate < now;
-      default:
-        return true;
-    }
-  });
-
-  // Count per tab for badges
-  const tabCounts = {
-    ALL: bookings.length,
-    UPCOMING: bookings.filter((b) => parseDateStr(b.showDate) >= now).length,
-    WATCHED: bookings.filter((b) => parseDateStr(b.showDate) < now).length,
-  };
-
-  return (
-    <div className="my-tickets-page">
-      <Header />
-
-      <div className="my-tickets-container">
-        {/* Header */}
-        <div className="my-tickets-header">
-          <h1 className="my-tickets-title">
-            <span className="my-tickets-title-icon">🎬</span>
-            Vé của tôi
-          </h1>
-          <p className="my-tickets-subtitle">
-            Xem lại danh sách các vé bạn đã đặt tại CINEMAX
-          </p>
-        </div>
-
-        {/* Tabs */}
-        <div className="my-tickets-tabs">
-          {TABS.map((tab) => (
-            <button
-              data-testid={`my-tickets-tab-${tab.key}`}
-              key={tab.key}
-              className={`my-tickets-tab ${activeTab === tab.key ? "active" : ""}`}
-              onClick={() => setActiveTab(tab.key)}
-            >
-              {tab.label}
-              {tabCounts[tab.key] > 0 && (
-                <span className="my-tickets-tab-count">{tabCounts[tab.key]}</span>
-              )}
-            </button>
-          ))}
-        </div>
-
-        {/* Content */}
-        {loading ? (
-          <div className="my-tickets-loading">
-            <div className="my-tickets-loading-spinner" />
-            <p>Đang tải danh sách vé...</p>
-          </div>
-        ) : filteredBookings.length === 0 ? (
-          <div data-testid="my-tickets-empty" className="my-tickets-empty">
-            <div className="my-tickets-empty-icon">🎫</div>
-            <h3>
-              {activeTab === "ALL"
-                ? "Bạn chưa đặt vé nào"
-                : `Không có vé nào ${activeTab === "UPCOMING" ? "sắp chiếu" : "đã xem"}`}
-            </h3>
-            <p>Hãy khám phá những bộ phim hấp dẫn tại CINEMAX!</p>
-            <Link to="/" className="my-tickets-empty-cta">
-              🎬 Xem phim ngay
-            </Link>
-          </div>
-        ) : (
-          <div className="my-tickets-list">
-            {filteredBookings.map((booking) => (
-              <TicketCard key={booking.bookingId} booking={booking} />
-            ))}
-          </div>
-        )}
-      </div>
-
-      <Footer />
-    </div>
-  );
+    let active = true;
+    setLoading(true); setError("");
+    getMyBookings().then(res => {
+      if (active) setBookings((Array.isArray(res.data) ? res.data : []).filter(b => ["CONFIRMED", "USED"].includes(b.status)));
+    }).catch(err => { if (active) setError(err.response?.data?.message || "Không tải được danh sách vé. Vui lòng thử lại."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [retry]);
+  const now = Date.now();
+  const filtered = bookings.filter(b => activeTab === "ALL" || (activeTab === "WATCHED" ? isWatched(b, now) : !isWatched(b, now)));
+  const counts = { ALL: bookings.length, UPCOMING: bookings.filter(b => !isWatched(b, now)).length, WATCHED: bookings.filter(b => isWatched(b, now)).length };
+  return <div className="cx-page cx-tickets-page"><Header />
+    <main className="cx-container cx-library-main">
+      <header className="cx-library-heading"><div><span className="cx-eyebrow"><UiIcon name="ticket" /> NHỮNG BUỔI XEM CỦA BẠN</span>
+        <h1>Vé của tôi</h1><p>Mọi cuộc hẹn với màn ảnh, được lưu giữ ở một nơi.</p></div>
+        <Link to="/bookings" className="cx-button cx-button-secondary">Đặt vé mới <UiIcon name="arrow" /></Link></header>
+      <div className="cx-ticket-toolbar"><div className="cx-library-tabs" role="group" aria-label="Lọc vé theo lịch chiếu">
+        {TABS.map(tab => <button type="button" key={tab.key} data-testid={`my-tickets-tab-${tab.key}`} aria-pressed={activeTab === tab.key}
+          className={activeTab === tab.key ? "is-active" : ""} onClick={() => setActiveTab(tab.key)}>{tab.label}{!loading && !error && <span>{counts[tab.key]}</span>}</button>)}
+      </div><p>Vé đã thanh toán thành công</p></div>
+      {loading ? <div className="cx-state" role="status"><UiIcon name="ticket" /><p>Đang tải danh sách vé...</p></div> : error ?
+        <div className="cx-state" role="alert"><h3>Chưa tải được vé</h3><p>{error}</p><button className="cx-button" onClick={() => setRetry(n => n + 1)}>Thử lại</button></div> : filtered.length ?
+          <div className="cx-ticket-list">{filtered.map(b => <TicketCard key={b.bookingId} booking={b} />)}</div> :
+          <div className="cx-state cx-library-empty" data-testid="my-tickets-empty"><span className="cx-library-empty-icon"><UiIcon name="ticket" /></span>
+            <h2>{activeTab === "ALL" ? "Buổi xem đầu tiên đang chờ bạn" : activeTab === "UPCOMING" ? "Bạn chưa có lịch xem sắp tới" : "Chưa có buổi xem nào ở đây"}</h2>
+            <p>Khám phá phim đang chiếu và chọn một suất chiếu dành cho bạn.</p><Link to="/bookings" className="cx-button cx-button-primary">Tìm phim để xem <UiIcon name="arrow" /></Link></div>}
+    </main><Footer /></div>;
 }

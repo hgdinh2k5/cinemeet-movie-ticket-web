@@ -4,7 +4,7 @@ import Match from '../models/Match.js';
 import MovieDate from '../models/MovieDate.js';
 import Showtime from '../models/Showtime.js';
 import { MatchStatus, MovieDateStatus, ShowtimeStatus } from '../constants/enums.js';
-import * as groupBookingService from './groupBooking.service.js';
+import * as movieDateService from './movieDate.service.js';
 import * as realtimePublisher from './cineMeetRealtime.service.js';
 import ApiError from '../utils/apiError.util.js';
 
@@ -40,19 +40,9 @@ const requireAvailableShowtime = (showtime) => {
   }
 };
 
-const toResponse = async (invitation) => {
-  const populated = await MovieDate.findById(invitation._id)
-    .populate('match')
-    .populate('proposer')
-    .populate({
-      path: 'showtime',
-      populate: [{ path: 'movie' }, { path: 'cinema' }, { path: 'room' }],
-    });
-
+const serializeInvitation = (populated, proposerProfile) => {
   const match = populated.match;
   const proposer = populated.proposer;
-  const proposerProfile = await ProfileCard.findOne({ ownerCustomer: proposer._id });
-
   const recipientId =
     match.customerA.toString() === proposer._id.toString()
       ? match.customerB.toString()
@@ -79,11 +69,33 @@ const toResponse = async (invitation) => {
   };
 };
 
+const toResponse = async (invitation) => {
+  const populated = await MovieDate.findById(invitation._id)
+    .populate('match')
+    .populate('proposer')
+    .populate({
+      path: 'showtime',
+      populate: [{ path: 'movie' }, { path: 'cinema' }, { path: 'room' }],
+    });
+
+  const proposer = populated.proposer;
+  const proposerProfile = await ProfileCard.findOne({ ownerCustomer: proposer._id });
+  return serializeInvitation(populated, proposerProfile);
+};
+
 export const getInvitations = async (email, matchId) => {
   const customer = await findCustomer(email);
   const match = await findAccessibleMatch(matchId, customer);
-  const invitations = await MovieDate.find({ match: match._id }).sort({ proposedAt: -1 });
-  return Promise.all(invitations.map(toResponse));
+  const invitations = await MovieDate.find({ match: match._id })
+    .populate('match').populate('proposer')
+    .populate({ path: 'showtime', populate: [{ path: 'movie' }, { path: 'cinema' }, { path: 'room' }] })
+    .sort({ proposedAt: -1 });
+  const profiles = await ProfileCard.find({ ownerCustomer: {
+    $in: invitations.map((invitation) => invitation.proposer?._id).filter(Boolean),
+  } });
+  const profileByOwner = new Map(profiles.map((profile) => [profile.ownerCustomer.toString(), profile]));
+  return invitations.map((invitation) => serializeInvitation(invitation,
+    profileByOwner.get(invitation.proposer._id.toString())));
 };
 
 export const createInvitation = async (email, matchId, request) => {
@@ -112,7 +124,10 @@ export const createInvitation = async (email, matchId, request) => {
   if (!showtime) throw new ApiError(404, 'Không tìm thấy suất chiếu');
   requireAvailableShowtime(showtime);
 
-  const invitation = await MovieDate.create({
+  await MovieDate.init();
+  let invitation;
+  try {
+    invitation = await MovieDate.create({
     match: match._id,
     proposer: proposer._id,
     movie: showtime.movie,
@@ -120,7 +135,11 @@ export const createInvitation = async (email, matchId, request) => {
     proposedAt: new Date(),
     expiresAt: showtime.startTime,
     status: MovieDateStatus.PROPOSED,
-  });
+    });
+  } catch (error) {
+    if (error.code === 11000) throw new ApiError(409, 'Đang có một lời mời chờ phản hồi');
+    throw error;
+  }
 
   const response = await toResponse(invitation);
   realtimePublisher.publishMatch(matchId, 'INVITATION_CREATED', response);
@@ -128,89 +147,22 @@ export const createInvitation = async (email, matchId, request) => {
 };
 
 export const acceptInvitation = async (email, matchId, invitationId) => {
-  const recipient = await findCustomer(email);
-  const match = await findAccessibleMatch(matchId, recipient);
-  if (match.status !== MatchStatus.ACTIVE) {
-    throw new ApiError(409, 'Match không còn hoạt động');
-  }
-
-  const invitation = await MovieDate.findOne({ _id: invitationId, match: matchId }).populate(
-    'showtime'
-  );
-  if (!invitation) throw new ApiError(404, 'Không tìm thấy lời mời');
-
-  const expectedRecipient =
-    match.customerA.toString() === invitation.proposer.toString()
-      ? match.customerB.toString()
-      : match.customerA.toString();
-  if (expectedRecipient !== recipient._id.toString()) {
-    throw new ApiError(403, 'Người gửi không thể tự phản hồi lời mời');
-  }
-
-  if (invitation.status !== MovieDateStatus.PROPOSED) {
-    throw new ApiError(409, 'Lời mời đã được xử lý');
-  }
-  if (invitation.expiresAt && invitation.expiresAt < new Date()) {
-    throw new ApiError(409, 'Lời mời đã hết hạn');
-  }
-  requireAvailableShowtime(invitation.showtime);
-
-  invitation.status = MovieDateStatus.ACCEPTED;
-  await invitation.save();
-
-  const group = await groupBookingService.createFromInvitation(invitation, match);
-  invitation.groupBookingSession = group._id;
-  await invitation.save();
-
-  const response = await toResponse(invitation);
+  await movieDateService.respondToMovieDate(email, matchId, invitationId, true);
+  const response = await toResponse({ _id: invitationId });
   realtimePublisher.publishMatch(matchId, 'INVITATION_ACCEPTED', response);
   return response;
 };
 
 export const rejectInvitation = async (email, matchId, invitationId) => {
-  const recipient = await findCustomer(email);
-  const match = await findAccessibleMatch(matchId, recipient);
-
-  const invitation = await MovieDate.findOne({ _id: invitationId, match: matchId });
-  if (!invitation) throw new ApiError(404, 'Không tìm thấy lời mời');
-
-  const expectedRecipient =
-    match.customerA.toString() === invitation.proposer.toString()
-      ? match.customerB.toString()
-      : match.customerA.toString();
-  if (expectedRecipient !== recipient._id.toString()) {
-    throw new ApiError(403, 'Người gửi không thể tự phản hồi lời mời');
-  }
-  if (invitation.status !== MovieDateStatus.PROPOSED) {
-    throw new ApiError(409, 'Lời mời đã được xử lý');
-  }
-
-  invitation.status = MovieDateStatus.REJECTED;
-  await invitation.save();
-
-  const response = await toResponse(invitation);
+  await movieDateService.respondToMovieDate(email, matchId, invitationId, false);
+  const response = await toResponse({ _id: invitationId });
   realtimePublisher.publishMatch(matchId, 'INVITATION_REJECTED', response);
   return response;
 };
 
 export const cancelInvitation = async (email, matchId, invitationId) => {
-  const proposer = await findCustomer(email);
-  await findAccessibleMatch(matchId, proposer);
-
-  const invitation = await MovieDate.findOne({ _id: invitationId, match: matchId });
-  if (!invitation) throw new ApiError(404, 'Không tìm thấy lời mời');
-
-  if (invitation.proposer.toString() !== proposer._id.toString()) {
-    throw new ApiError(403, 'Chỉ người gửi mới có thể hủy lời mời');
-  }
-  if (invitation.status !== MovieDateStatus.PROPOSED) {
-    throw new ApiError(409, 'Lời mời đã được xử lý');
-  }
-
-  invitation.status = MovieDateStatus.CANCELLED;
-  await invitation.save();
-
-  const response = await toResponse(invitation);
+  await movieDateService.cancelMovieDate(email, matchId, invitationId);
+  const response = await toResponse({ _id: invitationId });
   realtimePublisher.publishMatch(matchId, 'INVITATION_CANCELLED', response);
   return response;
 };

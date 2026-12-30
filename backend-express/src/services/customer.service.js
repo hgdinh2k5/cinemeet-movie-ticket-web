@@ -2,11 +2,19 @@ import Customer from '../models/Customer.js';
 import User from '../models/User.js';
 import ProfileCard from '../models/ProfileCard.js';
 import Location from '../models/Location.js';
+import Cinema from '../models/Cinema.js';
 import Genre from '../models/Genre.js';
 import { AccountStatus } from '../constants/enums.js';
 import { uploadBufferToCloudinary } from '../config/cloudinary.js';
 import { buildDateRangeFilter } from '../utils/dateFilter.util.js';
 import ApiError from '../utils/apiError.util.js';
+const normalizeAddress = (input) => Object.fromEntries(
+  ['address', 'ward', 'district', 'city', 'country'].map((field) => {
+    const value = String(input?.[field] ?? '').trim().replace(/\s+/g, ' ');
+    if (value.length > 200 || /[\x00-\x1f]/.test(value)) throw new ApiError(400, 'Địa chỉ liên hệ không hợp lệ');
+    return [field, value];
+  }),
+);
 
 const toProfileCardResponse = (profile) => {
   if (!profile) return null;
@@ -40,6 +48,11 @@ const toCustomerResponse = (customer) => ({
         district: customer.currentLocation.district,
         city: customer.currentLocation.city,
         country: customer.currentLocation.country,
+        geocodeStatus: customer.currentLocation.geocodeStatus ?? 'PENDING',
+        normalizedAddress: customer.currentLocation.normalizedAddress,
+        geocodeProvider: customer.currentLocation.geocodeProvider,
+        latitude: customer.currentLocation.latitude,
+        longitude: customer.currentLocation.longitude,
       }
     : null,
 });
@@ -59,6 +72,7 @@ export const getCustomerByEmail = async (email) => {
 };
 
 export const updateCustomerProfile = async (email, updatedProfile) => {
+  if (updatedProfile.currentLocation) normalizeAddress(updatedProfile.currentLocation);
   const customer = await Customer.findOne({ email })
     .populate('profileCard')
     .populate('currentLocation');
@@ -80,7 +94,9 @@ export const updateCustomerProfile = async (email, updatedProfile) => {
       profile = new ProfileCard({ ownerCustomer: customer._id });
     }
 
-    profile.age = updatedProfile.profileCard.age != null ? updatedProfile.profileCard.age : 0;
+    if (updatedProfile.profileCard.age !== undefined) {
+      profile.age = updatedProfile.profileCard.age;
+    }
     if (updatedProfile.profileCard.bio !== undefined) {
       profile.bio = updatedProfile.profileCard.bio;
     }
@@ -107,11 +123,32 @@ export const updateCustomerProfile = async (email, updatedProfile) => {
     if (!location) {
       location = new Location();
     }
+    const addressChanged = ['address', 'ward', 'district', 'city', 'country'].some((field) =>
+      String(location[field] ?? '').trim() !== String(updatedProfile.currentLocation[field] ?? '').trim());
+    if (addressChanged && !location.isNew) {
+      const [anotherCustomerUsesLocation, cinemaUsesLocation] = await Promise.all([
+        Customer.exists({ _id: { $ne: customer._id }, currentLocation: location._id }),
+        Cinema.exists({ location: location._id }),
+      ]);
+      if (anotherCustomerUsesLocation || cinemaUsesLocation) location = new Location();
+    }
     location.address = updatedProfile.currentLocation.address;
     location.ward = updatedProfile.currentLocation.ward;
     location.district = updatedProfile.currentLocation.district;
     location.city = updatedProfile.currentLocation.city;
     location.country = updatedProfile.currentLocation.country;
+    // Coordinates of an older Profile address must not survive an address edit.
+    if (addressChanged) {
+      location.latitude = 0;
+      location.longitude = 0;
+      location.geocodeStatus = 'PENDING';
+      location.placeId = undefined;
+      location.geocodedAt = undefined;
+      location.geocodeProvider = undefined;
+      location.normalizedAddress = undefined;
+      location.precision = undefined;
+    }
+    Object.assign(location, normalizeAddress(updatedProfile.currentLocation));
     await location.save();
     customer.currentLocation = location._id;
   }
@@ -146,18 +183,21 @@ export const updateAvatar = async (email, file) => {
   return getCustomerByEmail(email);
 };
 
+const escapeRegex = (str) => String(str).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 // Các hàm dành cho Admin (ManagerCustomerController)
 export const getAllCustomersForAdmin = async (query = {}) => {
   const filter = {};
   if (query.status && query.status !== 'ALL') {
-    filter.status = query.status;
+    const normalizedStatus = String(query.status).trim().toUpperCase();
+    filter.status = normalizedStatus === 'BLOCKED' ? AccountStatus.LOCKED : normalizedStatus;
   }
   const dateRange = buildDateRangeFilter(query.fromDate, query.toDate);
   if (dateRange) {
     filter.createdAt = dateRange;
   }
   if (query.search && String(query.search).trim()) {
-    const regex = new RegExp(String(query.search).trim(), 'i');
+    const regex = new RegExp(escapeRegex(query.search), 'i');
     filter.$or = [{ fullName: regex }, { email: regex }, { phoneNumber: regex }];
   }
 

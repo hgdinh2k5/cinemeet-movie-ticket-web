@@ -1,3 +1,4 @@
+import { displayStatus } from "../../utils/displayLabels.js";
 import "./VoucherCard.css";
 
 // ============================================
@@ -38,11 +39,11 @@ export default function VoucherCard({
       {/* Header */}
       <div className="voucher-card-header">
         <div className="voucher-card-code">
-          <span className="voucher-card-code-icon">🎫</span>
+          
           {voucher.code}
         </div>
         <span className={`status-badge ${voucher.status?.toLowerCase() || ""}`}>
-          {STATUS_LABELS[voucher.status] || voucher.status}
+          {STATUS_LABELS[voucher.status] || displayStatus(voucher.status)}
         </span>
       </div>
 
@@ -88,7 +89,7 @@ export default function VoucherCard({
             className="btn-action edit"
             onClick={() => onEdit(voucher)}
           >
-            ✏️ Sửa
+             Sửa
           </button>
         )}
 
@@ -98,7 +99,7 @@ export default function VoucherCard({
               className="btn-action activate"
               onClick={() => onActivate(voucher.id)}
             >
-              ▶ Kích hoạt
+              Kích hoạt
             </button>
           )}
 
@@ -107,7 +108,7 @@ export default function VoucherCard({
             className="btn-action suspend"
             onClick={() => onSuspend(voucher.id)}
           >
-            ⏸ Ngưng
+            Ngưng
           </button>
         )}
       </div>

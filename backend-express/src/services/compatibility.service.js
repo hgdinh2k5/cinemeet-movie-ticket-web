@@ -1,19 +1,3 @@
-const toRadians = (deg) => (deg * Math.PI) / 180;
-
-const haversine = (lat1, lon1, lat2, lon2) => {
-  const earthRadius = 6371;
-  const dLat = toRadians(lat2 - lat1);
-  const dLon = toRadians(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(toRadians(lat1)) *
-      Math.cos(toRadians(lat2)) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return earthRadius * c;
-};
-
 const jaccardPercentage = (setA, setB) => {
   if (setA.size === 0 || setB.size === 0) return 0;
   const union = new Set([...setA, ...setB]);
@@ -80,41 +64,18 @@ const extractMovieHistoryIds = (histories = []) => {
   return ids;
 };
 
-export const distanceInKm = (sourceLocation, targetLocation) => {
-  if (!sourceLocation || !targetLocation) return 9999;
-  return haversine(
-    sourceLocation.latitude,
-    sourceLocation.longitude,
-    targetLocation.latitude,
-    targetLocation.longitude
-  );
-};
-
-const distanceScore = (sourceLocation, targetLocation) => {
-  const km = distanceInKm(sourceLocation, targetLocation);
-  if (km <= 5) return 100;
-  if (km <= 15) return 90;
-  if (km <= 30) return 80;
-  if (km <= 50) return 65;
-  if (km <= 100) return 45;
-  return 20;
-};
-
 export const calculateScore = (sourceCtx, targetCtx) => {
-  const dScore = distanceScore(sourceCtx.location, targetCtx.location); // 40%
-  const gScore = jaccardPercentage(
-    extractGenreIds(sourceCtx.customer, sourceCtx.profileCard, sourceCtx.histories),
-    extractGenreIds(targetCtx.customer, targetCtx.profileCard, targetCtx.histories)
-  ); // 30%
-  const cScore = jaccardPercentage(
-    extractCinemaIds(sourceCtx.customer, sourceCtx.profileCard, sourceCtx.histories),
-    extractCinemaIds(targetCtx.customer, targetCtx.profileCard, targetCtx.histories)
-  ); // 20%
-  const hScore = jaccardPercentage(
-    extractMovieHistoryIds(sourceCtx.histories),
-    extractMovieHistoryIds(targetCtx.histories)
-  ); // 10%
-
-  const raw = dScore * 0.4 + gScore * 0.3 + cScore * 0.2 + hScore * 0.1;
-  return Math.round(raw * 100) / 100;
+  const signals = [
+    { weight: 3, a: extractGenreIds(sourceCtx.customer, sourceCtx.profileCard, sourceCtx.histories),
+      b: extractGenreIds(targetCtx.customer, targetCtx.profileCard, targetCtx.histories) },
+    { weight: 2, a: extractCinemaIds(sourceCtx.customer, sourceCtx.profileCard, sourceCtx.histories),
+      b: extractCinemaIds(targetCtx.customer, targetCtx.profileCard, targetCtx.histories) },
+    { weight: 1, a: extractMovieHistoryIds(sourceCtx.histories),
+      b: extractMovieHistoryIds(targetCtx.histories) },
+  ].filter((signal) => signal.a.size && signal.b.size);
+  const totalWeight = signals.reduce((sum, signal) => sum + signal.weight, 0);
+  if (!totalWeight) return null;
+  const weightedScore = signals.reduce((sum, signal) =>
+    sum + jaccardPercentage(signal.a, signal.b) * signal.weight, 0);
+  return Math.round(weightedScore / totalWeight * 100) / 100;
 };

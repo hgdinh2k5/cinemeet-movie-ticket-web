@@ -1,3 +1,4 @@
+import { confirmAction, notify } from "../../../utils/feedback.js";
 import { useState, useEffect } from "react";
 import {
   getAllCombos,
@@ -7,16 +8,17 @@ import {
   deleteCombo,
 } from "../../../services/comboAdminService";
 import { uploadImage } from "../../../services/uploadService";
+import { getApiErrorMessage } from "../../../utils/apiError";
 import "./ComboManagementPage.css";
 
 const CATEGORY_OPTIONS = [
-  { value: "COMBO", label: "Combo" },
+  { value: "COMBO", label: "Đồ ăn kèm" },
   { value: "POPCORN", label: "Bắp riêng" },
   { value: "DRINK", label: "Nước riêng" },
 ];
 
 const CATEGORY_LABELS = {
-  COMBO: "Combo",
+  COMBO: "Đồ ăn kèm",
   POPCORN: "Bắp riêng",
   DRINK: "Nước riêng",
 };
@@ -40,17 +42,18 @@ export default function ComboManagementPage() {
   });
   const [errorMsg, setErrorMsg] = useState("");
   const [isUploading, setIsUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const fetchCombos = async () => {
     try {
       setLoading(true);
       const res = await getAllCombos();
-      setCombos(res.data);
+      setCombos(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       if (err.response?.status !== 404) {
         console.error("Lỗi khi tải danh sách combo:", err);
       } else {
-        setCombos([]); // Xử lý case 404 - Không có dữ liệu
+        setCombos([]);
       }
     } finally {
       setLoading(false);
@@ -58,7 +61,27 @@ export default function ComboManagementPage() {
   };
 
   useEffect(() => {
-    fetchCombos();
+    let cancelled = false;
+    (async () => {
+      try {
+        setLoading(true);
+        const res = await getAllCombos();
+        if (!cancelled) setCombos(Array.isArray(res.data) ? res.data : []);
+      } catch (err) {
+        if (!cancelled) {
+          if (err.response?.status === 404) {
+            setCombos([]);
+          } else {
+            console.error("Lỗi khi tải danh sách combo:", err);
+          }
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleOpenModal = (combo = null) => {
@@ -128,27 +151,39 @@ export default function ComboManagementPage() {
 
     // Validate theo luồng ngoại lệ 6.1
     if (!formData.name.trim()) {
-      setErrorMsg("Tên combo không được để trống");
+      setErrorMsg("Tên đồ ăn kèm không được để trống");
       return;
     }
-    if (formData.price < 0) {
-      setErrorMsg("Giá combo phải lớn hơn hoặc bằng 0");
+    const priceNum = Number(formData.price);
+    if (formData.price === "" || Number.isNaN(priceNum) || priceNum < 0) {
+      setErrorMsg("Giá đồ ăn kèm phải lớn hơn hoặc bằng 0");
       return;
     }
 
+    const payload = {
+      ...formData,
+      name: formData.name.trim(),
+      description: formData.description.trim(),
+      price: priceNum,
+    };
+
     try {
+      setSaving(true);
       if (editingId) {
-        await updateCombo(editingId, formData);
-        alert("Cập nhật thành công!");
+        await updateCombo(editingId, payload);
+        notify("Cập nhật thành công!", { tone: "success" });
       } else {
-        await createCombo(formData);
-        alert("Thêm mới thành công!");
+        await createCombo(payload);
+        notify("Thêm mới thành công!", { tone: "success" });
       }
       handleCloseModal();
       fetchCombos();
     } catch (err) {
-      const msg = err.response?.data?.message || "Cập nhật thông tin combo thất bại. Vui lòng thử lại sau.";
-      setErrorMsg(msg);
+      setErrorMsg(
+        getApiErrorMessage(err, "Cập nhật thông tin combo thất bại. Vui lòng thử lại sau.")
+      );
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -157,20 +192,25 @@ export default function ComboManagementPage() {
       await changeComboStatus(id, !currentStatus);
       fetchCombos();
     } catch (err) {
-      alert("Cập nhật thông tin combo thất bại. Vui lòng thử lại sau.");
+      notify(
+        getApiErrorMessage(err, "Cập nhật thông tin đồ ăn thất bại. Vui lòng thử lại sau."),
+        { tone: "error" }
+      );
     }
   };
 
   const handleDelete = async (combo) => {
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa combo "${combo.name}"?`)) return;
-    
+    if (!await confirmAction(`Bạn có chắc chắn muốn xóa combo "${combo.name}"?`)) return;
+
     try {
-      await deleteCombo(combo.id);
-      alert("Đã xóa thành công!");
+      const res = await deleteCombo(combo.id);
+      notify(res.data?.message || "Đã xóa thành công!", { tone: "success" });
       fetchCombos();
     } catch (err) {
-      const msg = err.response?.data?.message || "Không thể xóa combo này, có thể combo đang được sử dụng.";
-      alert(msg);
+      notify(
+        getApiErrorMessage(err, "Không thể xóa combo này, có thể combo đang được sử dụng."),
+        { tone: "error" }
+      );
     }
   };
 
@@ -185,11 +225,11 @@ export default function ComboManagementPage() {
     <div className="combo-management-page">
       <div className="page-header">
         <h2 className="page-title">
-          <span className="movie-page-title-icon">🍿</span>
-          Quản lý Combo Bắp Nước
+          
+          Quản lý Đồ ăn kèm Bắp Nước
         </h2>
         <button className="btn-create" onClick={() => handleOpenModal()}>
-          <span>＋</span> Thêm mới F&amp;B
+          Thêm mới F&amp;B
         </button>
       </div>
 
@@ -219,7 +259,7 @@ export default function ComboManagementPage() {
                 <th>STT</th>
                 <th>Tên sản phẩm</th>
                 <th>Loại</th>
-                <th>Size</th>
+                <th>Kích cỡ</th>
                 <th>Giá</th>
                 <th>Mô tả</th>
                 <th>Trạng thái</th>
@@ -234,7 +274,7 @@ export default function ComboManagementPage() {
                   <td>{CATEGORY_LABELS[combo.category] || "Combo"}</td>
                   <td>{combo.size || "M"}</td>
                   <td className="text-primary font-bold">
-                    {combo.price.toLocaleString("vi-VN")} đ
+                    {(combo.price ?? 0).toLocaleString("vi-VN")} đ
                   </td>
                   <td>{combo.description}</td>
                   <td>
@@ -245,16 +285,16 @@ export default function ComboManagementPage() {
                   <td>
                     <div className="action-buttons">
                       <button className="btn-edit" onClick={() => handleOpenModal(combo)}>
-                        ✏️ Sửa
+                         Sửa
                       </button>
                       <button
                         className={`btn-toggle ${combo.isActive ? "btn-danger" : "btn-success"}`}
                         onClick={() => handleToggleStatus(combo.id, combo.isActive)}
                       >
-                        {combo.isActive ? "⏹ Ngừng bán" : "▶️ Mở bán lại"}
+                        {combo.isActive ? "⏹ Ngừng bán" : "Mở bán lại"}
                       </button>
                       <button className="btn-action btn-danger" onClick={() => handleDelete(combo)}>
-                        🗑️ Xóa
+                         Xóa
                       </button>
                     </div>
                   </td>
@@ -268,7 +308,7 @@ export default function ComboManagementPage() {
       {showModal && (
         <div className="modal-overlay">
           <div className="modal-content">
-            <h3>{editingId ? "Chỉnh sửa Combo" : "Thêm mới Combo"}</h3>
+            <h3>{editingId ? "Chỉnh sửa Đồ ăn kèm" : "Thêm mới Đồ ăn kèm"}</h3>
             {errorMsg && <div className="error-message">{errorMsg}</div>}
             
             <form onSubmit={handleSubmit}>
@@ -279,7 +319,7 @@ export default function ComboManagementPage() {
                   name="name"
                   value={formData.name}
                   onChange={handleChange}
-                  placeholder="Ví dụ: Combo 2 Bắp 1 Nước"
+                  placeholder="Ví dụ: Đồ ăn kèm 2 Bắp 1 Nước"
                 />
               </div>
 
@@ -300,7 +340,7 @@ export default function ComboManagementPage() {
                 </div>
 
                 <div className="form-group">
-                  <label>Kích cỡ (Size)</label>
+                  <label>Kích cỡ</label>
                   <select
                     name="size"
                     value={formData.size}
@@ -308,7 +348,7 @@ export default function ComboManagementPage() {
                   >
                     {SIZE_OPTIONS.map((sz) => (
                       <option key={sz} value={sz}>
-                        Size {sz}
+                        Kích cỡ {sz}
                       </option>
                     ))}
                   </select>
@@ -350,7 +390,7 @@ export default function ComboManagementPage() {
                 </div>
                 {formData.imageUrl && (
                   <div className="image-preview" style={{ marginTop: "10px" }}>
-                    <img src={formData.imageUrl} alt="Preview" style={{ height: "60px", borderRadius: "4px" }} />
+                    <img src={formData.imageUrl} alt="Xem trước" style={{ height: "60px", borderRadius: "4px" }} />
                   </div>
                 )}
               </div>
@@ -363,7 +403,7 @@ export default function ComboManagementPage() {
                     checked={formData.isActive}
                     onChange={handleChange}
                   />
-                  Mở bán (Active)
+                  Đang mở bán
                 </label>
               </div>
 
@@ -371,8 +411,8 @@ export default function ComboManagementPage() {
                 <button type="button" className="btn-cancel" onClick={handleCloseModal}>
                   Hủy
                 </button>
-                <button type="submit" className="btn-submit">
-                  Lưu
+                <button type="submit" className="btn-submit" disabled={saving || isUploading}>
+                  {isUploading ? "Đang tải ảnh..." : saving ? "Đang lưu..." : "Lưu"}
                 </button>
               </div>
             </form>
