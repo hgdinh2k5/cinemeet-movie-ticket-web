@@ -8,6 +8,7 @@ import { ChatbotEngine } from '../../chatbot/core/chatbotEngine.js';
 import { KnowledgeRepository } from '../../chatbot/core/knowledge/knowledgeRepository.js';
 import { PromptLoader } from '../../chatbot/core/llm/promptLoader.js';
 import { OutputValidator } from '../../chatbot/core/guard/outputValidator.js';
+import { PromptBuilder } from '../../chatbot/core/llm/promptBuilder.js';
 import { createRuntimeContext } from '../../chatbot/core/context/runtimeContext.js';
 import { resolveDate } from '../../chatbot/core/nlu/dateResolver.js';
 import { CinemaDataAdapter } from '../../chatbot/domain/cinemaDataAdapter.js';
@@ -321,7 +322,7 @@ const run = async () => {
     { id: 't4', showtimeId: 'st2', seatId: 'seat-B2', bookingId: 'b2', status: TicketStatus.CONFIRMED },
   ];
   const adapterRev = new CinemaDataAdapter(storeRev);
-  const hotRev = await adapterRev.getTopHotMovies(5);
+  const hotRev = await adapterRev.getTopHotMovies(5, { now: FIXED_NOW });
   assert.strictEqual(hotRev.rankingMode, 'TOP_REVENUE');
   assert.strictEqual(hotRev.movies[0].id, 'm2', 'Mai (220k) MUST rank #1 above Dune (180k)');
   assert.strictEqual(hotRev.movies[0].ticketRevenue, 220000);
@@ -343,10 +344,11 @@ const run = async () => {
   assert.ok(!revReply.answer.includes('220.000'), 'Must NOT leak raw internal revenue VND figure');
   console.log('  [PASS] Test A: Revenue ranking (Mai 220k > Dune 180k) & no revenue leak');
 
-  // Test B: Zero sales fallback to Top 5 newest released NOW_SHOWING movies (excluding COMING_SOON / ENDED)
+  // Test B: Zero sales fallback to Top 5 newest released NOW_SHOWING movies WITH upcoming showtimes (excluding COMING_SOON / ENDED / unscheduled NOW_SHOWING)
   const storeZero = createMockStore();
   storeZero.tickets = [];
   storeZero.movies = [
+    { id: 'n0-noshow', title: 'Phim Không Suất Chiếu', status: MovieStatus.NOW_SHOWING, releaseDate: '2026-12-26', duration: 100, ageRating: 'P', genres: ['Hài Hước'] },
     { id: 'n1', title: 'Phim Cũ 1', status: MovieStatus.NOW_SHOWING, releaseDate: '2026-10-01', duration: 100, ageRating: 'P', genres: ['Hài Hước'] },
     { id: 'n2', title: 'Phim Mới 1', status: MovieStatus.NOW_SHOWING, releaseDate: '2026-12-25', duration: 105, ageRating: 'P', genres: ['Hành Động'] },
     { id: 'n3', title: 'Phim Mới 2', status: MovieStatus.NOW_SHOWING, releaseDate: '2026-12-20', duration: 110, ageRating: 'T13', genres: ['Tình Cảm'] },
@@ -356,15 +358,25 @@ const run = async () => {
     { id: 'c1', title: 'Phim Sắp Chiếu Mới Nhất', status: MovieStatus.COMING_SOON, releaseDate: '2027-02-01', duration: 90, ageRating: 'P', genres: ['Hoạt Hình'] },
     { id: 'e1', title: 'Phim Đã Ngừng Chiếu', status: MovieStatus.ENDED, releaseDate: '2026-12-26', duration: 90, ageRating: 'P', genres: ['Hài Hước'] },
   ];
+  storeZero.showtimes = ['n1', 'n2', 'n3', 'n4', 'n5', 'n6'].map((movieId, idx) => ({
+    id: `st-zero-${idx}`,
+    movieId,
+    cinemaId: 'c1',
+    roomId: 'room1',
+    startTime: '2026-12-27T19:00:00+07:00',
+    endTime: '2026-12-27T21:00:00+07:00',
+    basePrice: 90000,
+    status: ShowtimeStatus.AVAILABLE,
+  }));
   const adapterZero = new CinemaDataAdapter(storeZero);
-  const hotZero = await adapterZero.getTopHotMovies(5);
+  const hotZero = await adapterZero.getTopHotMovies(5, { now: FIXED_NOW });
   assert.strictEqual(hotZero.rankingMode, 'NEWEST_RELEASED');
   assert.strictEqual(hotZero.hasSalesData, false);
   assert.strictEqual(hotZero.movies.length, 5);
   assert.deepStrictEqual(
     hotZero.movies.map((m) => m.id),
     ['n2', 'n3', 'n4', 'n5', 'n6'],
-    'Must return exact Top 5 newest NOW_SHOWING movies excluding COMING_SOON & ENDED'
+    'Must return exact Top 5 newest NOW_SHOWING movies WITH upcoming showtimes excluding COMING_SOON, ENDED & unscheduled NOW_SHOWING'
   );
   const engineZero = new ChatbotEngine({
     knowledgeRepository: repo,
@@ -380,9 +392,10 @@ const run = async () => {
   assert.ok(!zeroReply.answer.toLowerCase().includes('doanh thu'), 'Must NOT mention internal revenue logic');
   assert.ok(!zeroReply.answer.toLowerCase().includes('lượt vé thanh toán'), 'Must NOT reveal zero ticket sales internally');
   assert.ok(zeroReply.answer.includes('Top 1: Phim Mới 1'));
+  assert.ok(!zeroReply.answer.includes('Phim Không Suất Chiếu'), 'Must NOT recommend NOW_SHOWING movie with 0 upcoming showtimes');
   assert.ok(!zeroReply.answer.includes('Phim Cũ 1'));
   assert.ok(!zeroReply.answer.includes('Phim Sắp Chiếu Mới Nhất'));
-  console.log('  [PASS] Test B: Zero sales fallback returns Top 5 newest NOW_SHOWING movies without leaking internal logic');
+  console.log('  [PASS] Test B: Zero sales fallback returns Top 5 newest NOW_SHOWING movies with showtimes without leaking internal logic');
 
   // Test C: Zero NOW_SHOWING movies -> gracefully recommend Top 5 soonest COMING_SOON movies
   const storeNoNow = createMockStore();
@@ -431,6 +444,16 @@ const run = async () => {
       genres: [i % 2 === 0 ? 'Hài Hước' : 'Hành Động'],
     };
   });
+  store25.showtimes = Array.from({ length: 25 }, (_, i) => ({
+    id: `st-25-${i + 1}`,
+    movieId: `mv-${i + 1}`,
+    cinemaId: 'c1',
+    roomId: 'room1',
+    startTime: '2026-12-27T19:00:00+07:00',
+    endTime: '2026-12-27T21:00:00+07:00',
+    basePrice: 90000,
+    status: ShowtimeStatus.AVAILABLE,
+  }));
   const engine25 = new ChatbotEngine({
     knowledgeRepository: repo,
     promptLoader,
@@ -638,6 +661,16 @@ const run = async () => {
   ];
   storeF.showtimes = [
     { id: 'st-fsales', movieId: 'f-sales', cinemaId: 'c1', roomId: 'room1', startTime: '2026-12-27T19:00:00+07:00', endTime: '2026-12-27T20:40:00+07:00', basePrice: 100000, status: ShowtimeStatus.AVAILABLE },
+    ...['f-20', 'f-21', 'f-19', 'f-18', 'f-17', 'f-16', 'f-15'].map((movieId) => ({
+      id: `st-${movieId}`,
+      movieId,
+      cinemaId: 'c1',
+      roomId: 'room1',
+      startTime: '2026-12-27T19:00:00+07:00',
+      endTime: '2026-12-27T20:40:00+07:00',
+      basePrice: 90000,
+      status: ShowtimeStatus.AVAILABLE,
+    })),
   ];
   storeF.tickets = [
     { id: 'tf1', showtimeId: 'st-fsales', seatId: 'seat-A1', bookingId: 'bf1', status: TicketStatus.CONFIRMED },
@@ -750,6 +783,223 @@ const run = async () => {
     }
   }
   console.log(`  [PASS] Test G: All ${glossaryCases.length}/${glossaryCases.length} glossary/terminology explanations accurate & zero CineMeet false matches`);
+
+  console.log('\n=== 9. KIỂM ĐỊNH RÀNG BUỘC BẮT BUỘC CÓ SUẤT CHIẾU & XIN LỖI KHI HẾT SUẤT (TEST H) ===');
+  const hasBookingChip = (reply, keyword = '') =>
+    (reply.quickReplies || []).some((qr) => {
+      const lower = qr.toLowerCase();
+      return lower.includes('đặt vé phim') && (!keyword || lower.includes(keyword.toLowerCase()));
+    });
+
+  // H1: Mixed catalog (only Dune has upcoming showtime)
+  const storeH1 = createMockStore();
+  storeH1.movies = [
+    {
+      id: 'kvh',
+      title: 'Kính Vạn Hoa: Bắt Đền Con Ma',
+      englishTitle: 'Kaleidoscope',
+      description: 'Chuyện phiêu lưu học trò.',
+      duration: 110,
+      ageRating: 'P',
+      status: MovieStatus.NOW_SHOWING,
+      releaseDate: '2026-12-25',
+      genres: ['Hài Hước', 'Tình Cảm'],
+    },
+    {
+      id: 'sonic3',
+      title: 'Nhím Sonic 3',
+      englishTitle: 'Sonic the Hedgehog 3',
+      description: 'Cuộc phiêu lưu tốc độ của Sonic.',
+      duration: 109,
+      ageRating: 'P',
+      status: MovieStatus.NOW_SHOWING,
+      releaseDate: '2026-12-24',
+      genres: ['Hành Động', 'Hoạt Hình'],
+    },
+    {
+      id: 'dune-h1',
+      title: 'Dune: Hành Tinh Cát - Phần Hai',
+      englishTitle: 'Dune Part Two',
+      description: 'Paul Atreides tại hành tinh cát.',
+      duration: 166,
+      ageRating: 'T13',
+      status: MovieStatus.NOW_SHOWING,
+      releaseDate: '2026-12-20',
+      genres: ['Hành Động', 'Khoa Học Viễn Tưởng'],
+    },
+  ];
+  storeH1.showtimes = [
+    {
+      id: 'st-kvh-past',
+      movieId: 'kvh',
+      cinemaId: 'c1',
+      roomId: 'room1',
+      startTime: '2026-12-26T10:00:00+07:00',
+      endTime: '2026-12-26T11:50:00+07:00',
+      basePrice: 90000,
+      status: ShowtimeStatus.AVAILABLE,
+    },
+    {
+      id: 'st-dune-h1',
+      movieId: 'dune-h1',
+      cinemaId: 'c1',
+      roomId: 'room1',
+      startTime: '2026-12-27T19:00:00+07:00',
+      endTime: '2026-12-27T21:46:00+07:00',
+      basePrice: 90000,
+      status: ShowtimeStatus.AVAILABLE,
+    },
+  ];
+  storeH1.tickets = [];
+  const adapterH1 = new CinemaDataAdapter(storeH1);
+  const engineH1 = new ChatbotEngine({
+    knowledgeRepository: repo,
+    promptLoader,
+    adapter: adapterH1,
+    llmClient: { isEnabled: () => false },
+  });
+
+  for (const prompt of [
+    'Phim nào đang chiếu?',
+    'Phim nào hot nhất hiện nay',
+    'Hôm nay mình hơi buồn, gợi ý phim nhé',
+    'nêu cho tôi những phim đang có suất chiếu đi',
+  ]) {
+    const r = await engineH1.answer({
+      message: prompt,
+      history: [],
+      ctx: await createRuntimeContext({ clock: () => FIXED_NOW }),
+    });
+    assert.ok(r.answer.includes('Dune'), `H1 "${prompt}" must include Dune -> got: ${r.answer}`);
+    assert.ok(!r.answer.includes('Kính Vạn Hoa'), `H1 "${prompt}" MUST NOT suggest Kính Vạn Hoa`);
+    assert.ok(!r.answer.includes('Nhím Sonic 3'), `H1 "${prompt}" MUST NOT suggest Nhím Sonic 3`);
+    assert.ok(!hasBookingChip(r, 'Kính Vạn Hoa'), `H1 "${prompt}" MUST NOT have booking chip for Kính Vạn Hoa`);
+    assert.ok(!hasBookingChip(r, 'Nhím Sonic 3'), `H1 "${prompt}" MUST NOT have booking chip for Nhím Sonic 3`);
+  }
+
+  const h1BookKvh = await engineH1.answer({
+    message: 'Đặt vé phim Kính Vạn Hoa: Bắt Đền Con Ma',
+    history: [],
+    ctx: await createRuntimeContext({ clock: () => FIXED_NOW }),
+  });
+  assert.ok(h1BookKvh.answer.toLowerCase().includes('xin lỗi'), 'H1 booking unscheduled movie must apologize');
+  assert.ok(h1BookKvh.answer.toLowerCase().includes('quay lại'), 'H1 booking unscheduled movie must invite return');
+  assert.ok(h1BookKvh.answer.includes('Kính Vạn Hoa: Bắt Đền Con Ma'));
+  assert.deepStrictEqual(
+    h1BookKvh.quickReplies,
+    ['Đặt vé phim Dune: Hành Tinh Cát - Phần Hai'],
+    'H1 booking unscheduled movie must ONLY offer bookable Dune'
+  );
+
+  const h1DetailKvh = await engineH1.answer({
+    message: 'Thông tin phim Kính Vạn Hoa: Bắt Đền Con Ma',
+    history: [],
+    ctx: await createRuntimeContext({ clock: () => FIXED_NOW }),
+  });
+  assert.strictEqual(h1DetailKvh.cards[0]?.hasUpcomingShowtimes, false, 'H1 detail card must set hasUpcomingShowtimes=false');
+  assert.ok(!h1DetailKvh.actions.some((a) => a.type === 'OPEN_BOOKING'), 'H1 detail must NOT include OPEN_BOOKING action');
+  assert.ok(!hasBookingChip(h1DetailKvh, 'Kính Vạn Hoa'), 'H1 detail must NOT emit booking chip for Kính Vạn Hoa');
+  console.log('  [PASS] H1: Mixed catalog strictly recommends/books only Dune (with upcoming showtimes)');
+
+  // H2: Zero upcoming showtimes globally, WITH COMING_SOON
+  const storeH2 = createMockStore();
+  storeH2.movies = [
+    { id: 'kvh', title: 'Kính Vạn Hoa: Bắt Đền Con Ma', duration: 110, ageRating: 'P', status: MovieStatus.NOW_SHOWING, releaseDate: '2026-12-25', genres: ['Hài Hước'] },
+    { id: 'sonic3', title: 'Nhím Sonic 3', duration: 109, ageRating: 'P', status: MovieStatus.NOW_SHOWING, releaseDate: '2026-12-24', genres: ['Hoạt Hình'] },
+    { id: 'mufasa', title: 'Mufasa: Vua Sư Tử', duration: 118, ageRating: 'P', status: MovieStatus.NOW_SHOWING, releaseDate: '2026-12-23', genres: ['Hoạt Hình'] },
+    { id: 'kfp4', title: 'Kung Fu Panda 4', duration: 94, ageRating: 'P', status: MovieStatus.COMING_SOON, releaseDate: '2027-01-25', genres: ['Hoạt Hình'] },
+  ];
+  storeH2.showtimes = [];
+  storeH2.tickets = [];
+  const adapterH2 = new CinemaDataAdapter(storeH2);
+  const engineH2 = new ChatbotEngine({
+    knowledgeRepository: repo,
+    promptLoader,
+    adapter: adapterH2,
+    llmClient: { isEnabled: () => false },
+  });
+
+  for (const prompt of [
+    'Phim nào đang chiếu?',
+    'nêu cho tôi những phim đang có suất chiếu đi',
+    'Hôm nay mình hơi buồn, gợi ý phim nhé',
+    'Phim nào hot nhất?',
+  ]) {
+    const r = await engineH2.answer({
+      message: prompt,
+      history: [],
+      ctx: await createRuntimeContext({ clock: () => FIXED_NOW }),
+    });
+    assert.ok(r.answer.toLowerCase().includes('xin lỗi'), `H2 "${prompt}" must apologize`);
+    assert.ok(r.answer.toLowerCase().includes('quay lại'), `H2 "${prompt}" must invite customer to return`);
+    assert.ok(!r.answer.includes('Kính Vạn Hoa'), `H2 "${prompt}" MUST NOT recommend Kính Vạn Hoa`);
+    assert.ok(!r.answer.includes('Nhím Sonic 3'), `H2 "${prompt}" MUST NOT recommend Nhím Sonic 3`);
+    assert.ok(!r.answer.includes('Mufasa'), `H2 "${prompt}" MUST NOT recommend Mufasa`);
+    assert.ok(!hasBookingChip(r), `H2 "${prompt}" MUST have ZERO booking quick replies`);
+    assert.ok((r.cards || []).every((c) => c.hasUpcomingShowtimes === false), `H2 "${prompt}" cards must have hasUpcomingShowtimes=false`);
+  }
+
+  const h2BookKvh = await engineH2.answer({
+    message: 'Đặt vé phim Kính Vạn Hoa: Bắt Đền Con Ma',
+    history: [],
+    ctx: await createRuntimeContext({ clock: () => FIXED_NOW }),
+  });
+  assert.ok(h2BookKvh.answer.toLowerCase().includes('xin lỗi'), 'H2 booking must apologize');
+  assert.ok(h2BookKvh.answer.includes('Kính Vạn Hoa: Bắt Đền Con Ma'));
+  assert.ok(h2BookKvh.answer.toLowerCase().includes('quay lại'), 'H2 booking must invite customer to return');
+  assert.ok(!hasBookingChip(h2BookKvh), 'H2 booking MUST have ZERO booking quick replies');
+  console.log('  [PASS] H2: Zero showtimes globally (with COMING_SOON) apologizes, invites return & emits zero booking chips');
+
+  // H3: Zero upcoming showtimes globally, NO COMING_SOON
+  const storeH3 = createMockStore();
+  storeH3.movies = [
+    { id: 'kvh', title: 'Kính Vạn Hoa: Bắt Đền Con Ma', duration: 110, ageRating: 'P', status: MovieStatus.NOW_SHOWING, releaseDate: '2026-12-25', genres: ['Hài Hước'] },
+    { id: 'sonic3', title: 'Nhím Sonic 3', duration: 109, ageRating: 'P', status: MovieStatus.NOW_SHOWING, releaseDate: '2026-12-24', genres: ['Hoạt Hình'] },
+  ];
+  storeH3.showtimes = [];
+  storeH3.tickets = [];
+  const adapterH3 = new CinemaDataAdapter(storeH3);
+  const engineH3 = new ChatbotEngine({
+    knowledgeRepository: repo,
+    promptLoader,
+    adapter: adapterH3,
+    llmClient: { isEnabled: () => false },
+  });
+
+  for (const prompt of [
+    'Phim nào đang chiếu?',
+    'nêu cho tôi những phim đang có suất chiếu đi',
+    'Phim nào hot nhất?',
+    'Hôm nay mình hơi buồn, gợi ý phim nhé',
+    'Đặt vé phim Kính Vạn Hoa: Bắt Đền Con Ma',
+  ]) {
+    const r = await engineH3.answer({
+      message: prompt,
+      history: [],
+      ctx: await createRuntimeContext({ clock: () => FIXED_NOW }),
+    });
+    assert.ok(r.answer.toLowerCase().includes('xin lỗi'), `H3 "${prompt}" must apologize`);
+    assert.ok(r.answer.toLowerCase().includes('quay lại'), `H3 "${prompt}" must invite customer to return`);
+    assert.strictEqual(r.cards?.length || 0, 0, `H3 "${prompt}" must return 0 cards`);
+    assert.ok(!hasBookingChip(r), `H3 "${prompt}" MUST have ZERO booking quick replies`);
+    assert.ok(!(r.quickReplies || []).includes('Phim nào đang chiếu?'), `H3 "${prompt}" MUST NOT include loop chip "Phim nào đang chiếu?"`);
+  }
+  console.log('  [PASS] H3: Zero showtimes globally (no COMING_SOON) apologizes, invites return & no loop chips');
+
+  // H4: PromptBuilder runtime grounding annotations
+  const pb = new PromptBuilder();
+  const ctxH = await createRuntimeContext({ clock: () => FIXED_NOW });
+  const catH1 = await adapterH1.getCatalog(ctxH);
+  const rtH1 = pb.buildRuntimeBlock({ ctx: ctxH, route: { topic: 'MOVIES_NOW', intent: 'LIST' }, slots: {}, catalog: catH1 });
+  assert.ok(rtH1.includes('Tổng số phim đang có suất chiếu sắp tới mở bán: 1'));
+  assert.ok(rtH1.includes('ĐANG CÓ 1 SUẤT CHIẾU SẮP TỚI'));
+  assert.ok(rtH1.includes('CHƯA CÓ SUẤT CHIẾU SẮP TỚI (KHÔNG ĐƯỢC ĐỀ XUẤT ĐẶT VÉ)'));
+
+  const catH3 = await adapterH3.getCatalog(ctxH);
+  const rtH3 = pb.buildRuntimeBlock({ ctx: ctxH, route: { topic: 'MOVIES_NOW', intent: 'LIST' }, slots: {}, catalog: catH3 });
+  assert.ok(rtH3.includes('Tổng số phim đang có suất chiếu sắp tới mở bán: 0'));
+  assert.ok(rtH3.includes('LƯU Ý BẮT BUỘC'));
+  console.log('  [PASS] H4: PromptBuilder runtime block accurately annotates showtime availability & zero-showtime warning');
 
   console.log(`\n=== KẾT QUẢ: ${passed}/${cases.length} PASS, ${failed} FAIL ===`);
   if (failed > 0) process.exit(1);

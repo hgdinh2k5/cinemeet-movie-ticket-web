@@ -31,6 +31,80 @@ const formatComingSoonEnticingAnswer = (soonMovies, { introPrefix, closingNote }
   };
 };
 
+const buildNoShowtimesApologyReply = ({
+  catalog,
+  targetMovie = null,
+  limit = 5,
+  isChildContext = false,
+  knowledgeId = 'MOVIES_NOW',
+}) => {
+  let soonMovies = sortComingSoon(
+    (catalog?.movies || []).filter((m) => m.status === MovieStatus.COMING_SOON)
+  );
+  if (isChildContext) {
+    soonMovies = soonMovies.filter((m) => ['P', 'K'].includes((m.ageRating || '').toUpperCase()));
+  }
+  const topSoon = soonMovies.slice(0, limit);
+
+  if (targetMovie?.title) {
+    const soonHint =
+      topSoon.length > 0
+        ? ' Trong lúc chờ đợi, bạn có thể tham khảo trước các phim sắp khởi chiếu nhé!'
+        : '';
+    return {
+      answer: `Xin lỗi bạn rất nhiều, hiện tại phim ${targetMovie.title} cũng như toàn bộ các phim khác tại CINEMAX tạm thời đều chưa có suất chiếu sắp tới nào đang mở bán. Rạp đang cập nhật lịch chiếu mới — hẹn bạn quay lại vào ngày khác để xem phim ${targetMovie.title} nhé!${soonHint}`,
+      cards: [],
+      actions: [{ type: 'OPEN_MOVIES_LIST', label: 'Xem trang phim', params: {} }],
+      quickReplies:
+        topSoon.length > 0
+          ? ['Phim sắp chiếu có gì?', 'Combo bắp nước có gì?']
+          : ['Combo bắp nước có gì?', 'Có những rạp nào đang mở?', 'Tính năng CineMeet là gì?'],
+      sources: [{ knowledgeId, label: 'Showtime DB' }],
+      precomputedLines: [],
+      allowedTimes: [],
+      allowedAmounts: [],
+      returnDirectly: true,
+    };
+  }
+
+  if (topSoon.length > 0) {
+    const guardNote = isChildContext
+      ? ' Lưu ý: Phim nhãn K cần có cha mẹ hoặc người giám hộ đi cùng các bé dưới 13 tuổi nhé.'
+      : '';
+    const { answer, bullets } = formatComingSoonEnticingAnswer(topSoon, {
+      introPrefix:
+        'Xin lỗi bạn, hiện tại toàn bộ các phim tại CINEMAX tạm thời đều chưa có suất chiếu sắp tới nào đang mở bán. Trong lúc chờ lịch chiếu mới, mình gợi ý trước những bộ phim sắp ra rạp rất đáng mong chờ để bạn hẹn lịch nhé:',
+      closingNote: `Rất mong bạn thông cảm! Bạn nhớ lưu lại ngày khởi chiếu và hẹn quay lại CINEMAX vào đúng dịp phim ra mắt (hoặc ngày khác khi rạp mở lịch chiếu mới) để xem phim và chọn ghế đẹp nhé!${guardNote}`,
+    });
+    return {
+      answer,
+      cards: topSoon.map((m) => toMovieCard(m, 'Phim sắp khởi chiếu đáng mong chờ tại CINEMAX')),
+      actions: [{ type: 'OPEN_MOVIES_LIST', label: 'Xem danh sách phim sắp chiếu', params: {} }],
+      quickReplies: topSoon.slice(0, 3).map((m) => `Thông tin phim ${m.title}`),
+      sources: [{ knowledgeId: 'MOVIES_COMING', label: 'Danh mục Movie DB' }],
+      precomputedLines: bullets,
+      shownMovieIds: topSoon.map((m) => m.id),
+      suggestedMovie: topSoon[0],
+      allowedTimes: [],
+      allowedAmounts: [],
+      returnDirectly: true,
+    };
+  }
+
+  return {
+    answer:
+      'Xin lỗi bạn rất nhiều, hiện tại toàn bộ các phim tại CINEMAX tạm thời đều chưa có suất chiếu sắp tới nào đang mở bán. Rạp đang cập nhật lịch chiếu mới — hẹn bạn quay lại vào ngày mai hoặc dịp gần nhất để chọn phim và đặt vé nhé!',
+    cards: [],
+    actions: [{ type: 'OPEN_MOVIES_LIST', label: 'Xem trang phim', params: {} }],
+    quickReplies: ['Combo bắp nước có gì?', 'Có những rạp nào đang mở?', 'Tính năng CineMeet là gì?'],
+    sources: [{ knowledgeId, label: 'Danh mục Movie DB' }],
+    precomputedLines: [],
+    allowedTimes: [],
+    allowedAmounts: [],
+    returnDirectly: true,
+  };
+};
+
 export const listHandler = async ({ topic, catalog, slots, adapter, ctx }) => {
   if (topic === 'MOVIES_NOW' || topic === 'MOVIES_COMING') {
     const targetStatus = topic === 'MOVIES_COMING' ? MovieStatus.COMING_SOON : MovieStatus.NOW_SHOWING;
@@ -42,6 +116,23 @@ export const listHandler = async ({ topic, catalog, slots, adapter, ctx }) => {
       targetStatus === MovieStatus.NOW_SHOWING
         ? rankedNowResult?.movies || []
         : sortComingSoon((catalog.movies || []).filter((m) => m.status === MovieStatus.COMING_SOON));
+
+    if (all.length === 0) {
+      if (targetStatus === MovieStatus.NOW_SHOWING) {
+        return buildNoShowtimesApologyReply({
+          catalog,
+          limit: 5,
+          knowledgeId: 'MOVIES_NOW',
+        });
+      }
+      return {
+        answer: 'Hiện tại hệ thống chưa cập nhật phim sắp chiếu nào.',
+        cards: [],
+        actions: [{ type: 'OPEN_MOVIES_LIST', label: 'Xem trang phim', params: {} }],
+        quickReplies: ['Combo bắp nước có gì?', 'Hôm nay mình hơi buồn, gợi ý phim nhé'],
+        sources: [{ knowledgeId: topic, label: 'Danh mục Movie DB' }],
+      };
+    }
 
     if (slots?.genres?.length > 0 && targetStatus === MovieStatus.NOW_SHOWING) {
       const rec = recommendMoviesByMoodAndFilters(all, slots);
@@ -76,37 +167,6 @@ export const listHandler = async ({ topic, catalog, slots, adapter, ctx }) => {
         sources: [{ knowledgeId: topic, label: 'Danh mục Movie DB' }],
         precomputedLines: bullets,
         shownMovieIds: movies.map((m) => m.id),
-      };
-    }
-
-    if (all.length === 0) {
-      if (targetStatus === MovieStatus.NOW_SHOWING) {
-        const soonMovies = sortComingSoon(
-          (catalog.movies || []).filter((m) => m.status === MovieStatus.COMING_SOON)
-        ).slice(0, 5);
-
-        if (soonMovies.length > 0) {
-          const { answer, bullets } = formatComingSoonEnticingAnswer(soonMovies, {
-            introPrefix:
-              'Hiện tại CINEMAX đang chuẩn bị lịch chiếu mới, nhưng sắp tới có loạt phim ra rạp cực kỳ đáng chờ đợi:',
-          });
-          return {
-            answer,
-            cards: soonMovies.map((m) => toMovieCard(m, 'Phim sắp khởi chiếu đáng mong chờ tại CINEMAX')),
-            actions: [{ type: 'OPEN_MOVIES_LIST', label: 'Xem danh sách phim sắp chiếu', params: {} }],
-            quickReplies: soonMovies.slice(0, 3).map((m) => `Thông tin phim ${m.title}`),
-            sources: [{ knowledgeId: 'MOVIES_COMING', label: 'Danh mục Movie DB' }],
-            precomputedLines: bullets,
-            shownMovieIds: soonMovies.map((m) => m.id),
-          };
-        }
-      }
-      return {
-        answer: `Hiện tại hệ thống chưa cập nhật phim ${targetStatus === MovieStatus.COMING_SOON ? 'sắp chiếu' : 'đang chiếu'} nào.`,
-        cards: [],
-        actions: [{ type: 'OPEN_MOVIES_LIST', label: 'Xem trang phim', params: {} }],
-        quickReplies: ['Combo bắp nước có gì?', 'Hôm nay mình hơi buồn, gợi ý phim nhé'],
-        sources: [{ knowledgeId: topic, label: 'Danh mục Movie DB' }],
       };
     }
 
@@ -277,14 +337,24 @@ export const detailHandler = ({ slots, catalog }) => {
     }
 
     if (matched.length > 0) {
-      const nowMatched = matched.filter((m) => m.status === MovieStatus.NOW_SHOWING);
+      const hasAnyBookable = allMovies.some(
+        (m) => m.status === MovieStatus.NOW_SHOWING && m.hasUpcomingShowtimes === true
+      );
+      const nowMatched = matched.filter(
+        (m) => m.status === MovieStatus.NOW_SHOWING && m.hasUpcomingShowtimes === true
+      );
       const displayMatched = nowMatched.length > 0 ? nowMatched : matched;
       const allAreComingSoon = displayMatched.every((m) => m.status === MovieStatus.COMING_SOON);
       const top = displayMatched.slice(0, 5);
+      const bookableTop = top.filter(
+        (m) => m.status === MovieStatus.NOW_SHOWING && m.hasUpcomingShowtimes === true
+      );
       const bullets = top.map((m) => {
         const statusTag = m.status === MovieStatus.COMING_SOON
           ? `Sắp chiếu${m.releaseDate ? ` ${formatDateDisplay(m.releaseDate)}` : ''}`
-          : 'Đang chiếu';
+          : m.hasUpcomingShowtimes === true
+            ? 'Đang chiếu'
+            : 'Chưa có suất chiếu sắp tới';
         const extras = [
           m.director ? `Đạo diễn: ${m.director}` : null,
           m.cast ? `Diễn viên: ${m.cast}` : null,
@@ -296,17 +366,20 @@ export const detailHandler = ({ slots, catalog }) => {
       });
       const closing = allAreComingSoon
         ? 'Các bộ phim này sắp khởi chiếu — bạn nhớ quay lại CINEMAX mua vé sớm vào ngày phim ra mắt để chọn được chỗ ngồi đẹp nhất nhé! Trong lúc chờ, bạn có muốn xem các phim đang chiếu hôm nay không?'
-        : 'Bạn muốn xem chi tiết thêm hay đặt vé bộ nào?';
+        : bookableTop.length > 0
+          ? 'Bạn muốn xem chi tiết thêm hay đặt vé bộ nào?'
+          : 'Xin lỗi bạn, hiện các bộ phim này tạm thời chưa có suất chiếu sắp tới nào đang mở bán. Hẹn bạn quay lại vào ngày khác (hoặc ngày khởi chiếu) để xem phim nhé!';
+      const fallbackQuickReplies = hasAnyBookable
+        ? ['Phim nào đang chiếu?']
+        : ['Phim sắp chiếu có gì?', 'Combo bắp nước có gì?'];
       return {
         answer: `Mình gợi ý cho bạn ${displayMatched.length === 1 ? 'bộ phim' : `${displayMatched.length} bộ phim`} phù hợp với yêu cầu của bạn nhé:\n${bullets.join('\n')}\n${closing}`,
         cards: top.map((m) => toMovieCard(m)),
         actions: [{ type: 'OPEN_MOVIES_LIST', label: 'Xem tất cả phim', params: {} }],
-        quickReplies: allAreComingSoon
-          ? ['Phim nào đang chiếu?']
-          : top
-              .filter((m) => m.status === MovieStatus.NOW_SHOWING)
-              .slice(0, 3)
-              .map((m) => `Đặt vé phim ${m.title}`),
+        quickReplies:
+          bookableTop.length > 0
+            ? bookableTop.slice(0, 3).map((m) => `Đặt vé phim ${m.title}`)
+            : fallbackQuickReplies,
         sources: [{ knowledgeId: 'MOVIE_DETAIL', label: 'Chi tiết Movie DB' }],
         precomputedLines: bullets,
         shownMovieIds: top.map((m) => m.id),
@@ -320,9 +393,15 @@ export const detailHandler = ({ slots, catalog }) => {
   if (!movie) return null;
 
   const isComingSoon = movie.status === MovieStatus.COMING_SOON;
-  const statusText =
-    movie.status === MovieStatus.NOW_SHOWING
-      ? 'Đang chiếu'
+  const isNowBookable =
+    movie.status === MovieStatus.NOW_SHOWING && movie.hasUpcomingShowtimes !== false;
+  const hasAnyBookable = allMovies.some(
+    (m) => m.status === MovieStatus.NOW_SHOWING && m.hasUpcomingShowtimes === true
+  );
+  const statusText = isNowBookable
+    ? 'Đang chiếu'
+    : movie.status === MovieStatus.NOW_SHOWING
+      ? 'Tạm chưa có suất chiếu sắp tới'
       : isComingSoon
         ? `Sắp chiếu (${movie.releaseDate ? formatDateDisplay(movie.releaseDate) : 'chưa rõ ngày'})`
         : 'Ngừng chiếu';
@@ -339,7 +418,13 @@ export const detailHandler = ({ slots, catalog }) => {
     : 'Nội dung phim hiện đang được rạp cập nhật thêm.';
   const closingPrompt = isComingSoon
     ? `Bộ phim này hứa hẹn sẽ rất bùng nổ khi ra rạp${movie.releaseDate ? ` vào ngày ${formatDateDisplay(movie.releaseDate)}` : ''}! Bạn nhớ lưu lịch và quay lại CINEMAX mua vé sớm ngay ngày khởi chiếu để chọn ghế đẹp nhé. Trong lúc chờ đợi, bạn có muốn xem các phim đang chiếu hôm nay không?`
-    : 'Bạn muốn xem lịch chiếu hay đặt vé phim này không?';
+    : movie.status === MovieStatus.NOW_SHOWING && !isNowBookable
+      ? hasAnyBookable
+        ? 'Xin lỗi bạn, hiện tại phim này tạm thời chưa có suất chiếu sắp tới nào đang mở bán. Hẹn bạn quay lại vào ngày khác để xem phim này, hoặc bạn có muốn xem các phim khác đang có lịch chiếu không?'
+        : 'Xin lỗi bạn, hiện tại phim này cũng như các phim khác tại CINEMAX tạm thời chưa có suất chiếu sắp tới nào đang mở bán. Hẹn bạn quay lại vào ngày khác khi rạp mở lịch chiếu mới để xem phim này nhé!'
+      : isNowBookable
+        ? 'Bạn muốn xem lịch chiếu hay đặt vé phim này không?'
+        : 'Bộ phim này hiện đã ngừng chiếu tại rạp.';
   const answer = `${movie.title} (${statusText}) — Thể loại: ${movie.genres?.join(', ') || 'Tổng hợp'}, thời lượng ${movie.duration} phút, nhãn tuổi ${movie.ageRating || 'P'}.${metaExtras.length ? `\n${metaExtras.join(' • ')}.` : ''}\n${summaryText}\n${closingPrompt}`;
 
   return {
@@ -347,14 +432,15 @@ export const detailHandler = ({ slots, catalog }) => {
     cards: [toMovieCard(movie)],
     actions: [
       { type: 'OPEN_MOVIE', label: 'Xem chi tiết phim', params: { entity: 'Movie', id: movie.id } },
-      ...(movie.status === MovieStatus.NOW_SHOWING
+      ...(isNowBookable
         ? [{ type: 'OPEN_BOOKING', label: 'Đặt vé ngay', params: { movieId: movie.id } }]
         : []),
     ],
-    quickReplies:
-      movie.status === MovieStatus.NOW_SHOWING
-        ? [`Đặt 2 vé phim ${movie.title}`, `Lịch chiếu phim ${movie.title} ngày mai`, 'Còn phim nào khác không?']
-        : ['Phim nào đang chiếu?', 'Phim nào hot nhất hiện nay?'],
+    quickReplies: isNowBookable
+      ? [`Đặt 2 vé phim ${movie.title}`, `Lịch chiếu phim ${movie.title} ngày mai`, 'Còn phim nào khác không?']
+      : hasAnyBookable
+        ? ['Phim nào đang chiếu?', 'Phim nào hot nhất hiện nay?']
+        : ['Phim sắp chiếu có gì?', 'Combo bắp nước có gì?'],
     sources: [{ knowledgeId: 'MOVIE_DETAIL', label: 'Chi tiết Movie DB' }],
     precomputedLines: [answer],
     shownMovieIds: [movie.id],
@@ -370,7 +456,9 @@ export const compareHandler = ({ catalog, slots, previousSlots }) => {
     chosenIds.add(previousSlots.movie.id);
   }
   if (chosenIds.size < 2) {
-    const nowShowing = allMovies.filter((m) => m.status === MovieStatus.NOW_SHOWING);
+    const nowShowing = allMovies.filter(
+      (m) => m.status === MovieStatus.NOW_SHOWING && m.hasUpcomingShowtimes === true
+    );
     for (const m of nowShowing.slice(0, 2)) chosenIds.add(m.id);
   }
 
@@ -380,6 +468,13 @@ export const compareHandler = ({ catalog, slots, previousSlots }) => {
     .slice(0, 3);
 
   if (compared.length < 2) return null;
+
+  const bookableCompared = compared.filter(
+    (m) => m.status === MovieStatus.NOW_SHOWING && m.hasUpcomingShowtimes === true
+  );
+  const hasAnyBookable = allMovies.some(
+    (m) => m.status === MovieStatus.NOW_SHOWING && m.hasUpcomingShowtimes === true
+  );
 
   const bullets = compared.map((m) => {
     const lang = m.language ? `, ${m.language}` : '';
@@ -394,7 +489,12 @@ export const compareHandler = ({ catalog, slots, previousSlots }) => {
     answer,
     cards: compared.map((m) => toMovieCard(m)),
     actions: [{ type: 'OPEN_MOVIES_LIST', label: 'Xem tất cả phim', params: {} }],
-    quickReplies: compared.map((m) => `Đặt vé phim ${m.title}`),
+    quickReplies:
+      bookableCompared.length > 0
+        ? bookableCompared.map((m) => `Đặt vé phim ${m.title}`)
+        : hasAnyBookable
+          ? ['Phim nào đang chiếu?']
+          : ['Phim sắp chiếu có gì?', 'Combo bắp nước có gì?'],
     sources: [{ knowledgeId: 'MOVIE_DETAIL', label: 'So sánh Movie DB' }],
     precomputedLines: bullets,
   };
@@ -404,8 +504,19 @@ export const moreMoviesHandler = async ({ adapter, ctx, catalog, slots, previous
   const allMovies = catalog.movies || [];
   const rankedNowResult = adapter
     ? await adapter.getRankedNowShowingMovies(ctx)
-    : { movies: allMovies.filter((m) => m.status === MovieStatus.NOW_SHOWING) };
+    : {
+        movies: allMovies.filter(
+          (m) => m.status === MovieStatus.NOW_SHOWING && m.hasUpcomingShowtimes === true
+        ),
+      };
   const nowShowing = rankedNowResult.movies || [];
+  if (nowShowing.length === 0) {
+    return buildNoShowtimesApologyReply({
+      catalog,
+      limit: 5,
+      knowledgeId: 'MOVIES_MORE',
+    });
+  }
   const comingSoon = sortComingSoon(allMovies.filter((m) => m.status === MovieStatus.COMING_SOON));
   const excludeIds = new Set([
     ...(slots?.excludeMovieIds || []).map(String),
@@ -525,7 +636,9 @@ export const listRemainingMoviesHandler = async ({ adapter, ctx, catalog, slots,
   if (targetStatus === MovieStatus.NOW_SHOWING) {
     const rankedNow = adapter
       ? (await adapter.getRankedNowShowingMovies(ctx)).movies
-      : allMovies.filter((m) => m.status === MovieStatus.NOW_SHOWING);
+      : allMovies.filter(
+          (m) => m.status === MovieStatus.NOW_SHOWING && m.hasUpcomingShowtimes === true
+        );
     const remainingIds = new Set((previousSlots?.remainingMovieIds || []).map(String));
     if (remainingIds.size > 0) {
       remainingMovies = rankedNow.filter(
@@ -587,13 +700,24 @@ export const listRemainingMoviesHandler = async ({ adapter, ctx, catalog, slots,
 export const recommendHandler = async ({ adapter, ctx, catalog, slots }) => {
   const rankedNow = adapter
     ? (await adapter.getRankedNowShowingMovies(ctx)).movies
-    : (catalog.movies || []).filter((m) => m.status === MovieStatus.NOW_SHOWING);
+    : (catalog.movies || []).filter(
+        (m) => m.status === MovieStatus.NOW_SHOWING && m.hasUpcomingShowtimes === true
+      );
+  const isChildContext =
+    (typeof slots.childAge === 'number' && slots.childAge < 13) ||
+    slots.mood?.key === 'gia_dinh_tre_em';
+
+  if (rankedNow.length === 0) {
+    return buildNoShowtimesApologyReply({
+      catalog,
+      limit: 3,
+      isChildContext,
+      knowledgeId: 'MOOD_RECOMMEND',
+    });
+  }
+
   const rec = recommendMoviesByMoodAndFilters(rankedNow, slots);
   if (rec.candidates.length === 0) {
-    const isChildContext =
-      (typeof slots.childAge === 'number' && slots.childAge < 13) ||
-      slots.mood?.key === 'gia_dinh_tre_em';
-
     let soonCandidates = sortComingSoon(
       (catalog.movies || []).filter((m) => m.status === MovieStatus.COMING_SOON)
     );
@@ -662,7 +786,7 @@ export const recommendHandler = async ({ adapter, ctx, catalog, slots }) => {
   };
 };
 
-export const availabilityHandler = async ({ adapter, ctx, slots }) => {
+export const availabilityHandler = async ({ adapter, ctx, slots, catalog }) => {
   const filters = {};
   if (slots.movie?.id) filters.movieId = slots.movie.id;
   if (slots.cinema?.id) filters.cinemaId = slots.cinema.id;
@@ -677,15 +801,36 @@ export const availabilityHandler = async ({ adapter, ctx, slots }) => {
     if (slots.movie?.id) fallbackFilters.movieId = slots.movie.id;
     const alt = await adapter.list('Showtime', fallbackFilters, null, 5, ctx);
     if (alt.length === 0) {
-      return {
-        answer: 'Hiện chưa tìm thấy suất chiếu sắp tới nào phù hợp yêu cầu của bạn. Bạn muốn xem phim đang chiếu khác không?',
-        cards: [],
-        actions: [{ type: 'OPEN_BOOKING', label: 'Mở trang Đặt vé', params: {} }],
-        quickReplies: ['Phim nào đang chiếu?', 'Hôm nay mình hơi buồn, gợi ý phim nhé'],
-        sources: [{ knowledgeId: 'SHOWTIMES', label: 'Showtime DB' }],
-        allowedTimes: [],
-        allowedAmounts: [],
-      };
+      const bookableMovies = (catalog?.movies || []).filter(
+        (m) => m.status === MovieStatus.NOW_SHOWING && m.hasUpcomingShowtimes === true
+      );
+      if (slots.movie?.id) {
+        const otherBookable = bookableMovies.filter((m) => m.id !== slots.movie.id);
+        if (otherBookable.length > 0) {
+          return {
+            answer: `Xin lỗi bạn, hiện phim ${slots.movie.title} tạm thời chưa có suất chiếu sắp tới nào đang mở bán. Hẹn bạn quay lại vào ngày khác khi rạp mở thêm suất để xem phim ${slots.movie.title}, hoặc bạn có thể tham khảo các phim khác đang có lịch chiếu bên dưới nhé:`,
+            cards: [],
+            actions: [{ type: 'OPEN_BOOKING', label: 'Mở trang Đặt vé', params: {} }],
+            quickReplies: otherBookable.slice(0, 3).map((m) => `Đặt vé phim ${m.title}`),
+            sources: [{ knowledgeId: 'SHOWTIMES', label: 'Showtime DB' }],
+            allowedTimes: [],
+            allowedAmounts: [],
+            returnDirectly: true,
+          };
+        }
+        return buildNoShowtimesApologyReply({
+          catalog,
+          targetMovie: slots.movie,
+          limit: 3,
+          knowledgeId: 'SHOWTIMES',
+        });
+      }
+      return buildNoShowtimesApologyReply({
+        catalog,
+        targetMovie: null,
+        limit: 5,
+        knowledgeId: 'SHOWTIMES',
+      });
     }
 
     const bullets = alt.map(
@@ -729,18 +874,29 @@ export const quoteHandler = async ({ adapter, ctx, slots, catalog }) => {
     if (slots.combos?.length > 0 || !slots.movie) {
       return listHandler({ topic: 'COMBOS', catalog, slots, adapter, ctx });
     }
-    const otherNow = (catalog.movies || [])
-      .filter((m) => m.status === MovieStatus.NOW_SHOWING && m.id !== slots.movie?.id)
+    const otherBookable = (catalog.movies || [])
+      .filter(
+        (m) =>
+          m.status === MovieStatus.NOW_SHOWING &&
+          m.hasUpcomingShowtimes === true &&
+          m.id !== slots.movie?.id
+      )
       .slice(0, 3);
+    if (otherBookable.length === 0) {
+      return buildNoShowtimesApologyReply({
+        catalog,
+        targetMovie: slots.movie,
+        limit: 3,
+        knowledgeId: 'TICKET_PRICE',
+      });
+    }
     return {
-      answer: 'Bộ phim này hiện chưa có suất chiếu sắp tới nên mình chưa tính được chi phí vé cụ thể cho bạn. Bạn có muốn tham khảo giá và lịch chiếu của các phim khác đang mở bán không?',
+      answer: `Xin lỗi bạn, phim ${slots.movie.title} hiện chưa có suất chiếu sắp tới nên mình chưa tính được chi phí vé cụ thể cho bạn. Hẹn bạn quay lại vào ngày khác khi rạp mở suất cho phim này, hoặc bạn tham khảo giá và lịch chiếu của các phim khác đang mở bán bên dưới nhé:`,
       cards: [],
       actions: [{ type: 'OPEN_BOOKING', label: 'Xem lịch & giá vé', params: {} }],
-      quickReplies:
-        otherNow.length > 0
-          ? otherNow.map((m) => `Giá vé phim ${m.title}`)
-          : ['Phim nào đang chiếu?'],
+      quickReplies: otherBookable.map((m) => `Giá vé phim ${m.title}`),
       sources: [{ knowledgeId: 'TICKET_PRICE', label: 'cinemaQuoteCalculator.js' }],
+      returnDirectly: true,
     };
   }
 
@@ -822,35 +978,11 @@ export const hotMoviesHandler = async ({ adapter, ctx, catalog, limit = 5 }) => 
   const remaining = allRanked.slice(limit);
 
   if (movies.length === 0) {
-    const comingSoonRaw = Array.isArray(catalog?.movies)
-      ? catalog.movies.filter((m) => m.status === MovieStatus.COMING_SOON)
-      : await adapter.list('Movie', { status: MovieStatus.COMING_SOON }, null, 20, ctx);
-
-    const topSoon = sortComingSoon(comingSoonRaw).slice(0, limit);
-
-    if (topSoon.length > 0) {
-      const { answer, bullets } = formatComingSoonEnticingAnswer(topSoon, {
-        introPrefix: `Hiện rạp chưa mở chiếu phim nào, nhưng mình gợi ý ngay Top ${topSoon.length} bộ phim sắp ra rạp đáng mong chờ nhất tại CINEMAX:`,
-      });
-      return {
-        answer,
-        cards: topSoon.map((m) => toMovieCard(m, 'Phim sắp khởi chiếu đáng mong chờ tại CINEMAX')),
-        actions: [{ type: 'OPEN_MOVIES_LIST', label: 'Xem danh sách phim sắp chiếu', params: {} }],
-        quickReplies: topSoon.slice(0, 3).map((m) => `Thông tin phim ${m.title}`),
-        sources: [{ knowledgeId: 'MOVIES_COMING', label: 'Danh mục phim sắp chiếu CINEMAX' }],
-        precomputedLines: bullets,
-        shownMovieIds: topSoon.map((m) => m.id),
-        suggestedMovie: topSoon[0],
-      };
-    }
-
-    return {
-      answer: 'Hiện tại CINEMAX đang cập nhật lịch phim mới. Trong lúc chờ, bạn muốn mình giới thiệu combo bắp nước hoặc tính năng CineMeet tìm bạn xem phim không?',
-      cards: [],
-      actions: [{ type: 'OPEN_MOVIES_LIST', label: 'Xem trang phim', params: {} }],
-      quickReplies: ['Combo bắp nước có gì?', 'Tính năng CineMeet là gì?'],
-      sources: [{ knowledgeId: 'MOVIES_HOT', label: 'Danh mục phim nổi bật CINEMAX' }],
-    };
+    return buildNoShowtimesApologyReply({
+      catalog,
+      limit,
+      knowledgeId: 'MOVIES_HOT',
+    });
   }
 
   const bullets = movies.map((m, idx) => {

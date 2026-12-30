@@ -19,6 +19,8 @@ export const toMovieCard = (movie, reason = null) => ({
   imageUrl: movie.posterUrl || null,
   ageRating: movie.ageRating || 'P',
   status: movie.status,
+  hasUpcomingShowtimes:
+    movie.status === MovieStatus.NOW_SHOWING && movie.hasUpcomingShowtimes !== false,
   reason,
   fields: {
     'Thể loại': movie.genres?.join(', ') || 'Đang cập nhật',
@@ -34,7 +36,9 @@ export const toMovieCard = (movie, reason = null) => ({
 
 export const recommendMoviesByMoodAndFilters = (movies = [], slots = {}) => {
   const excludeIds = new Set((slots.excludeMovieIds || []).map(String));
-  let nowShowing = movies.filter((m) => m.status === MovieStatus.NOW_SHOWING);
+  let nowShowing = movies.filter(
+    (m) => m.status === MovieStatus.NOW_SHOWING && m.hasUpcomingShowtimes !== false
+  );
   if (excludeIds.size > 0) {
     nowShowing = nowShowing.filter((m) => !excludeIds.has(String(m.id)));
   }

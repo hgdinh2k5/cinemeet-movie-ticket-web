@@ -1,3 +1,4 @@
+import { MovieStatus } from '../../../constants/enums.js';
 import { formatVnd } from '../nlu/textNormalizer.js';
 
 const formatValue = (val) => {
@@ -48,11 +49,32 @@ export class PromptBuilder {
 
     // DANH MỤC (INJECT)
     const movies = catalog.movies || [];
+    const bookableCount = movies.filter(
+      (m) => m.status === MovieStatus.NOW_SHOWING && m.hasUpcomingShowtimes === true
+    ).length;
+    lines.push(`Tổng số phim đang có suất chiếu sắp tới mở bán: ${bookableCount}`);
+    if (bookableCount === 0) {
+      lines.push(
+        'LƯU Ý BẮT BUỘC: Hiện tại toàn bộ phim tại rạp đều chưa có suất chiếu sắp tới nào đang mở bán. Tuyệt đối KHÔNG đề xuất phim nào để đặt vé ngay; hãy xin lỗi khách hàng chân thành và hẹn khách quay lại vào ngày khác (hoặc ngày khởi chiếu nếu có phim sắp chiếu).'
+      );
+    }
+
     if (movies.length > 0) {
       lines.push('');
       lines.push('--- DANH MỤC (INJECT) : Movie ---');
-      for (const m of movies.slice(0, 60)) {
+      const sortedMovies = [...movies].sort((a, b) => {
+        const aBookable = a.status === MovieStatus.NOW_SHOWING && a.hasUpcomingShowtimes === true ? 1 : 0;
+        const bBookable = b.status === MovieStatus.NOW_SHOWING && b.hasUpcomingShowtimes === true ? 1 : 0;
+        return bBookable - aBookable;
+      });
+      for (const m of sortedMovies.slice(0, 60)) {
         const desc = (m.description || '').replace(/\s+/g, ' ').slice(0, 400);
+        const showtimeFlag =
+          m.status === MovieStatus.NOW_SHOWING
+            ? m.hasUpcomingShowtimes === true
+              ? `ĐANG CÓ ${m.upcomingShowtimeCount} SUẤT CHIẾU SẮP TỚI`
+              : 'CHƯA CÓ SUẤT CHIẾU SẮP TỚI (KHÔNG ĐƯỢC ĐỀ XUẤT ĐẶT VÉ)'
+            : 'COMING_SOON (chưa mở bán)';
         const extras = [
           m.director ? `Đạo diễn: ${m.director}` : null,
           m.cast ? `Diễn viên: ${m.cast}` : null,
@@ -60,7 +82,7 @@ export class PromptBuilder {
           m.language ? `Ngôn ngữ: ${m.language}` : null,
         ].filter(Boolean);
         lines.push(
-          `${m.title}${m.englishTitle ? ` (${m.englishTitle})` : ''} | ${m.status} | ${formatValue(m.genres) || 'Tổng hợp'} | ${m.duration} phút | ${m.ageRating} | Đánh giá ${m.averageRating ?? 0} | Khởi chiếu ${m.releaseDate || 'N/A'}${extras.length ? ` | ${extras.join(' | ')}` : ''} | ${desc}`
+          `${m.title}${m.englishTitle ? ` (${m.englishTitle})` : ''} | ${m.status} | ${showtimeFlag} | ${formatValue(m.genres) || 'Tổng hợp'} | ${m.duration} phút | ${m.ageRating} | Đánh giá ${m.averageRating ?? 0} | Khởi chiếu ${m.releaseDate || 'N/A'}${extras.length ? ` | ${extras.join(' | ')}` : ''} | ${desc}`
         );
       }
     }

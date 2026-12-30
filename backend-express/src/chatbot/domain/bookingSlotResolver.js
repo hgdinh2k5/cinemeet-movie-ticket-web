@@ -21,6 +21,20 @@ export const resolveBookingParameters = async ({
   const movies = loadedCatalog.movies || [];
   const cinemas = loadedCatalog.cinemas || [];
   const activeCombos = loadedCatalog.combos || [];
+  const bookableMovies = movies.filter(
+    (m) => m.status === MovieStatus.NOW_SHOWING && m.hasUpcomingShowtimes === true
+  );
+  const comingSoonMovies = movies
+    .filter((m) => m.status === MovieStatus.COMING_SOON)
+    .sort((a, b) => {
+      const ta = a.releaseDate ? new Date(a.releaseDate).getTime() : Number.MAX_SAFE_INTEGER;
+      const tb = b.releaseDate ? new Date(b.releaseDate).getTime() : Number.MAX_SAFE_INTEGER;
+      return ta - tb;
+    });
+  const nonBookingQuickReplies =
+    comingSoonMovies.length > 0
+      ? ['Phim sắp chiếu có gì?', 'Combo bắp nước có gì?']
+      : ['Combo bắp nước có gì?', 'Có những rạp nào đang mở?'];
 
   // 1. Resolve Movie A
   let selectedMovie = null;
@@ -39,11 +53,17 @@ export const resolveBookingParameters = async ({
       { limit: 3, minScore: 0.65 }
     );
     if (matches.length === 0) {
+      if (bookableMovies.length === 0) {
+        return {
+          status: 'MOVIE_NOT_FOUND',
+          message: `Xin lỗi bạn, hiện CINEMAX chưa có phim "${params.movieQuery}" và toàn bộ các phim khác cũng tạm thời chưa có suất chiếu sắp tới nào đang mở bán. Rạp đang cập nhật lịch chiếu mới — hẹn bạn quay lại vào ngày khác để chọn phim và đặt vé nhé!`,
+          quickReplies: nonBookingQuickReplies,
+        };
+      }
       return {
         status: 'MOVIE_NOT_FOUND',
         message: `Hiện CINEMAX chưa có phim "${params.movieQuery}" đang chiếu. Bạn muốn chọn phim nào dưới đây ạ?`,
-        quickReplies: movies
-          .filter((m) => m.status === MovieStatus.NOW_SHOWING)
+        quickReplies: bookableMovies
           .slice(0, 4)
           .map((m) => `Đặt vé phim ${m.title}`),
       };
@@ -59,16 +79,33 @@ export const resolveBookingParameters = async ({
   }
 
   if (!selectedMovie) {
-    const nowShowing = movies.filter((m) => m.status === MovieStatus.NOW_SHOWING);
+    if (bookableMovies.length === 0) {
+      return {
+        status: 'NO_BOOKABLE_MOVIES',
+        message:
+          'Xin lỗi bạn rất nhiều, hiện tại toàn bộ các phim tại CINEMAX tạm thời đều chưa có suất chiếu sắp tới nào đang mở bán. Rạp đang cập nhật lịch chiếu mới — hẹn bạn quay lại vào ngày mai hoặc dịp gần nhất để chọn phim và đặt vé nhé!',
+        quickReplies: nonBookingQuickReplies,
+      };
+    }
     return {
       status: 'MISSING_MOVIE',
       message: 'Bạn muốn đặt vé xem phim nào ạ?',
-      quickReplies: nowShowing.slice(0, 4).map((m) => `Đặt vé phim ${m.title}`),
+      quickReplies: bookableMovies.slice(0, 4).map((m) => `Đặt vé phim ${m.title}`),
     };
   }
 
   if (selectedMovie.status !== MovieStatus.NOW_SHOWING) {
-    const otherNow = movies.filter((m) => m.status === MovieStatus.NOW_SHOWING);
+    if (bookableMovies.length === 0) {
+      return {
+        status: 'MOVIE_NOT_NOW_SHOWING',
+        movie: selectedMovie,
+        message:
+          selectedMovie.status === MovieStatus.COMING_SOON
+            ? `Xin lỗi bạn, phim ${selectedMovie.title} hiện đang ở trạng thái Sắp chiếu${selectedMovie.releaseDate ? ` (khởi chiếu ${formatDateDisplay(selectedMovie.releaseDate)})` : ''} nên chưa mở bán suất chiếu, và hiện các phim khác tại CINEMAX cũng tạm thời chưa có suất chiếu sắp tới nào. Hẹn bạn quay lại${selectedMovie.releaseDate ? ` vào ngày ${formatDateDisplay(selectedMovie.releaseDate)}` : ' vào ngày khác'} để xem phim ${selectedMovie.title} nhé!`
+            : `Xin lỗi bạn, phim ${selectedMovie.title} hiện đã ngừng chiếu, và hiện các phim khác tại CINEMAX cũng tạm thời chưa có suất chiếu sắp tới nào đang mở bán. Hẹn bạn quay lại vào ngày khác khi rạp cập nhật lịch chiếu mới nhé!`,
+        quickReplies: nonBookingQuickReplies,
+      };
+    }
     return {
       status: 'MOVIE_NOT_NOW_SHOWING',
       movie: selectedMovie,
@@ -76,7 +113,7 @@ export const resolveBookingParameters = async ({
         selectedMovie.status === MovieStatus.COMING_SOON
           ? `Phim ${selectedMovie.title} hiện đang ở trạng thái Sắp chiếu${selectedMovie.releaseDate ? ` (khởi chiếu ${formatDateDisplay(selectedMovie.releaseDate)})` : ''} nên chưa mở bán suất chiếu. Bạn muốn xem phim đang chiếu nào khác không?`
           : `Phim ${selectedMovie.title} hiện đã ngừng chiếu. Bạn muốn chọn phim đang chiếu nào khác ạ?`,
-      quickReplies: otherNow.slice(0, 3).map((m) => `Đặt vé phim ${m.title}`),
+      quickReplies: bookableMovies.slice(0, 3).map((m) => `Đặt vé phim ${m.title}`),
     };
   }
 
@@ -90,14 +127,23 @@ export const resolveBookingParameters = async ({
   );
 
   if (allMovieShowtimes.length === 0) {
+    const otherBookable = bookableMovies.filter((m) => m.id !== selectedMovie.id);
+    if (otherBookable.length > 0) {
+      return {
+        status: 'NO_SHOWTIMES',
+        movie: selectedMovie,
+        message: `Xin lỗi bạn, hiện phim ${selectedMovie.title} tạm thời chưa có suất chiếu sắp tới nào đang mở bán. Hẹn bạn quay lại vào ngày khác khi rạp mở thêm suất để xem phim ${selectedMovie.title}, hoặc bạn có thể tham khảo các phim khác hiện đang có lịch chiếu bên dưới nhé:`,
+        quickReplies: otherBookable.slice(0, 3).map((m) => `Đặt vé phim ${m.title}`),
+      };
+    }
+    const soonHint = comingSoonMovies[0]?.releaseDate
+      ? ` Sắp tới rạp có phim mới khởi chiếu từ ngày ${formatDateDisplay(comingSoonMovies[0].releaseDate)} — bạn có thể xem trước danh sách phim sắp chiếu nhé.`
+      : '';
     return {
       status: 'NO_SHOWTIMES',
       movie: selectedMovie,
-      message: `Hiện phim ${selectedMovie.title} chưa có suất chiếu sắp tới nào đang mở bán. Bạn muốn xem phim khác đang có lịch chiếu không?`,
-      quickReplies: movies
-        .filter((m) => m.status === MovieStatus.NOW_SHOWING && m.id !== selectedMovie.id)
-        .slice(0, 3)
-        .map((m) => `Đặt vé phim ${m.title}`),
+      message: `Xin lỗi bạn rất nhiều, hiện tại phim ${selectedMovie.title} cũng như toàn bộ các phim khác tại CINEMAX tạm thời đều chưa có suất chiếu sắp tới nào đang mở bán. Rạp đang cập nhật lịch chiếu mới — hẹn bạn quay lại vào ngày khác để xem phim ${selectedMovie.title} nhé!${soonHint}`,
+      quickReplies: nonBookingQuickReplies,
     };
   }
 
