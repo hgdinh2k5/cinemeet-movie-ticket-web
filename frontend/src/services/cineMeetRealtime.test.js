@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 afterEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   vi.doUnmock("socket.io-client");
   vi.resetModules();
 });
@@ -16,7 +17,7 @@ it("joins authorized Socket.IO rooms after connect and rejoins after reconnect",
     options = settings;
     return socket;
   } }));
-  localStorage.setItem("token", "test-token");
+  sessionStorage.setItem("token", "test-token");
   const { cineMeetRealtime } = await import("./cineMeetRealtime");
   options.auth((value) => expect(value).toEqual({ token: "test-token" }));
   const matchId = "64b000000000000000000001";

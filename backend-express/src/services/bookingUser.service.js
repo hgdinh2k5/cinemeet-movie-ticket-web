@@ -1,6 +1,8 @@
 import Booking from '../models/Booking.js';
 import Ticket from '../models/Ticket.js';
 import BookingCombo from '../models/BookingCombo.js';
+import Payment from '../models/Payment.js';
+import { expirePendingBookings } from './booking.service.js';
 import ApiError from '../utils/apiError.util.js';
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -18,11 +20,12 @@ const formatTime = (date) => {
 const formatDateTime = (date) => `${formatDate(date)} ${formatTime(date)}`;
 
 const mapToMyBookingResponse = async (booking) => {
-  const [tickets, bookingCombos] = await Promise.all([
+  const [tickets, bookingCombos, payment] = await Promise.all([
     Ticket.find({ booking: booking._id }).populate('seat'),
     BookingCombo.find({ booking: booking._id })
       .populate('combo')
       .populate('receivedByStaff'),
+    Payment.findOne({ booking: booking._id }).select('status'),
   ]);
 
   const seatLabels = tickets
@@ -51,6 +54,7 @@ const mapToMyBookingResponse = async (booking) => {
 
   return {
     bookingId: booking._id.toString(),
+    groupBookingSessionId: booking.groupBookingSession?.toString() || null,
     movieTitle: movie?.title || '',
     posterUrl: movie?.images || null,
     showDate: showtime?.startTime ? formatDate(showtime.startTime) : '',
@@ -62,6 +66,7 @@ const mapToMyBookingResponse = async (booking) => {
     roomName: room?.name || '',
     seatLabels,
     status: booking.status,
+    paymentStatus: payment?.status || null,
     totalAmount: booking.totalAmount,
     bookingDate: booking.bookingDate ? formatDateTime(booking.bookingDate) : '',
     ticketCount: tickets.length,
@@ -81,7 +86,7 @@ export const getMyBookings = async (customerId) => {
 };
 
 export const getBookingDetail = async (bookingId, customerId) => {
-  const booking = await Booking.findById(bookingId).populate({
+  let booking = await Booking.findById(bookingId).populate({
     path: 'showtime',
     populate: [{ path: 'movie' }, { path: 'cinema' }, { path: 'room' }],
   });
@@ -91,6 +96,11 @@ export const getBookingDetail = async (bookingId, customerId) => {
   }
   if (!booking.customer || booking.customer.toString() !== customerId.toString()) {
     throw new ApiError(403, 'Bạn không có quyền xem booking này');
+  }
+  if (booking.status === 'PENDING' && booking.paymentDeadline <= new Date()) {
+    await expirePendingBookings(booking.showtime._id);
+    booking = await Booking.findById(bookingId).populate({ path: 'showtime',
+      populate: [{ path: 'movie' }, { path: 'cinema' }, { path: 'room' }] });
   }
 
   return mapToMyBookingResponse(booking);

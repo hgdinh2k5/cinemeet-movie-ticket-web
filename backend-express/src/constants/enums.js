@@ -162,6 +162,7 @@ export const PaymentStatus = Object.freeze({
   UNPAID: 'UNPAID',
   PAID: 'PAID',
   FAILED: 'FAILED',
+  RECONCILE: 'RECONCILE',
 });
 
 export const ReviewStatus = Object.freeze({

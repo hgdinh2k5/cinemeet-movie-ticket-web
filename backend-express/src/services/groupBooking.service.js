@@ -10,8 +10,11 @@ import CineMeetSeatLock from '../models/CineMeetSeatLock.js';
 import CineMeetPaymentAttempt from '../models/CineMeetPaymentAttempt.js';
 import Ticket from '../models/Ticket.js';
 import Booking from '../models/Booking.js';
+import Payment from '../models/Payment.js';
 import {
   BookingStatus,
+  PaymentMethod,
+  PaymentStatus,
   GroupBookingStatus,
   GroupMemberStatus,
   SeatStatus,
@@ -19,6 +22,7 @@ import {
 } from '../constants/enums.js';
 import * as realtimePublisher from './cineMeetRealtime.service.js';
 import * as vnPayService from './vnpay.service.js';
+import * as bookingService from './booking.service.js';
 import ApiError from '../utils/apiError.util.js';
 
 const GROUP_EXPIRATION_HOURS = 2;
@@ -87,7 +91,7 @@ const findAccessible = async (groupId, customer) => {
   return group;
 };
 
-const serializeGroup = (populatedGroup, members, profileByOwner, paymentPending = false) => {
+const serializeGroup = (populatedGroup, members, profileByOwner, pendingAttempts = []) => {
   const memberItems = members.map((m) => {
     const profile = profileByOwner.get(m.customer?._id?.toString());
     return {
@@ -98,6 +102,8 @@ const serializeGroup = (populatedGroup, members, profileByOwner, paymentPending 
       seatLabel: hasLiveSeat(m) ? seatLabel(m.seat) : null,
       seatHoldExpiresAt: hasLiveSeat(m) && m.status !== GroupMemberStatus.PAID ? m.seatHold.expiresAt : null,
       status: m.status,
+      paymentPending: m.status !== GroupMemberStatus.PAID && pendingAttempts.some((attempt) =>
+        attempt.participantPayment.toString() === m._id.toString()),
       amount: m.amount,
     };
   });
@@ -120,9 +126,19 @@ const serializeGroup = (populatedGroup, members, profileByOwner, paymentPending 
     startTime: st?.startTime || null,
     seatsAdjacent: members.length === 2 && members.every((m) => hasLiveSeat(m)) &&
       adjacentSeats(members[0].seat, members[1].seat),
-    seatSelectionLocked: paymentPending,
+    seatSelectionLocked: pendingAttempts.length > 0,
     members: memberItems,
   };
+};
+
+const pendingMemberBookings = async (members, session = null) => {
+  const ids = members.map(member => member.booking).filter(Boolean);
+  if (!ids.length) return [];
+  const bookings = await Booking.find({ _id: { $in: ids }, status: BookingStatus.PENDING,
+    paymentDeadline: { $gt: new Date() } }).select('_id').session(session);
+  const pendingIds = new Set(bookings.map(booking => booking._id.toString()));
+  return members.filter(member => member.booking && pendingIds.has(member.booking.toString()))
+    .map(member => ({ participantPayment: member._id, groupBookingSession: member.groupBookingSession }));
 };
 
 const toResponse = async (group) => {
@@ -135,9 +151,10 @@ const toResponse = async (group) => {
     $in: members.map((member) => member.customer?._id).filter(Boolean),
   } });
   const profileByOwner = new Map(profiles.map((profile) => [profile.ownerCustomer.toString(), profile]));
-  const paymentPending = await CineMeetPaymentAttempt.exists({ groupBookingSession: group._id,
-    status: 'PENDING', expiresAt: { $gt: new Date() } });
-  return serializeGroup(populatedGroup, members, profileByOwner, Boolean(paymentPending));
+  const pendingAttempts = await CineMeetPaymentAttempt.find({ groupBookingSession: group._id,
+    status: 'PENDING', expiresAt: { $gt: new Date() } }).select('participantPayment');
+  const normalPending = await pendingMemberBookings(members);
+  return serializeGroup(populatedGroup, members, profileByOwner, [...pendingAttempts, ...normalPending]);
 };
 
 const expireIfNeeded = async (group) => {
@@ -166,7 +183,10 @@ const expireIfNeeded = async (group) => {
 };
 
 const requireActiveGroup = async (groupId, customer) => {
+  await findAccessible(groupId, customer);
+  await syncGroupBookings(groupId);
   const group = await findAccessible(groupId, customer);
+  await bookingService.expirePendingBookings(group.showtime._id);
   await expireIfNeeded(group);
   if (
     group.status === GroupBookingStatus.EXPIRED ||
@@ -237,7 +257,11 @@ export const getMyGroups = async (email) => {
     if (!membersByGroup.has(id)) membersByGroup.set(id, []);
     membersByGroup.get(id).push(member);
   }
-  return groups.map((group) => serializeGroup(group, membersByGroup.get(group._id.toString()) || [], profileByOwner));
+  const pendingAttempts = await CineMeetPaymentAttempt.find({ groupBookingSession: { $in: groupIds },
+    status: 'PENDING', expiresAt: { $gt: new Date() } }).select('groupBookingSession participantPayment');
+  const normalPending = await pendingMemberBookings(members);
+  return groups.map((group) => serializeGroup(group, membersByGroup.get(group._id.toString()) || [], profileByOwner,
+    [...pendingAttempts, ...normalPending].filter((attempt) => attempt.groupBookingSession.toString() === group._id.toString())));
 };
 
 export const getGroupForMatch = async (email, matchId) => {
@@ -248,15 +272,19 @@ export const getGroupForMatch = async (email, matchId) => {
   }).sort({ createdAt: -1 });
 
   if (!group) return null;
-  await expireIfNeeded(group);
-  return toResponse(group);
+  await syncGroupBookings(group._id);
+  const currentGroup = await GroupBookingSession.findById(group._id);
+  await expireIfNeeded(currentGroup);
+  return toResponse(currentGroup);
 };
 
 export const getGroup = async (email, groupId) => {
   const customer = await findCustomer(email);
   const group = await findAccessible(groupId, customer);
-  await expireIfNeeded(group);
-  return toResponse(group);
+  await syncGroupBookings(group._id);
+  const currentGroup = await GroupBookingSession.findById(group._id);
+  await expireIfNeeded(currentGroup);
+  return toResponse(currentGroup);
 };
 
 export const selectSeat = async (email, groupId, seatId) => {
@@ -266,6 +294,7 @@ export const selectSeat = async (email, groupId, seatId) => {
   try {
     await mongoose.connection.transaction(async (session) => {
       const group = await lockSeatSelection(groupId, customer, session);
+      await bookingService.expirePendingBookings(group.showtime._id, session);
       const members = await selectionMembers(group._id, session);
       if (members.length !== 2) throw new ApiError(409, 'Nhóm xem phim cần đúng hai thành viên');
       const member = members.find((m) => m.customer.toString() === customer._id.toString());
@@ -273,9 +302,10 @@ export const selectSeat = async (email, groupId, seatId) => {
       if (!member) throw new ApiError(403, 'Bạn không thuộc nhóm này');
       if (member.status === GroupMemberStatus.PAID) throw new ApiError(409, 'Vé đã thanh toán nên không thể đổi ghế');
       const now = new Date();
-      if (await CineMeetPaymentAttempt.exists({ groupBookingSession: group._id,
+      if ((await pendingMemberBookings([member], session)).length ||
+          await CineMeetPaymentAttempt.exists({ participantPayment: member._id,
         status: 'PENDING', expiresAt: { $gt: now } }).session(session)) {
-        throw new ApiError(409, 'Một thành viên đang thanh toán. Hai bạn có thể đổi ghế sau khi giao dịch kết thúc.');
+        throw new ApiError(409, 'Vé của bạn đang được thanh toán nên chưa thể đổi ghế.');
       }
       const seat = await Seat.findById(seatId).session(session);
       if (!seat || seat.room?.toString() !== group.showtime.room._id.toString()) {
@@ -344,6 +374,7 @@ export const resetSeats = async (email, groupId) => {
     const group = await lockSeatSelection(groupId, customer, session);
     const members = await ParticipantPayment.find({ groupBookingSession: group._id }).session(session);
     if (members.some((member) => member.status === GroupMemberStatus.PAID) ||
+        (await pendingMemberBookings(members, session)).length ||
         await CineMeetPaymentAttempt.exists({ groupBookingSession: group._id,
           status: 'PENDING', expiresAt: { $gt: new Date() } }).session(session)) {
       throw new ApiError(409, 'Không thể chọn lại cặp ghế khi đã thanh toán hoặc đang có giao dịch chờ xác nhận.');
@@ -365,6 +396,7 @@ export const resetSeats = async (email, groupId) => {
   return response;
 };
 
+// Compatibility for old CM references only; new payments go through bookingService.checkout.
 const createBookingAndTicket = async (group, member, session) => {
   const now = new Date();
   const [booking] = await Booking.create([{
@@ -373,9 +405,9 @@ const createBookingAndTicket = async (group, member, session) => {
     groupBookingSession: group._id,
     bookingDate: now,
     paymentDeadline: now,
-    basePrice: group.showtime.basePrice,
-    subtotal: group.showtime.basePrice,
-    totalAmount: group.showtime.basePrice,
+    basePrice: member.amount,
+    subtotal: member.amount,
+    totalAmount: member.amount,
     discountAmount: 0,
     status: BookingStatus.CONFIRMED,
   }], { session });
@@ -391,52 +423,114 @@ const createBookingAndTicket = async (group, member, session) => {
     confirmationCode: crypto.randomUUID().slice(0, 6).toUpperCase(),
     qrCode: crypto.randomUUID(),
   }], { session });
+  return booking;
 };
 
+// CineMeet supplies the authorized member's single seat; checkout, payment
+// reference and Return URL are exactly the ordinary individual booking flow.
 export const createVNPayUrl = async (email, groupId, req) => {
   const customer = await findCustomer(email);
   await requireActiveGroup(groupId, customer);
-  await CineMeetPaymentAttempt.init();
   let paymentUrl;
-  await mongoose.connection.transaction(async (session) => {
+  await mongoose.connection.transaction(async session => {
     const group = await lockSeatSelection(groupId, customer, session);
     const members = await selectionMembers(group._id, session);
-    const member = members.find((m) => m.customer.toString() === customer._id.toString());
+    const member = members.find(item => item.customer.toString() === customer._id.toString());
     if (!member) throw new ApiError(403, 'Bạn không thuộc nhóm này');
-    if (member.status === GroupMemberStatus.PAID) throw new ApiError(409, 'Đã thanh toán rồi');
-    if (members.length !== 2 || !members.every((m) => hasLiveSeat(m) &&
-        m.seat.room?.toString() === group.showtime.room._id.toString() &&
-        (m.status === GroupMemberStatus.PAID || m.seatHold.showtime?.toString() === group.showtime._id.toString())) ||
-        !adjacentSeats(members[0].seat, members[1].seat)) {
-      throw new ApiError(409, 'Cả hai cần chọn và giữ hai ghế liền nhau trước khi thanh toán.');
+    if (member.status === GroupMemberStatus.PAID) throw new ApiError(409, 'Vé của bạn đã thanh toán.');
+    if (!hasLiveSeat(member) || member.seat.room?.toString() !== group.showtime.room._id.toString() ||
+        member.seatHold.showtime?.toString() !== group.showtime._id.toString()) {
+      throw new ApiError(409, 'Vui lòng chọn và giữ ghế của bạn trước khi thanh toán.');
     }
     const now = new Date();
-    for (const person of members) {
-      const paid = person.status === GroupMemberStatus.PAID;
-      if (!paid && person.seatHold.expiresAt.getTime() - now.getTime() < 30000) {
-        throw new ApiError(409, 'Thời gian giữ ghế sắp hết. Hai bạn vui lòng chọn lại ghế.');
+    if (member.seatHold.expiresAt.getTime() - now.getTime() < 30000) {
+      throw new ApiError(409, 'Thời gian giữ ghế sắp hết. Vui lòng chọn lại ghế của bạn.');
+    }
+    if (!await CineMeetSeatLock.exists({ showtime: group.showtime._id, seat: member.seat._id,
+      customer: customer._id, groupBookingSession: group._id, paid: false, expiresAt: { $gt: now } }).session(session)) {
+      throw new ApiError(409, 'Ghế không còn được giữ. Vui lòng chọn lại.');
+    }
+    if (member.booking) {
+      const booking = await Booking.findById(member.booking).session(session);
+      const payment = await Payment.findOne({ booking: member.booking, participantPayment: member._id })
+        .select('+paymentUrl').session(session);
+      if (payment?.status === PaymentStatus.RECONCILE) {
+        throw new ApiError(409, 'Giao dịch của bạn cần được hỗ trợ đối soát trước khi thanh toán lại.');
       }
-      if (!await CineMeetSeatLock.exists({ showtime: group.showtime._id, seat: person.seat._id,
-        customer: person.customer, groupBookingSession: group._id,
-        ...(paid ? { paid: true } : { paid: false, expiresAt: { $gt: now } }) }).session(session)) {
-        throw new ApiError(409, 'Một trong hai ghế không còn được giữ. Vui lòng chọn lại.');
+      if (payment?.status === PaymentStatus.PAID) throw new ApiError(409, 'Vé của bạn đã thanh toán.');
+      if (booking?.status === BookingStatus.PENDING && booking.paymentDeadline > now &&
+          payment?.status === PaymentStatus.UNPAID && payment.paymentUrl) {
+        paymentUrl = payment.paymentUrl;
+        return;
       }
     }
+    // Do not create a second payable order while a pre-migration link is live.
     if (await CineMeetPaymentAttempt.exists({ participantPayment: member._id,
       status: 'PENDING', expiresAt: { $gt: now } }).session(session)) {
-      throw new ApiError(409, 'Giao dịch VNPay đang chờ xác nhận');
+      throw new ApiError(409, 'Vé đang có giao dịch cũ chưa kết thúc. Vui lòng kiểm tra giao dịch đó trước khi tạo đơn mới.');
     }
-    const txnRef = `CM${crypto.randomUUID().replace(/-/g, '')}`;
-    const returnUrl = process.env.VNPAY_CINEMEET_RETURN_URL ||
-      'http://localhost:8081/api/cinemeet/group-bookings/vnpay-return';
-    paymentUrl = vnPayService.createPaymentUrl(req, member.amount,
-      `Thanh toan ve nhom CineMeet ${groupId}`, txnRef, returnUrl, member.seatHold.expiresAt);
-    await CineMeetPaymentAttempt.create([{ txnRef, groupBookingSession: group._id,
-      customer: customer._id, participantPayment: member._id, seat: member.seat._id,
-      amount: member.amount, currency: 'VND', expiresAt: member.seatHold.expiresAt }], { session });
+    const result = await bookingService.checkout({ customerId: customer._id.toString(),
+      showtimeId: group.showtime._id.toString(), seatIds: [member.seat._id.toString()], combos: [] }, req,
+      { session, groupBookingSession: group._id, participantPayment: member._id,
+        paymentDeadline: member.seatHold.expiresAt });
+    member.booking = result.bookingId;
+    member.amount = result.totalAmount;
+    await member.save({ session });
+    await SeatHold.updateOne({ _id: member.seatHold._id }, { $set: { booking: result.bookingId } }).session(session);
+    paymentUrl = result.paymentUrl;
   });
   realtimePublisher.publishGroup(groupId, 'GROUP_UPDATED', await toResponse({ _id: groupId }));
   return paymentUrl;
+};
+
+// Update the shared seating view only after the ordinary payment flow has
+// persisted the individual order. Never charge or issue another ticket here.
+export const syncBookingPayment = async bookingId => {
+  const booking = await Booking.findById(bookingId);
+  if (!booking?.groupBookingSession) return null;
+  const payment = await Payment.findOne({ booking: booking._id, participantPayment: { $ne: null } });
+  if (!payment || payment.status === PaymentStatus.UNPAID) return booking.groupBookingSession.toString();
+  let changed = false;
+  await mongoose.connection.transaction(async session => {
+    const group = await GroupBookingSession.findOneAndUpdate({ _id: booking.groupBookingSession },
+      { $inc: { seatSelectionVersion: 1 } }, { returnDocument: 'after', session });
+    if (!group) return;
+    const member = await ParticipantPayment.findOne({ _id: payment.participantPayment,
+      groupBookingSession: group._id, customer: booking.customer, booking: booking._id }).session(session);
+    if (!member || member.status === GroupMemberStatus.PAID) return;
+    if (payment.status === PaymentStatus.PAID && [BookingStatus.CONFIRMED, 'USED'].includes(booking.status)) {
+      const ticket = await Ticket.findOne({ booking: booking._id, status: { $in: [TicketStatus.CONFIRMED,
+        TicketStatus.ISSUED, TicketStatus.USED] } }).session(session);
+      if (!ticket) return;
+      member.status = GroupMemberStatus.PAID;
+      member.seat = ticket.seat;
+      await CineMeetSeatLock.updateOne({ groupBookingSession: group._id, customer: booking.customer,
+        seat: ticket.seat }, { $set: { paid: true } }).session(session);
+    } else if (payment.status === PaymentStatus.FAILED && member.status !== GroupMemberStatus.CANCELLED) {
+      member.status = GroupMemberStatus.FAILED;
+    } else return;
+    await member.save({ session });
+    if ([GroupBookingStatus.WAITING, GroupBookingStatus.PROCESSING].includes(group.status)) {
+      const all = await ParticipantPayment.find({ groupBookingSession: group._id }).session(session);
+      group.status = all.length === 2 && all.every(item => item.status === GroupMemberStatus.PAID)
+        ? GroupBookingStatus.COMPLETED : GroupBookingStatus.PROCESSING;
+      await group.save({ session });
+    }
+    changed = true;
+  });
+  if (changed) realtimePublisher.publishGroup(booking.groupBookingSession.toString(), 'GROUP_UPDATED',
+    await toResponse({ _id: booking.groupBookingSession }));
+  return booking.groupBookingSession.toString();
+};
+
+const syncGroupBookings = async groupId => {
+  const members = await ParticipantPayment.find({ groupBookingSession: groupId, status: { $ne: GroupMemberStatus.PAID },
+    booking: { $ne: null } }).populate('booking', 'status');
+  for (const member of members) {
+    if (member.booking && [BookingStatus.CONFIRMED, BookingStatus.CANCELLED, 'USED'].includes(member.booking.status)) {
+      await syncBookingPayment(member.booking._id);
+    }
+  }
 };
 
 const findVerifiedAttempt = async (params) => {
@@ -445,8 +539,11 @@ const findVerifiedAttempt = async (params) => {
   }
   const attempt = await CineMeetPaymentAttempt.findOne({ txnRef: params.vnp_TxnRef });
   if (!attempt) throw new ApiError(404, 'Không tìm thấy giao dịch');
+  // PAY 2.1.0 callbacks do not require vnp_CurrCode. The stored request is
+  // denominated in VND; still reject a different currency if one is supplied.
   if (params.vnp_TmnCode !== process.env.VNPAY_TMN_CODE ||
-      params.vnp_CurrCode !== attempt.currency ||
+      attempt.currency !== 'VND' ||
+      (params.vnp_CurrCode !== undefined && params.vnp_CurrCode !== attempt.currency) ||
       params.vnp_Amount !== String(Math.round(attempt.amount) * 100) ||
       !/^\d{2}$/.test(params.vnp_ResponseCode || '') ||
       !/^\d{2}$/.test(params.vnp_TransactionStatus || '')) {
@@ -455,9 +552,12 @@ const findVerifiedAttempt = async (params) => {
   return attempt;
 };
 
-// The browser return only reports the status already persisted by the server IPN.
+// Both channels carry a signed provider result. Process it server-side through
+// one transactional finalizer so Return URL works when IPN arrives late.
 export const getVNPayReturnStatus = async (params) => {
-  const attempt = await findVerifiedAttempt(params);
+  const verified = await findVerifiedAttempt(params);
+  await settleVerifiedVNPayResult(verified, params);
+  const attempt = await CineMeetPaymentAttempt.findById(verified._id).select('status');
   return attempt.status;
 };
 
@@ -465,20 +565,34 @@ export const getPaymentAttemptStatus = async (email, txnRef) => {
   const customer = await findCustomer(email);
   const attempt = await CineMeetPaymentAttempt.findOne({ txnRef, customer: customer._id });
   if (!attempt) throw new ApiError(404, 'Không tìm thấy giao dịch');
-  return { status: attempt.status };
+  let bookingId = attempt.booking?.toString() || null;
+  if (attempt.status === 'PAID' && !bookingId) {
+    const booking = await Booking.findOne({ groupBookingSession: attempt.groupBookingSession,
+      customer: customer._id, status: BookingStatus.CONFIRMED }).select('_id');
+    bookingId = booking?._id.toString() || null;
+  }
+  return { status: attempt.status, bookingId };
 };
 
-export const handleVNPayIPN = async (params) => {
-  const verified = await findVerifiedAttempt(params);
+const settleVerifiedVNPayResult = async (verified, params) => {
   const success = params.vnp_ResponseCode === '00' && params.vnp_TransactionStatus === '00';
-  if (success && !params.vnp_TransactionNo) throw new ApiError(409, 'Thiếu mã giao dịch VNPay');
+  if (success && (!params.vnp_TransactionNo || params.vnp_TransactionNo === '0')) {
+    throw new ApiError(409, 'Thiếu mã giao dịch VNPay');
+  }
 
-  if (success) await Ticket.init();
+  if (success) {
+    await Ticket.init();
+    await Booking.init();
+    await Payment.init();
+  }
 
   let groupId = null;
   await mongoose.connection.transaction(async (session) => {
-    const attempt = await CineMeetPaymentAttempt.findById(verified._id).session(session);
-    if (attempt.status !== 'PENDING') return;
+    // The first write serializes Return URL and IPN callbacks before either
+    // can create an order, a payment ledger entry, or a ticket.
+    const attempt = await CineMeetPaymentAttempt.findOneAndUpdate({ _id: verified._id, status: 'PENDING' },
+      { $inc: { settlementVersion: 1 } }, { returnDocument: 'after', session });
+    if (!attempt) return;
     const group = await GroupBookingSession.findById(attempt.groupBookingSession)
       .populate('showtime').session(session);
     const member = await ParticipantPayment.findById(attempt.participantPayment).session(session);
@@ -487,7 +601,10 @@ export const handleVNPayIPN = async (params) => {
       // attempt without reopening a closed group or altering a different seat.
       attempt.status = 'FAILED';
       attempt.completedAt = new Date();
-      if (params.vnp_TransactionNo) attempt.providerTransactionNo = String(params.vnp_TransactionNo);
+      // Failed/cancelled responses can use 0; it is not a unique provider ID.
+      if (params.vnp_TransactionNo && params.vnp_TransactionNo !== '0') {
+        attempt.providerTransactionNo = String(params.vnp_TransactionNo);
+      }
       await attempt.save({ session });
       if (group && member &&
           [GroupBookingStatus.WAITING, GroupBookingStatus.PROCESSING].includes(group.status) &&
@@ -532,7 +649,13 @@ export const handleVNPayIPN = async (params) => {
         status: { $ne: TicketStatus.CANCELLED } }).session(session)) {
       return reconcile('SEAT_ALREADY_BOOKED');
     }
-    await createBookingAndTicket(group, member, session);
+    const booking = await createBookingAndTicket(group, member, session);
+    await Payment.create([{
+      amount: attempt.amount, transactionCode: attempt.txnRef,
+      paymentMethod: PaymentMethod.VNPAY, status: PaymentStatus.PAID,
+      paidAt: new Date(), booking: booking._id, participantPayment: member._id,
+    }], { session });
+    attempt.booking = booking._id;
     member.status = GroupMemberStatus.PAID;
     await member.save({ session });
     lock.paid = true;
@@ -550,31 +673,47 @@ export const handleVNPayIPN = async (params) => {
     await toResponse({ _id: groupId }));
 };
 
+export const handleVNPayIPN = async (params) => {
+  const verified = await findVerifiedAttempt(params);
+  await settleVerifiedVNPayResult(verified, params);
+};
+
 export const cancelGroup = async (email, groupId) => {
   const customer = await findCustomer(email);
-  const group = await findAccessible(groupId, customer);
-  if (group.status === GroupBookingStatus.COMPLETED) {
-    throw new ApiError(409, 'Nhóm đã hoàn tất không thể hủy');
-  }
-
-  group.status = GroupBookingStatus.CANCELLED;
-  const members = await ParticipantPayment.find({ groupBookingSession: group._id });
-  for (const member of members) {
-    if (member.status !== GroupMemberStatus.PAID) {
-      member.status = GroupMemberStatus.CANCELLED;
-      const holdId = member.seatHold;
-      const seatId = member.seat;
-      member.seatHold = null;
-      member.seat = null;
-      await member.save();
-      if (holdId) await SeatHold.findByIdAndDelete(holdId);
-      await releaseSeatLock(group.showtime._id || group.showtime, seatId, member.customer);
+  await findAccessible(groupId, customer);
+  await syncGroupBookings(groupId);
+  await mongoose.connection.transaction(async session => {
+    const group = await GroupBookingSession.findOneAndUpdate({ _id: groupId, participants: customer._id },
+      { $inc: { seatSelectionVersion: 1 } }, { returnDocument: 'after', session });
+    if (group.status === GroupBookingStatus.COMPLETED) {
+      throw new ApiError(409, 'Nhóm đã hoàn tất không thể hủy');
     }
-  }
-  await group.save();
+    await bookingService.expirePendingBookings(group.showtime, session);
+    const members = await ParticipantPayment.find({ groupBookingSession: group._id }).session(session);
+    if ((await pendingMemberBookings(members, session)).length ||
+        await CineMeetPaymentAttempt.exists({ groupBookingSession: group._id, status: 'PENDING',
+          expiresAt: { $gt: new Date() } }).session(session)) {
+      throw new ApiError(409, 'Đang có giao dịch chờ thanh toán. Vui lòng hoàn tất hoặc chờ giao dịch hết hạn trước khi hủy buổi xem.');
+    }
+    group.status = GroupBookingStatus.CANCELLED;
+    for (const member of members) {
+      if (member.status !== GroupMemberStatus.PAID) {
+        member.status = GroupMemberStatus.CANCELLED;
+        const holdId = member.seatHold;
+        const seatId = member.seat;
+        member.seatHold = null;
+        member.seat = null;
+        await member.save({ session });
+        if (holdId) await SeatHold.findByIdAndDelete(holdId).session(session);
+        if (seatId) await CineMeetSeatLock.deleteOne({ showtime: group.showtime, seat: seatId,
+          customer: member.customer, paid: false }).session(session);
+      }
+    }
+    await group.save({ session });
+  });
 
-  const response = await toResponse(group);
-  realtimePublisher.publishGroup(group._id.toString(), 'GROUP_UPDATED', response);
+  const response = await toResponse({ _id: groupId });
+  realtimePublisher.publishGroup(groupId, 'GROUP_UPDATED', response);
   return response;
 };
 
@@ -582,6 +721,7 @@ export const getGroupSeats = async (email, groupId) => {
   const customer = await findCustomer(email);
   const group = await findAccessible(groupId, customer);
   const showtime = group.showtime;
+  if (showtime) await bookingService.expirePendingBookings(showtime._id);
 
   if (!showtime?.room) {
     return { availableSeats: [] };

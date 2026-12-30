@@ -54,15 +54,24 @@ export const createVNPayUrl = async (req, res, next) => {
 export const handleVNPayReturn = async (req, res) => {
   const frontendUrl =
     process.env.FRONTEND_CINEMEET_PAYMENT_URL || 'http://localhost:5173/cinemeet/payment/result';
+  const txnRef = typeof req.query.vnp_TxnRef === 'string' && /^CM[a-f0-9]{32}$/i.test(req.query.vnp_TxnRef)
+    ? req.query.vnp_TxnRef : '';
+  const resultUrl = (status, reason) => {
+    const url = new URL(frontendUrl);
+    url.searchParams.set('status', status);
+    if (txnRef) url.searchParams.set('txnRef', txnRef);
+    if (reason) url.searchParams.set('reason', reason);
+    return url.toString();
+  };
   try {
     const status = await groupBookingService.getVNPayReturnStatus(req.query);
-    const suffix = `&txnRef=${encodeURIComponent(req.query.vnp_TxnRef || '')}`;
-    if (status === 'PAID') {
-      return res.redirect(`${frontendUrl}?status=success${suffix}`);
-    }
-    return res.redirect(`${frontendUrl}?status=${status === 'FAILED' ? 'failed' : status === 'RECONCILE' ? 'reconcile' : 'pending'}${suffix}`);
-  } catch {
-    return res.redirect(`${frontendUrl}?status=error`);
+    return res.redirect(resultUrl({ PAID: 'success', FAILED: 'failed', RECONCILE: 'reconcile' }[status] || 'pending'));
+  } catch (error) {
+    const reason = error.statusCode === 400 ? 'invalid_signature' : error.statusCode === 409
+      ? 'callback_mismatch' : error.statusCode === 404 ? 'transaction_not_found' : 'callback_error';
+    // Log only correlation data, never provider session tokens or signatures.
+    console.warn('CineMeet VNPay return could not be verified', { txnRef, reason });
+    return res.redirect(resultUrl('error', reason));
   }
 };
 
