@@ -207,6 +207,7 @@ export class ChatbotEngine {
           quickReplies: ['Phim nào đang chiếu?', 'Đặt vé nhanh qua trợ lý'],
           sources: [{ knowledgeId: faq.entry.id, label: faq.entry.source || 'FAQ' }],
           precomputedLines: [faq.entry.answer],
+          returnDirectly: route.topic === 'CINEMEET_INFO',
         };
       }
     }

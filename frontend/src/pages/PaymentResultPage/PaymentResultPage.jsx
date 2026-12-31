@@ -19,6 +19,9 @@ const paymentStates = {
 const groupStatus = { PAID: "success", FAILED: "failed", RECONCILE: "reconcile", PENDING: "pending" };
 const bookingStatus = { CONFIRMED: "success", USED: "success", CANCELLED: "failed", EXPIRED: "failed", PENDING: "pending" };
 
+export const PAYMENT_SUCCESS_EVENT = 'cinemax:payment-success';
+export const PENDING_PAYMENT_THANKS_KEY = 'cinemax_chatbot_pending_thanks_v1';
+
 export default function PaymentResultPage() {
   const [searchParams] = useSearchParams();
   const { pathname } = useLocation();
@@ -86,6 +89,29 @@ export default function PaymentResultPage() {
   }, [status, hasReference, refreshStatus]);
 
   const isCineMeetBooking = pathname.startsWith("/cinemeet/") || searchParams.get("source") === "cinemeet" || Boolean(booking?.groupBookingSessionId);
+
+  useEffect(() => {
+    if (status !== "success") return;
+    const paymentKey = bookingId
+      ? `booking:${bookingId}`
+      : txnRef
+        ? `txn:${txnRef}`
+        : `path:${window.location.pathname}${window.location.search}`;
+    const payload = {
+      paymentKey,
+      bookingId: bookingId || null,
+      txnRef: txnRef || null,
+      isCineMeetPayment: isCineMeetBooking,
+      paidAt: new Date().toISOString(),
+    };
+    try {
+      sessionStorage.setItem(PENDING_PAYMENT_THANKS_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore storage errors
+    }
+    window.dispatchEvent(new CustomEvent(PAYMENT_SUCCESS_EVENT, { detail: payload }));
+  }, [status, bookingId, txnRef, isCineMeetBooking]);
+
   const view = paymentStates[status] || paymentStates.error;
   const reference = bookingId || txnRef;
   const copied = Boolean(reference && copiedReference === reference);

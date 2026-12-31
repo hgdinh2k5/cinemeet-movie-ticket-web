@@ -12,7 +12,54 @@ import './ChatbotWidget.css';
 import './ChatbotPolish.css';
 
 const CHAT_STORAGE_KEY = 'cinemax_chatbot_state_v1';
+const THANKED_PAYMENTS_KEY = 'cinemax_chatbot_thanked_payments_v1';
+const PENDING_PAYMENT_THANKS_KEY = 'cinemax_chatbot_pending_thanks_v1';
+const PENDING_OPEN_AFTER_PAYMENT_KEY = 'cinemax_chatbot_open_after_payment_v1';
+const PAYMENT_SUCCESS_EVENT = 'cinemax:payment-success';
 const DRAFT_TTL_MS = 15 * 60 * 1000;
+
+const hasThankedPayment = (paymentKey) => {
+  if (!paymentKey) return false;
+  try {
+    const raw = sessionStorage.getItem(THANKED_PAYMENTS_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) && list.includes(paymentKey);
+  } catch {
+    return false;
+  }
+};
+
+const markThankedPayment = (paymentKey) => {
+  if (!paymentKey) return;
+  try {
+    const raw = sessionStorage.getItem(THANKED_PAYMENTS_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    const next = Array.isArray(list) ? [...new Set([...list, paymentKey])].slice(-20) : [paymentKey];
+    sessionStorage.setItem(THANKED_PAYMENTS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+};
+
+const buildPaymentThankYouMessage = ({ paymentKey, bookingId, isCineMeetPayment, paidAt }) => {
+  const orderText = bookingId ? ` (mã đơn #${bookingId})` : '';
+  const cineMeetLine = isCineMeetPayment
+    ? 'Lần tới nếu bạn muốn tìm thêm bạn xem phim cùng gu, ghép đôi trò chuyện, hẹn lịch đi xem chung hay đặt vé nhóm, hãy tiếp tục đồng hành cùng tính năng CineMeet trên CINEMAX nhé!'
+    : 'À, ngoài đặt vé lẻ, hệ thống bên mình còn có tính năng CineMeet — nơi bạn có thể tìm bạn xem phim cùng gu, ghép đôi trò chuyện, hẹn lịch đi xem chung và đặt vé nhóm cực kỳ tiện lợi. Lần tới nếu muốn có thêm người đồng hành ra rạp, bạn nhớ ghé thử CineMeet nhé!';
+  return {
+    id: `pay-thanks-${paymentKey}-${Date.now()}`,
+    role: 'model',
+    sentAt: paidAt || new Date().toISOString(),
+    responseType: 'PAYMENT_THANK_YOU',
+    answer: `Cảm ơn bạn đã tin tưởng và đặt vé tại hệ thống CINEMAX${orderText}! Chúc bạn có một buổi xem phim thật vui vẻ và trọn vẹn nhé.\n\n${cineMeetLine}`,
+    cards: [],
+    actions: [
+      { type: 'OPEN_CINEMEET', label: 'Khám phá CineMeet', params: {} },
+      { type: 'MY_TICKETS', label: 'Xem vé của tôi', params: {} },
+    ],
+    quickReplies: ['/cinemeet', 'Combo bắp nước có gì?'],
+  };
+};
 
 const getStoredUser = () => {
   try {
@@ -73,6 +120,9 @@ export default function ChatbotWidget() {
     location.pathname.startsWith('/staff') ||
     location.pathname.startsWith('/login') ||
     location.pathname.startsWith('/register');
+  const isPaymentResultRoute =
+    location.pathname.startsWith('/payment/result') ||
+    location.pathname.startsWith('/cinemeet/payment/result');
 
   const user = getStoredUser();
   const isLoggedIn = Boolean(user?.id);
@@ -149,6 +199,69 @@ export default function ChatbotWidget() {
     }
   }, [location.pathname, isLoggedIn, isWidgetHidden]);
 
+  // Post thank-you + CineMeet intro message after successful booking payment.
+  // Do NOT auto-open on /payment/result itself — open automatically once user leaves that screen.
+  useEffect(() => {
+    if (!isCustomerLoggedIn) return undefined;
+
+    const deliverThankYou = (payload) => {
+      if (!payload?.paymentKey) return;
+      if (hasThankedPayment(payload.paymentKey)) {
+        try {
+          sessionStorage.removeItem(PENDING_PAYMENT_THANKS_KEY);
+        } catch {
+          // ignore storage errors
+        }
+        return;
+      }
+      markThankedPayment(payload.paymentKey);
+      try {
+        sessionStorage.removeItem(PENDING_PAYMENT_THANKS_KEY);
+      } catch {
+        // ignore storage errors
+      }
+      const msg = buildPaymentThankYouMessage(payload);
+      nearBottom.current = true;
+      setMessages((prev) => [...prev, msg]);
+      if (isPaymentResultRoute) {
+        try {
+          sessionStorage.setItem(PENDING_OPEN_AFTER_PAYMENT_KEY, '1');
+        } catch {
+          // ignore storage errors
+        }
+      } else {
+        setIsOpen(true);
+      }
+    };
+
+    try {
+      const raw = sessionStorage.getItem(PENDING_PAYMENT_THANKS_KEY);
+      if (raw) deliverThankYou(JSON.parse(raw));
+    } catch {
+      try {
+        sessionStorage.removeItem(PENDING_PAYMENT_THANKS_KEY);
+      } catch {
+        // ignore storage errors
+      }
+    }
+
+    if (!isPaymentResultRoute && !isHiddenRoute) {
+      try {
+        if (sessionStorage.getItem(PENDING_OPEN_AFTER_PAYMENT_KEY) === '1') {
+          sessionStorage.removeItem(PENDING_OPEN_AFTER_PAYMENT_KEY);
+          nearBottom.current = true;
+          setIsOpen(true);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+
+    const onPaymentSuccess = (event) => deliverThankYou(event?.detail);
+    window.addEventListener(PAYMENT_SUCCESS_EVENT, onPaymentSuccess);
+    return () => window.removeEventListener(PAYMENT_SUCCESS_EVENT, onPaymentSuccess);
+  }, [isCustomerLoggedIn, location.pathname, isPaymentResultRoute, isHiddenRoute]);
+
   useEffect(() => {
     if (isOpen && !isWidgetHidden) {
       const area = messagesAreaRef.current;
@@ -195,6 +308,10 @@ export default function ChatbotWidget() {
       case 'MY_TICKETS':
         setIsOpen(false);
         navigate('/my-tickets');
+        break;
+      case 'OPEN_CINEMEET':
+        setIsOpen(false);
+        navigate('/cinemeet');
         break;
       case 'CONTACT_SUPPORT':
         setIsOpen(false);
@@ -350,7 +467,17 @@ export default function ChatbotWidget() {
         onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
         <button type="submit" disabled={!inputValue.trim() || isSending} aria-label="Gửi tin nhắn cho trợ lý"><UiIcon name="send" /></button></div></form>
     </aside> : null}
-    <button ref={fabRef} type="button" className={`cb-fab cx-assistant-fab ${isOpen ? 'open' : ''}`} onClick={() => setIsOpen((value) => !value)}
+    <button ref={fabRef} type="button" className={`cb-fab cx-assistant-fab ${isOpen ? 'open' : ''}`} onClick={() => setIsOpen((value) => {
+      const next = !value;
+      if (next) {
+        try {
+          sessionStorage.removeItem(PENDING_OPEN_AFTER_PAYMENT_KEY);
+        } catch {
+          // ignore storage errors
+        }
+      }
+      return next;
+    })}
       aria-label={isOpen ? 'Thu gọn trợ lý CINEMAX' : 'Mở trợ lý CINEMAX'} aria-controls="cinemax-assistant" aria-expanded={isOpen}>
       <span className="cb-fab-symbol"><UiIcon name={isOpen ? 'close' : 'sparkle'} /></span>{!isOpen ? <span className="cb-fab-label">Trợ lý CINEMAX</span> : null}
     </button>

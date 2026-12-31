@@ -1,4 +1,4 @@
-import { containsPhrase, normalizeSimple } from './textNormalizer.js';
+import { containsPhrase, normalizeSimple, normalizeText } from './textNormalizer.js';
 
 export class IntentRouter {
   constructor(knowledgeRepository) {
@@ -9,18 +9,21 @@ export class IntentRouter {
   }
 
   route(text) {
+    const raw = normalizeText(text);
     const q = normalizeSimple(text);
-    if (!q) return { topic: null, intent: null, rule: null };
+    if (!q && !raw) return { topic: null, intent: null, rule: null };
 
     for (const rule of this.intents) {
       const anyList = rule.any || [];
       const allList = rule.all || [];
       const regexList = rule.regex || [];
+      const rawRegexList = rule.raw_regex || [];
 
       const anyMatched =
-        (anyList.length === 0 && regexList.length === 0) ||
+        (anyList.length === 0 && regexList.length === 0 && rawRegexList.length === 0) ||
         anyList.some((kw) => containsPhrase(q, kw)) ||
-        regexList.some((pattern) => new RegExp(pattern, 'i').test(q));
+        regexList.some((pattern) => new RegExp(pattern, 'i').test(q)) ||
+        rawRegexList.some((pattern) => new RegExp(pattern, 'i').test(raw));
       const allMatched = allList.length === 0 || allList.every((kw) => containsPhrase(q, kw));
 
       if (anyMatched && allMatched) {
