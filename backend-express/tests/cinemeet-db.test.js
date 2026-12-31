@@ -76,11 +76,17 @@ test('CineMeet transaction, invitation, swipe and batch query regressions', asyn
   await mongoose.connection.db.collection('cinemas').insertOne({ _id: cinema, name: 'Test cinema' });
   await mongoose.connection.db.collection('movies').insertOne({ _id: movie, title: 'Test movie' });
   await mongoose.connection.db.collection('showtimes').insertOne({ _id: showtime, room, cinema, movie,
-    basePrice: 120000, startTime: new Date(Date.now() + 3600000), status: 'AVAILABLE' });
+    basePrice: 120000, startTime: new Date(Date.now() + 3600000),
+    endTime: new Date(Date.now() + 10800000), status: 'AVAILABLE' });
   await mongoose.connection.db.collection('seats').insertOne({ _id: seat, room, rowLabel: 'A',
     columnNumber: 1, status: 'AVAILABLE' });
   await mongoose.connection.db.collection('seats').insertOne({ _id: secondSeat, room,
     rowLabel: 'A', columnNumber: 2, status: 'AVAILABLE' });
+  // Keep spare seats for the later invitation scenarios: paying this pair
+  // must not make their shared showtime SOLD_OUT.
+  await mongoose.connection.db.collection('seats').insertMany([1, 2].map(columnNumber => ({
+    _id: objectId(), room, rowLabel: 'Z', columnNumber, status: 'AVAILABLE',
+  })));
   await Ticket.init();
   const group = await GroupBookingSession.create({ showtime, participants: [a._id, b._id],
     status: 'WAITING', expiresAt: new Date(Date.now() + 3600000) });
@@ -258,7 +264,8 @@ test('CineMeet transaction, invitation, swipe and batch query regressions', asyn
   t.diagnostic(`Discover queries (5/20/50): ${JSON.stringify(fiveCandidateQueries)}/${JSON.stringify(twentyCandidateQueries)}/${JSON.stringify(fiftyCandidateQueries)}`);
 
   const extraShowtimes = Array.from({ length: 19 }, () => ({ _id: objectId(), room, cinema, movie,
-    basePrice: 120000, startTime: new Date(Date.now() + 3600000), status: 'AVAILABLE' }));
+    basePrice: 120000, startTime: new Date(Date.now() + 3600000),
+    endTime: new Date(Date.now() + 10800000), status: 'AVAILABLE' }));
   await mongoose.connection.db.collection('showtimes').insertMany(extraShowtimes);
   let relatedQueries = 0;
   mongoose.set('debug', (collection, method) => {
