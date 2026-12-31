@@ -1,6 +1,7 @@
 import { MovieStatus } from '../../constants/enums.js';
 import { formatDateDisplay } from '../core/nlu/dateResolver.js';
 import { fuzzyFind } from '../core/nlu/fuzzyMatcher.js';
+import { containsPhrase, normalizeSimple } from '../core/nlu/textNormalizer.js';
 import { pickOrValidateSeats } from './seatAutoPicker.js';
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -9,6 +10,28 @@ const timeToMinutes = (hhmm) => {
   if (!hhmm || !/^\d{1,2}:\d{2}$/.test(hhmm)) return null;
   const [h, m] = hhmm.split(':').map(Number);
   return h * 60 + m;
+};
+
+const buildShowtimeQuickReplies = (showtimes, { includeCinema = false, max = 4 } = {}) => {
+  const slice = showtimes.slice(0, max);
+  const keyCounts = new Map();
+  for (const st of slice) {
+    const key = `${st.date}|${st.time}|${includeCinema ? st.cinemaId : ''}`;
+    keyCounts.set(key, (keyCounts.get(key) || 0) + 1);
+  }
+  const seen = new Set();
+  const replies = [];
+  for (const st of slice) {
+    const key = `${st.date}|${st.time}|${includeCinema ? st.cinemaId : ''}`;
+    const hasDup = (keyCounts.get(key) || 0) > 1;
+    const base = `Đặt suất ${st.time} ngày ${st.displayDate}${includeCinema ? ` tại ${st.cinemaName}` : ''}`;
+    const label = hasDup && st.roomName ? `${base} (${st.roomName})` : base;
+    if (!seen.has(label)) {
+      seen.add(label);
+      replies.push(label);
+    }
+  }
+  return replies;
 };
 
 export const resolveBookingParameters = async ({
@@ -209,9 +232,7 @@ export const resolveBookingParameters = async ({
       movie: selectedMovie,
       cinema: selectedCinema,
       message: `Hiện phim ${selectedMovie.title} chưa có suất chiếu sắp tới tại ${selectedCinema.name}. Bạn muốn đổi sang rạp ${otherCinemas.join(', ')} không?`,
-      quickReplies: allMovieShowtimes.slice(0, 3).map(
-        (st) => `Đặt suất ${st.time} ngày ${st.displayDate} tại ${st.cinemaName}`
-      ),
+      quickReplies: buildShowtimeQuickReplies(allMovieShowtimes, { includeCinema: true, max: 3 }),
     };
   }
 
@@ -225,9 +246,7 @@ export const resolveBookingParameters = async ({
         movie: selectedMovie,
         cinema: selectedCinema,
         message: `Ngày ${formatDateDisplay(params.date)} hiện chưa có suất chiếu phim ${selectedMovie.title} tại ${selectedCinema.name}. Bạn chọn giúp mình một suất gần nhất bên dưới nhé:`,
-        quickReplies: cinemaShowtimes.slice(0, 4).map(
-          (st) => `Đặt suất ${st.time} ngày ${st.displayDate} tại ${selectedCinema.name}`
-        ),
+        quickReplies: buildShowtimeQuickReplies(cinemaShowtimes, { includeCinema: true, max: 4 }),
       };
     }
     dateFiltered = exactDate;
@@ -244,35 +263,68 @@ export const resolveBookingParameters = async ({
       candidateTimes.push(`${pad2(altHour)}:${pad2(params.timeRange.rawHour.minute)}`);
     }
 
-    const matching = dateFiltered.filter((st) => {
+    const exactMatches = dateFiltered.filter((st) => {
       const stMin = timeToMinutes(st.time);
       return candidateTimes.some((ct) => {
         const ctMin = timeToMinutes(ct);
-        return ctMin !== null && stMin !== null && Math.abs(stMin - ctMin) <= 15;
+        return ctMin !== null && stMin !== null && stMin === ctMin;
       });
     });
+
+    let matching = exactMatches.length > 0
+      ? exactMatches
+      : dateFiltered.filter((st) => {
+          const stMin = timeToMinutes(st.time);
+          return candidateTimes.some((ct) => {
+            const ctMin = timeToMinutes(ct);
+            return ctMin !== null && stMin !== null && Math.abs(stMin - ctMin) <= 15;
+          });
+        });
+
+    if (matching.length > 1 && params.rawText) {
+      const normRaw = normalizeSimple(params.rawText);
+      const roomMatched = matching.filter((st) => st.roomName && containsPhrase(normRaw, st.roomName));
+      if (roomMatched.length > 0) {
+        matching = roomMatched;
+      }
+    }
 
     if (matching.length === 1) {
       selectedShowtime = matching[0];
     } else if (matching.length > 1) {
-      return {
-        status: 'AMBIGUOUS_SHOWTIME',
-        movie: selectedMovie,
-        cinema: selectedCinema,
-        message: `Phim ${selectedMovie.title} tại ${selectedCinema.name} có các suất gần giờ bạn chọn, bạn chốt suất nào ạ?`,
-        quickReplies: matching.slice(0, 4).map(
-          (st) => `Đặt suất ${st.time} ngày ${st.displayDate}`
-        ),
-      };
+      const distinctTimeKeys = [...new Set(matching.map((st) => `${st.date}|${st.time}`))];
+      if (distinctTimeKeys.length > 1) {
+        const timeLabels = [...new Set(matching.map((st) => st.time))].join(', ');
+        return {
+          status: 'AMBIGUOUS_SHOWTIME',
+          movie: selectedMovie,
+          cinema: selectedCinema,
+          message: isAmbiguousHour
+            ? `Phim ${selectedMovie.title} tại ${selectedCinema.name} có cả suất ${timeLabels} (định dạng 24h), bạn muốn chốt suất nào ạ?`
+            : `Phim ${selectedMovie.title} tại ${selectedCinema.name} có các suất gần giờ bạn chọn (${timeLabels}), bạn chốt suất nào ạ?`,
+          quickReplies: buildShowtimeQuickReplies(matching),
+        };
+      }
+      const distinctRooms = [...new Set(matching.map((st) => st.roomName).filter(Boolean))];
+      if (distinctRooms.length > 1) {
+        return {
+          status: 'AMBIGUOUS_SHOWTIME',
+          movie: selectedMovie,
+          cinema: selectedCinema,
+          message: `Suất ${matching[0].time} ngày ${matching[0].displayDate} phim ${selectedMovie.title} tại ${selectedCinema.name} có nhiều phòng chiếu (${distinctRooms.slice(0, 4).join(', ')}). Bạn muốn chọn phòng nào ạ?`,
+          quickReplies: buildShowtimeQuickReplies(matching),
+        };
+      }
+      selectedShowtime = [...matching].sort(
+        (a, b) => (Number(b.availableSeats) || 0) - (Number(a.availableSeats) || 0)
+      )[0];
     } else {
       return {
         status: 'SHOWTIME_NOT_FOUND',
         movie: selectedMovie,
         cinema: selectedCinema,
         message: `Chưa có suất chiếu lúc ${exactTime} cho phim ${selectedMovie.title} tại ${selectedCinema.name}. Các suất đang mở gần nhất gồm:`,
-        quickReplies: dateFiltered.slice(0, 4).map(
-          (st) => `Đặt suất ${st.time} ngày ${st.displayDate}`
-        ),
+        quickReplies: buildShowtimeQuickReplies(dateFiltered),
       };
     }
   } else if (params.timeRange?.fromTime || params.timeRange?.toTime) {
@@ -287,9 +339,7 @@ export const resolveBookingParameters = async ({
         movie: selectedMovie,
         cinema: selectedCinema,
         message: `Trong khung giờ bạn chọn có ${ranged.length} suất chiếu phim ${selectedMovie.title} tại ${selectedCinema.name}. Bạn chọn suất nào ạ?`,
-        quickReplies: ranged.slice(0, 4).map(
-          (st) => `Đặt suất ${st.time} ngày ${st.displayDate}`
-        ),
+        quickReplies: buildShowtimeQuickReplies(ranged),
       };
     } else {
       return {
@@ -297,9 +347,7 @@ export const resolveBookingParameters = async ({
         movie: selectedMovie,
         cinema: selectedCinema,
         message: `Không có suất chiếu trong khung giờ bạn muốn cho phim ${selectedMovie.title} tại ${selectedCinema.name}. Bạn chọn suất khác nhé:`,
-        quickReplies: dateFiltered.slice(0, 4).map(
-          (st) => `Đặt suất ${st.time} ngày ${st.displayDate}`
-        ),
+        quickReplies: buildShowtimeQuickReplies(dateFiltered),
       };
     }
   } else {
@@ -311,9 +359,7 @@ export const resolveBookingParameters = async ({
         movie: selectedMovie,
         cinema: selectedCinema,
         message: `Bạn muốn xem phim ${selectedMovie.title} tại ${selectedCinema.name} vào suất chiếu nào ạ?`,
-        quickReplies: dateFiltered.slice(0, 4).map(
-          (st) => `Đặt suất ${st.time} ngày ${st.displayDate}`
-        ),
+        quickReplies: buildShowtimeQuickReplies(dateFiltered),
       };
     }
   }
@@ -417,10 +463,10 @@ export const resolveBookingParameters = async ({
         cinema: selectedCinema,
         showtime: selectedShowtime,
         message: `Suất ${selectedShowtime.time} ngày ${selectedShowtime.displayDate} chỉ còn ${inventory.availableCount} ghế trống, chưa đủ ${ticketCount} vé. Bạn muốn chọn suất khác không?`,
-        quickReplies: cinemaShowtimes
-          .filter((st) => st.id !== selectedShowtime.id)
-          .slice(0, 3)
-          .map((st) => `Đặt suất ${st.time} ngày ${st.displayDate}`),
+        quickReplies: buildShowtimeQuickReplies(
+          cinemaShowtimes.filter((st) => st.id !== selectedShowtime.id),
+          { max: 3 }
+        ),
       };
     }
 

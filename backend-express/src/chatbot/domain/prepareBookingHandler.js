@@ -20,6 +20,7 @@ export const handlePrepareBookingDraft = async ({ adapter, ctx, slots, catalog }
     seatLabels: slots.seatLabels || [],
     combos: slots.combos || slots.comboItems || [],
     voucherCode: slots.voucherCode || null,
+    rawText: slots.rawText || null,
   };
 
   const resolved = await resolveBookingParameters({ adapter, ctx, params, catalog });

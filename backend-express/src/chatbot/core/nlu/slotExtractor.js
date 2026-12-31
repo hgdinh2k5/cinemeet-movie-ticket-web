@@ -52,7 +52,7 @@ export class SlotExtractor {
       .replace(/\b(ngay mai|sang mai|trua mai|chieu mai|toi mai|dem mai|hom nay|toi nay|sang nay|chieu nay|ngay kia|cuoi tuan|tuan sau|tuan toi|thu hai|thu ba|thu tu|thu nam|thu sau|thu bay|chu nhat)\b/g, ' ')
       .replace(/\b(\d{1,2}|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)\s*(ve|ghe|cho|nguoi|combo|phan)\b/g, ' ')
       .replace(/\bghe\s+[a-j]\d{1,2}(\s*,\s*[a-j]\d{1,2})*\b/g, ' ')
-      .replace(/\b\d{1,2}[:h]\d{0,2}\b/g, ' ')
+      .replace(/\b\d{1,2}\s*(?::|h|g|gio)\s*\d{0,2}\b/g, ' ')
       .replace(/\b\d{1,2}[/-]\d{1,2}([/-]\d{2,4})?\b/g, ' ')
       .replace(/\b(dat|mua|book|lay|chon|suat|chieu|luc|ngay|gio|tai|o|them|kem|voi|cho minh|cho toi)\b/g, ' ')
       .replace(/\s+/g, ' ')
@@ -201,6 +201,7 @@ export class SlotExtractor {
       cinema: cinema ? { id: cinema.id, name: cinema.name, score: cinemaMatchScore } : null,
       cinemaMatches: cinemaMatches.map((c) => ({ id: c.item.id, name: c.item.name, score: c.score })),
       voucherCode: voucherMatch ? voucherMatch.code : null,
+      rawText: text,
     };
   }
 }

@@ -120,9 +120,6 @@ export default function ChatbotWidget() {
     location.pathname.startsWith('/staff') ||
     location.pathname.startsWith('/login') ||
     location.pathname.startsWith('/register');
-  const isPaymentResultRoute =
-    location.pathname.startsWith('/payment/result') ||
-    location.pathname.startsWith('/cinemeet/payment/result');
 
   const user = getStoredUser();
   const isLoggedIn = Boolean(user?.id);
@@ -199,8 +196,8 @@ export default function ChatbotWidget() {
     }
   }, [location.pathname, isLoggedIn, isWidgetHidden]);
 
-  // Post thank-you + CineMeet intro message after successful booking payment.
-  // Do NOT auto-open on /payment/result itself — open automatically once user leaves that screen.
+  // Post thank-you + CineMeet intro message after successful booking payment
+  // and auto-open the chat widget immediately on any visible route.
   useEffect(() => {
     if (!isCustomerLoggedIn) return undefined;
 
@@ -223,13 +220,18 @@ export default function ChatbotWidget() {
       const msg = buildPaymentThankYouMessage(payload);
       nearBottom.current = true;
       setMessages((prev) => [...prev, msg]);
-      if (isPaymentResultRoute) {
+      if (isHiddenRoute) {
         try {
           sessionStorage.setItem(PENDING_OPEN_AFTER_PAYMENT_KEY, '1');
         } catch {
           // ignore storage errors
         }
       } else {
+        try {
+          sessionStorage.removeItem(PENDING_OPEN_AFTER_PAYMENT_KEY);
+        } catch {
+          // ignore storage errors
+        }
         setIsOpen(true);
       }
     };
@@ -245,7 +247,7 @@ export default function ChatbotWidget() {
       }
     }
 
-    if (!isPaymentResultRoute && !isHiddenRoute) {
+    if (!isHiddenRoute) {
       try {
         if (sessionStorage.getItem(PENDING_OPEN_AFTER_PAYMENT_KEY) === '1') {
           sessionStorage.removeItem(PENDING_OPEN_AFTER_PAYMENT_KEY);
@@ -260,7 +262,7 @@ export default function ChatbotWidget() {
     const onPaymentSuccess = (event) => deliverThankYou(event?.detail);
     window.addEventListener(PAYMENT_SUCCESS_EVENT, onPaymentSuccess);
     return () => window.removeEventListener(PAYMENT_SUCCESS_EVENT, onPaymentSuccess);
-  }, [isCustomerLoggedIn, location.pathname, isPaymentResultRoute, isHiddenRoute]);
+  }, [isCustomerLoggedIn, location.pathname, isHiddenRoute]);
 
   useEffect(() => {
     if (isOpen && !isWidgetHidden) {
