@@ -50,6 +50,7 @@ export class FollowUpResolver {
         Boolean(currentSlots.timeRange?.exactTime) ||
         Boolean(currentSlots.timeRange?.fromTime) ||
         (currentSlots.combos?.length || 0) > 0 ||
+        /\b(phong|room)\b/.test(q) ||
         isBareNumberReply);
 
     const followUp =

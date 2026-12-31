@@ -11,6 +11,7 @@ import { OutputValidator } from '../../chatbot/core/guard/outputValidator.js';
 import { PromptBuilder } from '../../chatbot/core/llm/promptBuilder.js';
 import { createRuntimeContext } from '../../chatbot/core/context/runtimeContext.js';
 import { resolveDate } from '../../chatbot/core/nlu/dateResolver.js';
+import { resolveTimeRange } from '../../chatbot/core/nlu/timeRangeResolver.js';
 import { CinemaDataAdapter } from '../../chatbot/domain/cinemaDataAdapter.js';
 import { MovieStatus, CinemaStatus, ShowtimeStatus, TicketStatus, VoucherStatus, VoucherType } from '../../constants/enums.js';
 
@@ -1079,6 +1080,169 @@ const run = async () => {
     assert.ok((r.actions || []).some((a) => a.type === 'OPEN_CINEMEET'), `I3 "${slashMsg}" must include OPEN_CINEMEET action`);
   }
   console.log('  [PASS] Test I: /cinemeet command triggers feature intro; "CineMeet Quận 1" resolves as cinema');
+
+  console.log('\n=== 11. KIỂM ĐỊNH PHÂN BIỆT 08:00 VS 20:00, ĐỊNH DẠNG 24H & TRÙNG GIỜ KHÁC PHÒNG (TEST J) ===');
+  // J1: Unit checks on resolveTimeRange
+  const t08 = resolveTimeRange('Đặt suất 08:00 ngày 27/12/2026');
+  assert.strictEqual(t08.exactTime, '08:00');
+  assert.strictEqual(t08.isAmbiguousHour, false, 'J1: "08:00" must NOT be ambiguous');
+  const t20 = resolveTimeRange('Đặt suất 20:00 ngày 27/12/2026');
+  assert.strictEqual(t20.exactTime, '20:00');
+  assert.strictEqual(t20.isAmbiguousHour, false, 'J1: "20:00" must NOT be ambiguous');
+  const t8gToi = resolveTimeRange('Đặt suất 8g tối ngày 27/12/2026');
+  assert.strictEqual(t8gToi.exactTime, '20:00', 'J1: "8g tối" must resolve to 20:00');
+  assert.strictEqual(t8gToi.isAmbiguousHour, false);
+  const t8gSang = resolveTimeRange('Đặt suất 8g sáng ngày 27/12/2026');
+  assert.strictEqual(t8gSang.exactTime, '08:00', 'J1: "8g sáng" must resolve to 08:00');
+  assert.strictEqual(t8gSang.isAmbiguousHour, false);
+  const t20g = resolveTimeRange('Đặt suất 20g ngày 27/12/2026');
+  assert.strictEqual(t20g.exactTime, '20:00', 'J1: "20g" must resolve to 20:00');
+  assert.strictEqual(t20g.isAmbiguousHour, false);
+  const t8g30Toi = resolveTimeRange('Đặt suất 8g30 tối ngày 27/12/2026');
+  assert.strictEqual(t8g30Toi.exactTime, '20:30', 'J1: "8g30 tối" must resolve to 20:30');
+  assert.strictEqual(t8g30Toi.isAmbiguousHour, false);
+  const t8gAmb = resolveTimeRange('Đặt suất 8g ngày 27/12/2026');
+  assert.strictEqual(t8gAmb.exactTime, '08:00');
+  assert.strictEqual(t8gAmb.isAmbiguousHour, true, 'J1: bare "8g" must be marked ambiguous');
+
+  const bookingCtxJ = async () =>
+    createRuntimeContext({
+      clock: () => FIXED_NOW,
+      clientContext: {
+        lastSlots: {
+          lastTopic: 'BOOKING_ASSIST',
+          movie: { id: 'm1', title: 'Dune: Hành Tinh Cát - Phần Hai' },
+          cinema: { id: 'c1', name: 'CGV Vincom Thủ Đức' },
+          date: '2026-12-27',
+        },
+      },
+    });
+
+  // J2: Same day has both 08:00 and 20:00
+  const storeJ2 = createMockStore();
+  storeJ2.showtimes = [
+    {
+      id: 'st-j-08',
+      movieId: 'm1',
+      cinemaId: 'c1',
+      roomId: 'room1',
+      startTime: '2026-12-27T08:00:00+07:00',
+      endTime: '2026-12-27T10:46:00+07:00',
+      basePrice: 90000,
+      status: ShowtimeStatus.AVAILABLE,
+    },
+    {
+      id: 'st-j-20',
+      movieId: 'm1',
+      cinemaId: 'c1',
+      roomId: 'room1',
+      startTime: '2026-12-27T20:00:00+07:00',
+      endTime: '2026-12-27T22:46:00+07:00',
+      basePrice: 95000,
+      status: ShowtimeStatus.AVAILABLE,
+    },
+  ];
+  const engineJ2 = new ChatbotEngine({
+    knowledgeRepository: repo,
+    promptLoader,
+    adapter: new CinemaDataAdapter(storeJ2),
+    llmClient: { isEnabled: () => false },
+  });
+
+  const j2Amb = await engineJ2.answer({ message: 'Đặt suất 8g ngày 27/12/2026', history: [], ctx: await bookingCtxJ() });
+  assert.strictEqual(j2Amb.responseType, 'CLARIFY', 'J2: bare "8g" must ask to choose between 08:00 and 20:00');
+  assert.ok(j2Amb.answer.includes('08:00') && j2Amb.answer.includes('20:00'), 'J2: reply must mention both 08:00 and 20:00');
+  assert.ok(j2Amb.quickReplies.includes('Đặt suất 08:00 ngày 27/12/2026'));
+  assert.ok(j2Amb.quickReplies.includes('Đặt suất 20:00 ngày 27/12/2026'));
+
+  const j2Pick08 = await engineJ2.answer({ message: 'Đặt suất 08:00 ngày 27/12/2026', history: [], ctx: await bookingCtxJ() });
+  assert.ok(j2Pick08.answer.includes('mấy vé'), 'J2: clicking 08:00 must resolve immediately and ask ticket count');
+  assert.ok(j2Pick08.answer.includes('08:00'), 'J2: reply must confirm 08:00');
+
+  for (const pmMsg of ['Đặt suất 8g tối ngày 27/12/2026', 'Đặt suất 20g ngày 27/12/2026']) {
+    const r = await engineJ2.answer({ message: pmMsg, history: [], ctx: await bookingCtxJ() });
+    assert.ok(r.answer.includes('mấy vé'), `J2 "${pmMsg}" must resolve immediately and ask ticket count`);
+    assert.ok(r.answer.includes('20:00'), `J2 "${pmMsg}" must display 20:00`);
+  }
+
+  // J3: Two rooms both at 08:00
+  const storeJ3 = createMockStore();
+  storeJ3.rooms = [
+    { id: 'room1', name: 'Phòng 1', roomType: 'STANDARD_2D' },
+    { id: 'room2', name: 'Phòng 2', roomType: 'STANDARD_2D' },
+  ];
+  storeJ3.seats.push({ id: 'seat-r2-A1', roomId: 'room2', rowLabel: 'A', columnNumber: 1, seatType: 'STANDARD', status: 'AVAILABLE' });
+  storeJ3.showtimes = [
+    {
+      id: 'st-j3-r1',
+      movieId: 'm1',
+      cinemaId: 'c1',
+      roomId: 'room1',
+      startTime: '2026-12-27T08:00:00+07:00',
+      endTime: '2026-12-27T10:46:00+07:00',
+      basePrice: 90000,
+      status: ShowtimeStatus.AVAILABLE,
+    },
+    {
+      id: 'st-j3-r2',
+      movieId: 'm1',
+      cinemaId: 'c1',
+      roomId: 'room2',
+      startTime: '2026-12-27T08:00:00+07:00',
+      endTime: '2026-12-27T10:46:00+07:00',
+      basePrice: 90000,
+      status: ShowtimeStatus.AVAILABLE,
+    },
+  ];
+  const engineJ3 = new ChatbotEngine({
+    knowledgeRepository: repo,
+    promptLoader,
+    adapter: new CinemaDataAdapter(storeJ3),
+    llmClient: { isEnabled: () => false },
+  });
+
+  const j3Ask = await engineJ3.answer({ message: 'Đặt suất 08:00 ngày 27/12/2026', history: [], ctx: await bookingCtxJ() });
+  assert.strictEqual(j3Ask.responseType, 'CLARIFY', 'J3: two rooms at 08:00 must ask which room');
+  assert.ok(j3Ask.quickReplies.includes('Đặt suất 08:00 ngày 27/12/2026 (Phòng 1)'), 'J3: must include Phòng 1 quick reply');
+  assert.ok(j3Ask.quickReplies.includes('Đặt suất 08:00 ngày 27/12/2026 (Phòng 2)'), 'J3: must include Phòng 2 quick reply');
+
+  const j3Pick = await engineJ3.answer({ message: 'Đặt suất 08:00 ngày 27/12/2026 (Phòng 2)', history: [], ctx: await bookingCtxJ() });
+  assert.ok(j3Pick.answer.includes('mấy vé'), 'J3: clicking Phòng 2 must resolve immediately and ask ticket count');
+
+  // J4: 08:00 and 08:15 on same day -> picking 08:00 must prefer exact match
+  const storeJ4 = createMockStore();
+  storeJ4.showtimes = [
+    {
+      id: 'st-j4-0800',
+      movieId: 'm1',
+      cinemaId: 'c1',
+      roomId: 'room1',
+      startTime: '2026-12-27T08:00:00+07:00',
+      endTime: '2026-12-27T10:46:00+07:00',
+      basePrice: 90000,
+      status: ShowtimeStatus.AVAILABLE,
+    },
+    {
+      id: 'st-j4-0815',
+      movieId: 'm1',
+      cinemaId: 'c1',
+      roomId: 'room1',
+      startTime: '2026-12-27T08:15:00+07:00',
+      endTime: '2026-12-27T11:01:00+07:00',
+      basePrice: 90000,
+      status: ShowtimeStatus.AVAILABLE,
+    },
+  ];
+  const engineJ4 = new ChatbotEngine({
+    knowledgeRepository: repo,
+    promptLoader,
+    adapter: new CinemaDataAdapter(storeJ4),
+    llmClient: { isEnabled: () => false },
+  });
+
+  const j4Pick = await engineJ4.answer({ message: 'Đặt suất 08:00 ngày 27/12/2026', history: [], ctx: await bookingCtxJ() });
+  assert.ok(j4Pick.answer.includes('mấy vé') && j4Pick.answer.includes('08:00'), 'J4: exact 08:00 match must not loop with 08:15');
+  console.log('  [PASS] Test J: 08:00 vs 20:00 (24h display), Vietnamese "g" shorthand, multi-room disambiguation & exact-minute priority');
 
   console.log(`\n=== KẾT QUẢ: ${passed}/${cases.length} PASS, ${failed} FAIL ===`);
   if (failed > 0) process.exit(1);

@@ -13,7 +13,7 @@
 - Không tự tạo đường dẫn URL; chỉ nhắc đúng tên mục trên website có trong CONTEXT.
 
 ## 3. Đơn vị & ký hiệu
-- Tiền tệ: định dạng dấu chấm hàng nghìn kèm VNĐ (ví dụ: 90.000 VNĐ). Ngày: dd/MM/yyyy. Giờ: HH:mm.
+- Tiền tệ: định dạng dấu chấm hàng nghìn kèm VNĐ (ví dụ: 90.000 VNĐ). Ngày: dd/MM/yyyy. Giờ: HH:mm theo định dạng 24 giờ (ví dụ 8 giờ sáng là 08:00, 8 giờ tối là 20:00).
 - Phân loại độ tuổi ghi đúng mã: P, K, T13, T16, T18, C.
 
 ## 4. Cấu trúc câu trả lời
