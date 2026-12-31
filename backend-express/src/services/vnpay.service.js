@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { isIP } from 'node:net';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -33,14 +34,16 @@ export const getRandomNumber = (len = 8) => {
 };
 
 export const getIpAddress = (req) => {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (forwarded) {
-    return String(forwarded).split(',')[0].trim();
-  }
-  return req.socket?.remoteAddress || req.ip || '127.0.0.1';
+  const forwarded = req.headers?.['x-forwarded-for'];
+  const address = String(forwarded || req.socket?.remoteAddress || req.ip || '')
+    .split(',')[0].trim();
+  if (address === '::1') return '127.0.0.1';
+  const mapped = address.replace(/^::ffff:/i, '');
+  if (isIP(mapped)) return mapped;
+  return '127.0.0.1';
 };
 
-export const createPaymentUrl = (req, amount, orderInfo, txnRef, customReturnUrl, customExpireAt) => {
+export const createPaymentUrl = (req, amount, orderInfo, txnRef, customReturnUrl, customExpireAt, customCreatedAt) => {
   const vnp_TmnCode = process.env.VNPAY_TMN_CODE;
   const vnp_HashSecret = process.env.VNPAY_HASH_SECRET;
   const vnp_PayUrl = process.env.VNPAY_URL || 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
@@ -49,7 +52,7 @@ export const createPaymentUrl = (req, amount, orderInfo, txnRef, customReturnUrl
   const vnp_Version = process.env.VNPAY_VERSION || '2.1.0';
   const vnp_Command = process.env.VNPAY_COMMAND || 'pay';
 
-  const now = new Date();
+  const now = customCreatedAt ? new Date(customCreatedAt) : new Date();
   const expire = new Date(Math.min(now.getTime() + 15 * 60 * 1000,
     customExpireAt ? new Date(customExpireAt).getTime() : Infinity));
 

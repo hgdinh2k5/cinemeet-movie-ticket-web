@@ -12,15 +12,24 @@ import Customer from '../models/Customer.js';
 import User from '../models/User.js';
 import {
   BookingStatus,
+  CinemaStatus,
   ComboFulfillmentStatus,
   PaymentMethod,
   PaymentStatus,
+  RoomStatus,
   ShowtimeStatus,
   TicketStatus,
 } from '../constants/enums.js';
 import * as voucherService from './voucher.service.js';
 import * as vnPayService from './vnpay.service.js';
+import { syncFinishedShowtimes, syncShowtimeAvailability } from './showtime.service.js';
 import { buildDateRangeFilter } from '../utils/dateFilter.util.js';
+import {
+  calculateSeatsTotal,
+  getPriceBySeatType,
+  getSeatPrice,
+  normalizeSeatSurcharges,
+} from '../utils/seatPricing.util.js';
 import ApiError from '../utils/apiError.util.js';
 
 const getCinemaCity = (cinema) => cinema?.city?.trim() || cinema?.area?.trim() || 'TP.HCM';
@@ -31,10 +40,17 @@ const getShowtimeDayFilter = (movieId, dateStr, fromDate, toDate) => {
   }
   const range = buildDateRangeFilter(fromDate || dateStr, toDate || dateStr);
   if (!range) return null;
+  const minStart = new Date(Math.max(range.$gte ? range.$gte.getTime() : 0, Date.now()));
+  if (range.$lte && minStart > range.$lte) {
+    return null;
+  }
   return {
     movie: new mongoose.Types.ObjectId(movieId),
     status: ShowtimeStatus.AVAILABLE,
-    startTime: range,
+    startTime: {
+      ...range,
+      $gte: minStart,
+    },
   };
 };
 
@@ -53,23 +69,34 @@ const toShowtimeResponse = (showtime) => ({
   startTime: showtime.startTime,
   endTime: showtime.endTime,
   basePrice: showtime.basePrice,
+  seatSurcharges: normalizeSeatSurcharges(showtime.seatSurcharges),
+  priceBySeatType: getPriceBySeatType(showtime),
   status: showtime.status,
   locked: false,
 });
 
 export const getCitiesWithShowtimes = async (movieId, dateStr, fromDate, toDate) => {
+  await syncFinishedShowtimes();
   const filter = getShowtimeDayFilter(movieId, dateStr, fromDate, toDate);
   if (!filter) return [];
-  const showtimes = await Showtime.find(filter).populate('cinema').lean();
+  const showtimes = await Showtime.find(filter).populate('cinema').populate('room').lean();
 
   const citiesSet = new Set();
   for (const st of showtimes) {
-    if (st.cinema) citiesSet.add(getCinemaCity(st.cinema));
+    if (
+      st.cinema &&
+      st.cinema.status === CinemaStatus.ACTIVE &&
+      st.room &&
+      st.room.status === RoomStatus.ACTIVE
+    ) {
+      citiesSet.add(getCinemaCity(st.cinema));
+    }
   }
   return Array.from(citiesSet);
 };
 
 export const getCinemasAndShowtimes = async (movieId, city, dateStr, fromDate, toDate) => {
+  await syncFinishedShowtimes();
   const filter = getShowtimeDayFilter(movieId, dateStr, fromDate, toDate);
   if (!filter || !city?.trim()) return [];
   const showtimes = await Showtime.find(filter)
@@ -81,7 +108,15 @@ export const getCinemasAndShowtimes = async (movieId, city, dateStr, fromDate, t
 
   const grouped = new Map();
   for (const st of showtimes) {
-    if (!st.cinema || getCinemaCity(st.cinema).toLowerCase() !== city.trim().toLowerCase()) continue;
+    if (
+      !st.cinema ||
+      st.cinema.status !== CinemaStatus.ACTIVE ||
+      !st.room ||
+      st.room.status !== RoomStatus.ACTIVE ||
+      getCinemaCity(st.cinema).toLowerCase() !== city.trim().toLowerCase()
+    ) {
+      continue;
+    }
     const cId = st.cinema._id.toString();
     if (!grouped.has(cId)) {
       grouped.set(cId, {
@@ -104,18 +139,68 @@ export const getCinemasAndShowtimes = async (movieId, city, dateStr, fromDate, t
   return Array.from(grouped.values());
 };
 
+// A pending ticket reserves its seat only until the order's payment deadline.
+// Expiration and payment settlement both write the order inside a transaction.
+export const expirePendingBookings = async (showtimeId, existingSession = null) => {
+  const expire = async (session) => {
+    const now = new Date();
+    const expiredQuery = Booking.find({
+      showtime: showtimeId,
+      status: BookingStatus.PENDING,
+      paymentDeadline: { $lte: now },
+    }).select('_id');
+    if (session) expiredQuery.session(session);
+    const expired = await expiredQuery;
+
+    let releasedAny = false;
+    const opts = session ? { session } : undefined;
+    for (const order of expired) {
+      const changed = await Booking.findOneAndUpdate(
+        { _id: order._id, status: BookingStatus.PENDING, paymentDeadline: { $lte: now } },
+        { $set: { status: BookingStatus.EXPIRED } },
+        opts
+      );
+      if (!changed) continue;
+      releasedAny = true;
+      await Ticket.updateMany(
+        { booking: order._id, status: TicketStatus.PENDING },
+        { $set: { status: TicketStatus.CANCELLED } },
+        opts
+      );
+      await BookingCombo.updateMany(
+        { booking: order._id },
+        { $set: { fulfillmentStatus: ComboFulfillmentStatus.CANCELLED } },
+        opts
+      );
+    }
+    if (releasedAny) {
+      await syncShowtimeAvailability(showtimeId, session);
+    }
+  };
+  if (existingSession) return expire(existingSession);
+  try {
+    return await mongoose.connection.transaction(expire);
+  } catch (err) {
+    if (err?.code === 20 || /Transaction numbers are only allowed/i.test(err?.message || '')) {
+      return expire(null);
+    }
+    throw err;
+  }
+};
+
 export const getShowtimeSeats = async (showtimeId) => {
   const showtime = await Showtime.findById(showtimeId);
   if (!showtime) {
     throw new ApiError(404, 'Không tìm thấy suất chiếu');
   }
+  await expirePendingBookings(showtimeId);
 
   const [roomSeats, seatHolds, bookedTickets] = await Promise.all([
     Seat.find({ room: showtime.room }),
-    SeatHold.find({ showtime: showtimeId }),
+    SeatHold.find({ showtime: showtimeId, expiresAt: { $gt: new Date() } }),
     Ticket.find({
       showtime: showtimeId,
-      status: { $in: [TicketStatus.CONFIRMED, TicketStatus.ISSUED, TicketStatus.USED] },
+      status: { $in: [TicketStatus.PENDING, TicketStatus.CONFIRMED, TicketStatus.ISSUED, TicketStatus.USED] },
     }),
   ]);
 
@@ -125,6 +210,7 @@ export const getShowtimeSeats = async (showtimeId) => {
     columnNumber: seat.columnNumber,
     seatType: seat.seatType,
     status: seat.status,
+    price: getSeatPrice(showtime, seat.seatType),
   }));
 
   const seatHoldResponses = seatHolds.map((hold) => ({
@@ -142,10 +228,18 @@ export const getShowtimeSeats = async (showtimeId) => {
     seats,
     seatHolds: seatHoldResponses,
     bookedSeatIds,
+    basePrice: showtime.basePrice,
+    seatSurcharges: normalizeSeatSurcharges(showtime.seatSurcharges),
+    priceBySeatType: getPriceBySeatType(showtime),
   };
 };
 
-export const checkout = async (request, req) => {
+// Internal context is supplied only by the authorized CineMeet adapter, never
+// from the public checkout body. Both flows create the same Booking/Ticket/Payment.
+const createCheckout = async (request, req, context = {}) => {
+  const session = context.session || null;
+  const createRecord = async (Model, data) => session
+    ? (await Model.create([data], { session }))[0] : Model.create(data);
   let customer = null;
   if (req?.user?.email) {
     customer = await User.findOne({ email: String(req.user.email).trim().toLowerCase() });
@@ -184,8 +278,20 @@ export const checkout = async (request, req) => {
     throw new ApiError(400, 'Mã suất chiếu không hợp lệ. Vui lòng chọn lại suất chiếu.');
   }
 
-  const showtime = await Showtime.findById(cleanShowtimeId);
+  const showtime = await Showtime.findById(cleanShowtimeId)
+    .populate('cinema', 'status')
+    .populate('room', 'status');
   if (!showtime) throw new ApiError(404, 'Không tìm thấy suất chiếu');
+  if (showtime.status !== ShowtimeStatus.AVAILABLE || showtime.startTime <= new Date()) {
+    throw new ApiError(409, 'Suất chiếu không còn nhận đặt vé.');
+  }
+  if (
+    showtime.cinema?.status !== CinemaStatus.ACTIVE ||
+    showtime.room?.status !== RoomStatus.ACTIVE
+  ) {
+    throw new ApiError(409, 'Rạp hoặc phòng chiếu hiện đang tạm ngưng hoạt động.');
+  }
+  await expirePendingBookings(showtime._id, session);
 
   const rawSeatIds = Array.isArray(request?.seatIds) ? request.seatIds : [];
   const requestedSeatIds = [
@@ -214,15 +320,25 @@ export const checkout = async (request, req) => {
 
   const bookedTickets = await Ticket.find({
     showtime: cleanShowtimeId,
-    status: { $in: [TicketStatus.CONFIRMED, TicketStatus.ISSUED, TicketStatus.USED] },
-  });
+    status: { $in: [TicketStatus.PENDING, TicketStatus.CONFIRMED, TicketStatus.ISSUED, TicketStatus.USED] },
+  }).session(session);
   const alreadyBookedSet = new Set(bookedTickets.map((t) => t.seat.toString()));
   const conflictingSeatIds = requestedSeatIds.filter((id) => alreadyBookedSet.has(id));
   if (conflictingSeatIds.length > 0) {
     throw new ApiError(409, `Ghế đã được đặt: [${conflictingSeatIds.join(', ')}]`);
   }
 
-  const ticketBasePrice = showtime.basePrice * seats.length;
+  const showtimeRoomId = showtime.room?._id
+    ? showtime.room._id.toString()
+    : showtime.room.toString();
+  if (seats.some((seat) => seat.room?.toString() !== showtimeRoomId)) {
+    throw new ApiError(400, 'Ghế không thuộc phòng của suất chiếu này.');
+  }
+  const otherHold = await SeatHold.exists({ showtime: showtime._id,
+    seat: { $in: requestedSeatIds }, customer: { $ne: customer._id }, expiresAt: { $gt: new Date() } });
+  if (otherHold) throw new ApiError(409, 'Ghế đang được người khác giữ. Vui lòng chọn ghế khác.');
+
+  const ticketBasePrice = calculateSeatsTotal(showtime, seats);
   let comboTotal = 0;
   const pendingCombos = [];
 
@@ -281,11 +397,13 @@ export const checkout = async (request, req) => {
   }
 
   const now = new Date();
-  const booking = await Booking.create({
+  const paymentDeadline = context.paymentDeadline || new Date(now.getTime() + 15 * 60 * 1000);
+  const booking = await createRecord(Booking, {
     customer: customer._id,
     showtime: showtime._id,
     bookingDate: now,
-    paymentDeadline: new Date(now.getTime() + 15 * 60 * 1000),
+    paymentDeadline,
+    ...(context.groupBookingSession ? { groupBookingSession: context.groupBookingSession } : {}),
     basePrice: totalBeforeDiscount,
     discountAmount: totalBeforeDiscount - discountedPrice,
     subtotal: totalBeforeDiscount,
@@ -299,7 +417,7 @@ export const checkout = async (request, req) => {
       pendingCombos.map((bc) => ({
         ...bc,
         booking: booking._id,
-      }))
+      })), { session }
     );
   }
 
@@ -310,16 +428,18 @@ export const checkout = async (request, req) => {
       seat: seat._id,
       showtime: showtime._id,
       status: TicketStatus.PENDING,
-    }))
+    })), { session }
   );
+  await syncShowtimeAvailability(showtime._id, session);
 
   const txnRef = vnPayService.getRandomNumber(8);
-  await Payment.create({
+  const payment = await createRecord(Payment, {
     amount: discountedPrice,
     transactionCode: txnRef,
     paymentMethod: PaymentMethod.VNPAY,
     status: PaymentStatus.UNPAID,
     booking: booking._id,
+    ...(context.participantPayment ? { participantPayment: context.participantPayment } : {}),
   });
 
   const bookingReturnUrl =
@@ -330,14 +450,31 @@ export const checkout = async (request, req) => {
     discountedPrice,
     orderInfo,
     txnRef,
-    bookingReturnUrl
+    bookingReturnUrl,
+    paymentDeadline
   );
+  payment.paymentUrl = paymentUrl;
+  await payment.save({ session });
 
   return {
     bookingId: booking._id.toString(),
     totalAmount: discountedPrice,
     paymentUrl,
   };
+};
+
+export const checkout = async (request, req, context = {}) => {
+  try {
+    if (context.session) return await createCheckout(request, req, context);
+    let result;
+    await mongoose.connection.transaction(async session => {
+      result = await createCheckout(request, req, { ...context, session });
+    });
+    return result;
+  } catch (error) {
+    if (error.code === 11000) throw new ApiError(409, 'Ghế vừa được đặt hoặc đang chờ thanh toán. Vui lòng chọn lại.');
+    throw error;
+  }
 };
 
 export const handleVNPayReturn = async (params) => {
@@ -348,48 +485,70 @@ export const handleVNPayReturn = async (params) => {
   const txnRef = params.vnp_TxnRef;
   const responseCode = params.vnp_ResponseCode;
 
-  const payment = await Payment.findOne({ transactionCode: txnRef });
-  if (!payment) {
-    throw new ApiError(404, 'Không tìm thấy giao dịch');
-  }
-
-  const booking = await Booking.findById(payment.booking);
-  if (!booking) {
-    throw new ApiError(404, 'Không tìm thấy đơn đặt vé');
-  }
-
-  if (responseCode === '00') {
-    payment.status = PaymentStatus.PAID;
-    payment.paidAt = new Date();
-    await payment.save();
-
-    booking.status = BookingStatus.CONFIRMED;
-    await booking.save();
-
-    if (booking.voucher) {
-      await Voucher.findByIdAndUpdate(booking.voucher, { $inc: { usedCount: 1 } });
+  let bookingId;
+  await mongoose.connection.transaction(async session => {
+    const payment = await Payment.findOne({ transactionCode: txnRef }).session(session);
+    if (!payment) {
+      throw new ApiError(404, 'Không tìm thấy giao dịch');
     }
 
-    await Ticket.updateMany({ booking: booking._id }, { $set: { status: TicketStatus.CONFIRMED } });
-    await BookingCombo.updateMany(
-      { booking: booking._id },
-      { $set: { fulfillmentStatus: ComboFulfillmentStatus.PAID_NOT_RECEIVED } }
-    );
-  } else {
-    payment.status = PaymentStatus.FAILED;
-    await payment.save();
+    if (params.vnp_TmnCode !== process.env.VNPAY_TMN_CODE ||
+        params.vnp_Amount !== String(Math.round(payment.amount) * 100)) {
+      throw new ApiError(409, 'Thông tin giao dịch không khớp với đơn đặt vé.');
+    }
 
-    booking.status = BookingStatus.CANCELLED;
-    await booking.save();
+    const booking = await Booking.findById(payment.booking).session(session);
+    if (!booking) {
+      throw new ApiError(404, 'Không tìm thấy đơn đặt vé');
+    }
 
-    await Ticket.updateMany({ booking: booking._id }, { $set: { status: TicketStatus.CANCELLED } });
-    await BookingCombo.updateMany(
-      { booking: booking._id },
-      { $set: { fulfillmentStatus: ComboFulfillmentStatus.CANCELLED } }
-    );
-  }
+    bookingId = booking._id.toString();
+    if ([PaymentStatus.PAID, PaymentStatus.RECONCILE].includes(payment.status)) return;
 
-  return booking._id.toString();
+    if (responseCode === '00' && (!params.vnp_TransactionStatus || params.vnp_TransactionStatus === '00')) {
+      // Never reactivate a released seat on a late success. Keep the received
+      // payment for reconciliation rather than issuing an overlapping ticket.
+      if (booking.status !== BookingStatus.PENDING) {
+        payment.status = PaymentStatus.RECONCILE;
+        payment.paidAt = new Date();
+        await payment.save({ session });
+        return;
+      }
+      payment.status = PaymentStatus.PAID;
+      payment.paidAt = new Date();
+      await payment.save({ session });
+
+      booking.status = BookingStatus.CONFIRMED;
+      await booking.save({ session });
+
+      if (booking.voucher) {
+        await Voucher.findByIdAndUpdate(booking.voucher, { $inc: { usedCount: 1 } }, { session });
+      }
+
+      await Ticket.updateMany({ booking: booking._id }, { $set: { status: TicketStatus.CONFIRMED } }, { session });
+      await BookingCombo.updateMany(
+        { booking: booking._id },
+        { $set: { fulfillmentStatus: ComboFulfillmentStatus.PAID_NOT_RECEIVED } }, { session }
+      );
+    } else {
+      payment.status = PaymentStatus.FAILED;
+      await payment.save({ session });
+
+      if (booking.status !== BookingStatus.EXPIRED) booking.status = BookingStatus.CANCELLED;
+      await booking.save({ session });
+
+      await Ticket.updateMany({ booking: booking._id }, { $set: { status: TicketStatus.CANCELLED } }, { session });
+      await BookingCombo.updateMany(
+        { booking: booking._id },
+        { $set: { fulfillmentStatus: ComboFulfillmentStatus.CANCELLED } }, { session }
+      );
+      if (booking.showtime) {
+        await syncShowtimeAvailability(booking.showtime, session);
+      }
+    }
+
+  });
+  return bookingId;
 };
 
 export const debugSeatCounts = async () => {

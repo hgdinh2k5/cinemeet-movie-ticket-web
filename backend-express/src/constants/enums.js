@@ -162,6 +162,7 @@ export const PaymentStatus = Object.freeze({
   UNPAID: 'UNPAID',
   PAID: 'PAID',
   FAILED: 'FAILED',
+  RECONCILE: 'RECONCILE',
 });
 
 export const ReviewStatus = Object.freeze({
@@ -206,6 +207,7 @@ export const SeatType = Object.freeze({
 
 export const ShowtimeStatus = Object.freeze({
   AVAILABLE: 'AVAILABLE',
+  ONGOING: 'ONGOING',
   SOLD_OUT: 'SOLD_OUT',
   CANCELLED: 'CANCELLED',
   FINISHED: 'FINISHED',

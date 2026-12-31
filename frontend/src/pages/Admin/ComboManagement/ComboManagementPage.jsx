@@ -26,6 +26,7 @@ const CATEGORY_LABELS = {
 const SIZE_OPTIONS = ["S", "M", "L"];
 
 export default function ComboManagementPage() {
+  const [fileInputKey, setFileInputKey] = useState(0);
   const [combos, setCombos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -139,7 +140,7 @@ export default function ComboManagementPage() {
       }));
     } catch (err) {
       console.error("Upload error:", err);
-      setErrorMsg("Lỗi khi tải ảnh lên, vui lòng thử lại.");
+      setErrorMsg(getApiErrorMessage(err, "Không kết nối được dịch vụ tải ảnh. Vui lòng thử lại."));
     } finally {
       setIsUploading(false);
     }
@@ -380,6 +381,7 @@ export default function ComboManagementPage() {
                 <label>Hình ảnh</label>
                 <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
                   <input
+                    key={fileInputKey}
                     type="file"
                     accept="image/*"
                     onChange={handleFileChange}
@@ -389,8 +391,19 @@ export default function ComboManagementPage() {
                   {isUploading && <span className="upload-loading">Đang tải...</span>}
                 </div>
                 {formData.imageUrl && (
-                  <div className="image-preview" style={{ marginTop: "10px" }}>
+                  <div className="image-preview" style={{ marginTop: "10px", display: "flex", alignItems: "center", gap: "12px" }}>
                     <img src={formData.imageUrl} alt="Xem trước" style={{ height: "60px", borderRadius: "4px" }} />
+                    <button
+                      type="button"
+                      className="btn-cancel"
+                      disabled={isUploading}
+                      onClick={() => {
+                        setFormData((prev) => ({ ...prev, imageUrl: "" }));
+                        setFileInputKey((key) => key + 1);
+                      }}
+                    >
+                      Xóa ảnh
+                    </button>
                   </div>
                 )}
               </div>

@@ -1,6 +1,7 @@
 import Showtime from '../../models/Showtime.js';
 import { ShowtimeStatus } from '../../constants/enums.js';
 import { parseVietnamDateTime } from '../../utils/dateFilter.util.js';
+import { normalizeSeatSurcharges } from '../../utils/seatPricing.util.js';
 
 const ROOM_BUFFER_MINUTES = 15;
 
@@ -23,6 +24,10 @@ export class DefaultShowtimeFactory {
     showtime.startTime = startTime;
     showtime.endTime = endTime;
     showtime.basePrice = request.basePrice;
+    showtime.seatSurcharges = normalizeSeatSurcharges(
+      request.seatSurcharges ?? showtime.seatSurcharges,
+      { strict: Boolean(request.seatSurcharges) }
+    );
     showtime.status = request.status || ShowtimeStatus.AVAILABLE;
   }
 }

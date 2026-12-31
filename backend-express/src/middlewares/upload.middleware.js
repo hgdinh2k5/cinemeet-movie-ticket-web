@@ -13,3 +13,14 @@ export const upload = multer({
     cb(null, true);
   },
 });
+
+export const uploadVideo = multer({
+  storage,
+  limits: { fileSize: 100 * 1024 * 1024 }, // Giới hạn 100MB cho video trailer
+  fileFilter: (req, file, cb) => {
+    if (!file.mimetype.startsWith('video/')) {
+      return cb(new ApiError(400, 'Chỉ chấp nhận file video (MP4, WebM, MOV...)'), false);
+    }
+    cb(null, true);
+  },
+});

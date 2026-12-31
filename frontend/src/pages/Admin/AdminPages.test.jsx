@@ -64,6 +64,24 @@ const voucherMocks = vi.hoisted(() => ({
 }));
 vi.mock("../../services/voucherService", () => voucherMocks);
 
+const movieAdminMocks = vi.hoisted(() => ({
+  createAdminMovie: vi.fn(),
+  updateAdminMovie: vi.fn(),
+  getAdminMovieById: vi.fn(),
+}));
+vi.mock("../../services/movieAdminService", () => movieAdminMocks);
+
+const genreMocks = vi.hoisted(() => ({
+  getGenres: vi.fn(),
+}));
+vi.mock("../../services/genreService", () => genreMocks);
+
+const uploadMocks = vi.hoisted(() => ({
+  uploadImage: vi.fn(),
+  uploadVideo: vi.fn(),
+}));
+vi.mock("../../services/uploadService", () => uploadMocks);
+
 const feedbackMocks = vi.hoisted(() => ({
   confirmAction: vi.fn(),
   notify: vi.fn(),
@@ -358,6 +376,57 @@ describe("Admin Frontend Critical & Logic Verification", () => {
     await waitFor(() => {
       expect(onFilterChange).toHaveBeenCalledWith(
         expect.objectContaining({ status: "AVAILABLE" })
+      );
+    });
+  });
+
+  it("6. MovieFormModal uploads poster image and trailer video from device without URL text inputs", async () => {
+    const { default: MovieFormModal } = await import(
+      "../../components/movie/MovieFormModal.jsx"
+    );
+
+    genreMocks.getGenres.mockResolvedValue({
+      data: [{ id: "g1", name: "Hành động" }],
+    });
+    uploadMocks.uploadImage.mockResolvedValue({
+      data: { url: "https://res.cloudinary.com/demo/image/upload/poster.jpg" },
+    });
+    uploadMocks.uploadVideo.mockResolvedValue({
+      data: { url: "https://res.cloudinary.com/demo/video/upload/trailer.mp4" },
+    });
+
+    const { container } = render(
+      <MovieFormModal movie={null} onClose={vi.fn()} onSuccess={vi.fn()} />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Thêm phim mới")).toBeTruthy();
+    });
+
+    // No raw URL inputs for poster, banner, or trailer
+    expect(container.querySelector('input[name="posterUrl"]')).toBeNull();
+    expect(container.querySelector('input[name="bannerUrl"]')).toBeNull();
+    expect(container.querySelector('input[name="trailerUrl"]')).toBeNull();
+
+    // 3 file inputs: poster, banner, video trailer
+    const fileInputs = container.querySelectorAll('input[type="file"]');
+    expect(fileInputs.length).toBe(3);
+
+    const posterFile = new File(["img"], "poster.png", { type: "image/png" });
+    fireEvent.change(fileInputs[0], { target: { files: [posterFile] } });
+    await waitFor(() => {
+      expect(uploadMocks.uploadImage).toHaveBeenCalledWith(posterFile);
+      expect(screen.getByText("poster.png")).toBeTruthy();
+    });
+
+    const videoFile = new File(["vid"], "trailer.mp4", { type: "video/mp4" });
+    fireEvent.change(fileInputs[2], { target: { files: [videoFile] } });
+    await waitFor(() => {
+      expect(uploadMocks.uploadVideo).toHaveBeenCalledWith(videoFile, expect.any(Function));
+      const videoEl = container.querySelector(".trailer-preview-wrap video");
+      expect(videoEl).toBeTruthy();
+      expect(videoEl.getAttribute("src")).toBe(
+        "https://res.cloudinary.com/demo/video/upload/trailer.mp4"
       );
     });
   });

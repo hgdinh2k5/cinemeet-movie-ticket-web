@@ -12,6 +12,7 @@ import { getMovieById, getNowShowing, getHomeMovies } from '../../services/movie
 import { getApplicableVouchers } from '../../services/voucherService';
 import { getActiveCombos } from '../../services/comboService';
 import { DEFAULT_POSTER, formatDuration, getPosterUrl, getAgeRatingLabel } from '../../utils/movieUtils';
+import { calculateSeatsTotal, getSeatPrice } from '../../utils/seatPricing';
 import './BookingPage.css';
 
 export default function BookingPage() {
@@ -92,12 +93,11 @@ export default function BookingPage() {
     fetchAvailableMovies();
   }, [movieListRetry, selectedMovieId]);
 
-  // 2. Initialize Dates for booking
+  // 2. Initialize Dates for booking (Vietnam timezone +07:00)
   useEffect(() => {
     const next7Days = Array.from({ length: 7 }).map((_, i) => {
-      const d = new Date();
-      d.setDate(d.getDate() + i);
-      return d.toISOString().split('T')[0];
+      const shifted = new Date(Date.now() + (i * 24 + 7) * 60 * 60 * 1000);
+      return shifted.toISOString().split('T')[0];
     });
     setDates(next7Days);
     setSelectedDate(next7Days[0]);
@@ -206,7 +206,7 @@ export default function BookingPage() {
 
   const calculateTotal = () => {
     if (!selectedShowtime) return 0;
-    let total = selectedSeats.length * selectedShowtime.basePrice;
+    let total = calculateSeatsTotal(selectedShowtime, selectedSeats);
     
     // Add combo prices
     combos.forEach(c => {
@@ -296,15 +296,18 @@ export default function BookingPage() {
                   else if (isSelected) seatClass += ' selected';
                   else {
                     if (seat.seatType === 'VIP') seatClass += ' vip';
-                    else if (seat.seatType === 'SWEETBOX') seatClass += ' sweetbox';
+                    else if (seat.seatType === 'COUPLE' || seat.seatType === 'SWEETBOX') seatClass += ' sweetbox';
                     else seatClass += ' regular';
                   }
+
+                  const seatPrice = getSeatPrice(selectedShowtime, seat);
 
                   return (
                     <button
                       key={seat.id}
                       data-testid={`seat-${seat.rowLabel}${seat.columnNumber}`}
                       aria-label={`Ghế ${seat.rowLabel}${seat.columnNumber}`}
+                      title={`${seat.rowLabel}${seat.columnNumber} · ${seatPrice.toLocaleString('vi-VN')} đ`}
                       className={seatClass}
                       onClick={() => toggleSeat(seat)}
                       disabled={isBooked}
@@ -319,9 +322,15 @@ export default function BookingPage() {
         </div>
         
         <div className="seat-legend">
-          <div className="legend-item"><span className="seat regular"></span> Thường</div>
-          <div className="legend-item"><span className="seat vip"></span> Cao cấp</div>
-          <div className="legend-item"><span className="seat sweetbox"></span> Ghế đôi</div>
+          <div className="legend-item">
+            <span className="seat regular"></span> Thường ({getSeatPrice(selectedShowtime, 'STANDARD').toLocaleString('vi-VN')}đ)
+          </div>
+          <div className="legend-item">
+            <span className="seat vip"></span> Cao cấp ({getSeatPrice(selectedShowtime, 'VIP').toLocaleString('vi-VN')}đ)
+          </div>
+          <div className="legend-item">
+            <span className="seat sweetbox"></span> Ghế đôi ({getSeatPrice(selectedShowtime, 'COUPLE').toLocaleString('vi-VN')}đ)
+          </div>
           <div className="legend-item"><span className="seat selected"></span> Đang chọn</div>
           <div className="legend-item"><span className="seat booked"></span> Đã bán</div>
         </div>

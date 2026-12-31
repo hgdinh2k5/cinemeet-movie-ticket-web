@@ -1,47 +1,97 @@
-import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
-import { getCineMeetPaymentStatus } from '../../services/cinemeetService';
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
+import Header from "../../components/layout/Header";
+import Footer from "../../components/layout/Footer";
+import UiIcon from "../../components/common/UiIcon";
+import { getCineMeetPaymentStatus } from "../../services/cinemeetService";
+import { getBookingDetail } from "../../services/bookingUserService";
+import { DEFAULT_POSTER, getPosterUrl } from "../../utils/movieUtils";
+import { notify } from "../../utils/feedback";
+import "./PaymentResultPage.css";
+
+const paymentStates = {
+  success: { icon: "check", label: "Đã xác nhận", title: "Thanh toán thành công!", description: "Vé của bạn đã sẵn sàng. Kiểm tra thông tin bên dưới trước khi đến rạp." },
+  pending: { icon: "clock", label: "Đang xử lý", title: "Đang xác nhận thanh toán", description: "Hệ thống đang kiểm tra kết quả giao dịch. Bạn có thể kiểm tra lại tại đây." },
+  failed: { icon: "close", label: "Chưa hoàn tất", title: "Thanh toán chưa hoàn tất", description: "Giao dịch đã bị hủy hoặc không thành công. Kiểm tra kết quả tại ngân hàng trước khi thử lại." },
+  reconcile: { icon: "headphones", label: "Cần đối soát", title: "Cần hỗ trợ xác nhận giao dịch", description: "Giao dịch đã được ghi nhận nhưng chưa thể cấp vé. Liên hệ hỗ trợ kèm mã giao dịch để được kiểm tra." },
+  error: { icon: "search", label: "Chưa xác minh", title: "Chưa xác minh được giao dịch", description: "Chưa nhận được kết quả hợp lệ. Kiểm tra vé của bạn hoặc liên hệ hỗ trợ trước khi thanh toán lại." },
+};
+const groupStatus = { PAID: "success", FAILED: "failed", RECONCILE: "reconcile", PENDING: "pending" };
+const bookingStatus = { CONFIRMED: "success", USED: "success", CANCELLED: "failed", EXPIRED: "failed", PENDING: "pending" };
 
 export const PAYMENT_SUCCESS_EVENT = 'cinemax:payment-success';
 export const PENDING_PAYMENT_THANKS_KEY = 'cinemax_chatbot_pending_thanks_v1';
 
 export default function PaymentResultPage() {
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
-  const txnRef = searchParams.get('txnRef');
-  const isCineMeetPayment = window.location.pathname.startsWith('/cinemeet/');
-  const [status, setStatus] = useState(isCineMeetPayment
-    ? (txnRef ? 'pending' : 'error') : searchParams.get('status'));
-  const bookingId = searchParams.get('bookingId');
-  const [copied, setCopied] = useState(false);
+  const { pathname } = useLocation();
+  const txnRef = searchParams.get("txnRef");
+  const requestedBookingId = searchParams.get("bookingId");
+  const isCineMeetPayment = pathname.startsWith("/cinemeet/") && !requestedBookingId;
+  const hasReference = isCineMeetPayment ? Boolean(txnRef) : Boolean(requestedBookingId);
+  const [status, setStatus] = useState(hasReference ? "pending" : "error");
+  const [bookingId, setBookingId] = useState(null);
+  const [booking, setBooking] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [copiedReference, setCopiedReference] = useState("");
+  const [imageFailed, setImageFailed] = useState(false);
+  const requestVersion = useRef(0);
+  const runningKey = useRef(null);
 
   const refreshStatus = useCallback(async () => {
-    if (!isCineMeetPayment || !txnRef) return;
+    if (!hasReference) return;
+    const key = `${isCineMeetPayment}:${txnRef || requestedBookingId}`;
+    if (runningKey.current === key) return;
+    runningKey.current = key;
+    const version = ++requestVersion.current;
+    const current = () => requestVersion.current === version;
+    setRefreshing(true); setLoadError("");
     try {
-      const { data } = await getCineMeetPaymentStatus(txnRef);
-      const next = { PAID: 'success', FAILED: 'failed', RECONCILE: 'reconcile' }[data?.status];
-      if (next) setStatus(next);
+      let resolvedBookingId = requestedBookingId;
+      if (isCineMeetPayment) {
+        const { data } = await getCineMeetPaymentStatus(txnRef);
+        if (!current()) return;
+        setStatus(groupStatus[data?.status] || "error");
+        resolvedBookingId = data?.bookingId || null;
+        setBookingId(resolvedBookingId);
+        if (data?.status !== "PAID" || !resolvedBookingId) return;
+      }
+      try {
+        const { data } = await getBookingDetail(resolvedBookingId);
+        if (!current()) return;
+        setBooking(data); setBookingId(data?.bookingId || resolvedBookingId);
+        if (!isCineMeetPayment) setStatus(data?.paymentStatus === "RECONCILE" ? "reconcile" : bookingStatus[data?.status] || "error");
+      } catch {
+        if (!current()) return;
+        if (!isCineMeetPayment) setStatus("error");
+        setLoadError("Chưa tải được thông tin vé. Vui lòng kiểm tra lại.");
+      }
     } catch {
-      // Keep the pending state; the user can retry while the IPN is still in flight.
+      if (current()) { setStatus("error"); setLoadError("Chưa kết nối được để kiểm tra giao dịch. Vui lòng thử lại."); }
+    } finally {
+      if (current()) { runningKey.current = null; setRefreshing(false); }
     }
-  }, [isCineMeetPayment, txnRef]);
+  }, [hasReference, isCineMeetPayment, txnRef, requestedBookingId]);
 
   useEffect(() => {
-    if (status !== 'pending' || !isCineMeetPayment || !txnRef) return undefined;
-    const initial = window.setTimeout(refreshStatus, 0);
+    const timer = window.setTimeout(() => {
+      setStatus(hasReference ? "pending" : "error");
+      setBooking(null); setBookingId(null); setCopiedReference(""); setImageFailed(false);
+      refreshStatus();
+    }, 0);
+    return () => { window.clearTimeout(timer); requestVersion.current += 1; runningKey.current = null; };
+  }, [refreshStatus, hasReference]);
+  useEffect(() => {
+    if (status !== "pending" || !hasReference) return;
     const timer = window.setInterval(refreshStatus, 3000);
-    return () => {
-      window.clearTimeout(initial);
-      window.clearInterval(timer);
-    };
-  }, [status, isCineMeetPayment, txnRef, refreshStatus]);
+    return () => window.clearInterval(timer);
+  }, [status, hasReference, refreshStatus]);
 
-  const isSuccess = status === 'success';
-  const isPending = status === 'pending';
-  const needsSupport = status === 'reconcile';
+  const isCineMeetBooking = pathname.startsWith("/cinemeet/") || searchParams.get("source") === "cinemeet" || Boolean(booking?.groupBookingSessionId);
 
   useEffect(() => {
-    if (!isSuccess) return;
+    if (status !== "success") return;
     const paymentKey = bookingId
       ? `booking:${bookingId}`
       : txnRef
@@ -51,7 +101,7 @@ export default function PaymentResultPage() {
       paymentKey,
       bookingId: bookingId || null,
       txnRef: txnRef || null,
-      isCineMeetPayment,
+      isCineMeetPayment: isCineMeetBooking,
       paidAt: new Date().toISOString(),
     };
     try {
@@ -60,103 +110,45 @@ export default function PaymentResultPage() {
       // ignore storage errors
     }
     window.dispatchEvent(new CustomEvent(PAYMENT_SUCCESS_EVENT, { detail: payload }));
-  }, [isSuccess, bookingId, txnRef, isCineMeetPayment]);
+  }, [status, bookingId, txnRef, isCineMeetBooking]);
 
-  const handleCopyCode = () => {
-    if (bookingId) {
-      navigator.clipboard.writeText(bookingId);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
+  const view = paymentStates[status] || paymentStates.error;
+  const reference = bookingId || txnRef;
+  const copied = Boolean(reference && copiedReference === reference);
+  const copyReference = async () => {
+    if (!reference) return;
+    try { await navigator.clipboard.writeText(reference); setCopiedReference(reference); }
+    catch { notify("Chưa sao chép được mã. Bạn có thể chọn và sao chép trực tiếp.", { tone: "error" }); }
   };
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-white to-cyan-50 flex flex-col justify-center items-center py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full bg-white/90 backdrop-blur-lg rounded-3xl shadow-2xl border border-white/50 overflow-hidden p-8 space-y-6 text-center transform transition-all duration-300">
-        
-        {/* Animated Icon */}
-        <div className="relative">
-          <div className={`absolute inset-0 rounded-full blur-xl opacity-20 ${isSuccess ? 'bg-green-500' : isPending ? 'bg-amber-500' : 'bg-red-500'}`}></div>
-          {isSuccess ? (
-            <div className="relative transform transition-transform hover:scale-105 duration-300">
-              <svg className="mx-auto h-24 w-24 text-green-500 drop-shadow-md" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-          ) : isPending ? (
-            <div className="relative mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-amber-50 text-5xl text-amber-600" aria-hidden="true">…</div>
-          ) : (
-            <div className="relative transform transition-transform hover:scale-105 duration-300">
-              <svg className="mx-auto h-24 w-24 text-rose-500 drop-shadow-md" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-          )}
-        </div>
-        
-        {/* Text Content */}
-        <div className="space-y-2">
-          <h2 className="text-3xl font-extrabold tracking-tight text-gray-900">
-            {isSuccess ? 'Thanh toán thành công!' : needsSupport ? 'Cần hỗ trợ xác nhận giao dịch' : isPending ? 'Đang xác nhận thanh toán' : 'Thanh toán thất bại'}
-          </h2>
-          <p className="text-sm text-gray-600 leading-relaxed">
-            {isSuccess
-              ? 'Giao dịch của bạn đã được xác nhận. Chúc bạn có một buổi xem phim tuyệt vời tại rạp!' 
-              : needsSupport ? 'VNPay đã xác nhận giao dịch nhưng hệ thống chưa thể cấp vé. Vui lòng liên hệ hỗ trợ để đối soát giao dịch.'
-              : isPending ? 'VNPay đã chuyển bạn về trang này. Hệ thống đang chờ xác nhận từ VNPay; hãy kiểm tra lại sau giây lát.'
-              : 'Rất tiếc, đã có lỗi xảy ra hoặc bạn đã hủy giao dịch. Vui lòng thử thanh toán lại.'}
-          </p>
-        </div>
-
-        {/* Booking Code Highlight Card */}
-        {isSuccess && bookingId && (
-          <div className="bg-emerald-50/80 border border-emerald-200 rounded-2xl p-4 text-center space-y-2">
-            <span className="text-xs uppercase font-bold tracking-wider text-emerald-700 block">
-              Mã đặt vé / Tra cứu Đồ ăn kèm
-            </span>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <span className="text-sm sm:text-base font-extrabold text-emerald-800 font-mono tracking-normal break-all min-w-0">
-                #{bookingId}
-              </span>
-              <button
-                type="button"
-                onClick={handleCopyCode}
-                className="shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 transition text-xs sm:text-sm font-semibold flex items-center gap-1 shadow-sm"
-                title="Sao chép mã"
-              >
-                {copied ? 'Đã chép' : 'Chép'}
-              </button>
-            </div>
-            <p className="text-xs text-emerald-600">
-              Đọc mã này cho nhân viên tại rạp để nhận vé và bắp nước.
-            </p>
+  return <div className="cx-page cx-payment-page"><Header />
+    <main className="cx-container cx-payment-main">
+      <div className={`cx-payment-card is-${status}`}>
+        <section className="cx-payment-summary" aria-live="polite" aria-atomic="true">
+          <span className="cx-payment-symbol" aria-hidden="true"><UiIcon name={view.icon} /></span>
+          <span className="cx-payment-status"><i />{view.label}</span>
+          <h1>{view.title}</h1><p className="cx-payment-description">{view.description}</p>
+          {loadError && <p className="cx-payment-error" role="alert">{loadError}</p>}
+          {reference && <div className="cx-payment-reference"><div><span>{bookingId ? "Mã đặt vé" : "Mã giao dịch"}</span><code>{reference}</code></div>
+            <button type="button" onClick={copyReference} aria-label={copied ? "Đã sao chép mã" : "Sao chép mã"} title={copied ? "Đã sao chép" : "Sao chép mã"}><UiIcon name={copied ? "check" : "copy"} /></button></div>}
+          <div className="cx-payment-actions">
+            {status === "success" && <Link to="/my-tickets" className="cx-button cx-button-primary"><UiIcon name="ticket" /> Xem vé của tôi</Link>}
+            {(status === "pending" || status === "error" || loadError) && hasReference && <button type="button" className="cx-button cx-button-primary" disabled={refreshing} onClick={refreshStatus} aria-busy={refreshing}><UiIcon name="refresh" />{refreshing ? "Đang kiểm tra..." : "Kiểm tra lại"}</button>}
+            {(status === "reconcile" || status === "error") && <Link to="/support" className="cx-button cx-button-secondary">Liên hệ hỗ trợ <UiIcon name="arrow" /></Link>}
+            <Link to={isCineMeetBooking ? "/cinemeet" : "/"} className="cx-payment-back"><UiIcon name="left" />{isCineMeetBooking ? "Quay lại CineMeet" : "Về trang chủ"}</Link>
           </div>
-        )}
-
-        {/* Action Buttons */}
-        <div className="space-y-3 pt-2">
-          {isPending && isCineMeetPayment ? <button onClick={refreshStatus} className="w-full rounded-xl bg-amber-500 px-6 py-3 text-sm font-semibold text-white hover:bg-amber-600">Kiểm tra lại</button> : null}
-          {isSuccess && (
-            <button
-              onClick={() => navigate('/my-tickets')}
-              className="w-full flex justify-center items-center gap-2 py-3.5 px-6 rounded-xl text-base font-bold text-white shadow-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 hover:shadow-emerald-500/25 transition-all duration-300"
-            >
-              <span> Xem vé của tôi & Đồ ăn kèm</span>
-            </button>
-          )}
-
-          <button
-            onClick={() => navigate('/')}
-            className={`w-full flex justify-center items-center gap-2 py-3 px-6 rounded-xl text-sm font-semibold transition-all duration-300 ${
-              isSuccess || isPending
-                ? 'text-gray-600 bg-gray-100 hover:bg-gray-200'
-                : 'text-white bg-rose-600 hover:bg-rose-700 shadow-lg hover:shadow-rose-500/25'
-            }`}
-          >
-            <span> Về trang chủ</span>
-          </button>
-        </div>
+        </section>
+        <aside className="cx-payment-ticket" aria-label="Thông tin vé">
+          <header><UiIcon name="ticket" /><span>THÔNG TIN VÉ</span><span className="cx-payment-provider">VNPay</span></header>
+          {booking ? <>
+            <div className="cx-payment-film"><img src={imageFailed ? DEFAULT_POSTER : getPosterUrl(booking.posterUrl)} alt={booking.movieTitle} onError={() => setImageFailed(true)} />
+              <div><span>{isCineMeetBooking ? "CineMeet" : "CINEMAX"}</span><h2>{booking.movieTitle}</h2><p>{booking.cinemaName}</p></div></div>
+            <dl className="cx-payment-details"><div><dt>Ngày chiếu</dt><dd>{booking.showDate || "—"}</dd></div><div><dt>Giờ chiếu</dt><dd>{booking.showtime || "—"}</dd></div>
+              <div><dt>Phòng chiếu</dt><dd>{booking.roomName || "—"}</dd></div><div><dt>Ghế ngồi</dt><dd className="cx-payment-seats">{booking.seatLabels?.map(seat => <span key={seat}>{seat}</span>)}</dd></div></dl>
+            <div className="cx-payment-total"><span>{booking.ticketCount || booking.seatLabels?.length || 0} vé · Tổng thanh toán</span><strong>{Number(booking.totalAmount || 0).toLocaleString("vi-VN")} <small>đ</small></strong></div>
+          </> : <div className="cx-payment-ticket-empty"><UiIcon name={status === "success" ? "ticket" : "clock"} /><p>{status === "success" ? "Vé đã được lưu trong tài khoản của bạn." : status === "pending" ? "Thông tin vé sẽ hiển thị khi giao dịch được xác nhận." : "Chưa có thông tin vé được xác nhận."}</p></div>}
+          <footer><UiIcon name="lock" /><span>{status === "success" ? "Mang theo mã đặt vé khi đến rạp." : "Kết quả được kiểm tra từ hệ thống CINEMAX."}</span></footer>
+        </aside>
       </div>
-    </div>
-  );
+    </main><Footer /></div>;
 }

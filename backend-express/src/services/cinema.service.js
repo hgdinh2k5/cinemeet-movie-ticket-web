@@ -2,6 +2,7 @@ import Cinema from '../models/Cinema.js';
 import Room from '../models/Room.js';
 import Showtime from '../models/Showtime.js';
 import Staff from '../models/Staff.js';
+import { CinemaStatus, ShowtimeStatus } from '../constants/enums.js';
 import { cinemaFactory } from '../patterns/factory/cinemaFactory.js';
 import ApiError from '../utils/apiError.util.js';
 
@@ -47,6 +48,22 @@ export const updateCinema = async (id, request) => {
   validateCinemaRequest(request);
   const cinema = await Cinema.findById(id);
   if (!cinema) throw new ApiError(404, 'Cinema not found');
+
+  if (request.status && request.status !== CinemaStatus.ACTIVE) {
+    const hasActiveFutureShowtimes = await Showtime.exists({
+      cinema: id,
+      endTime: { $gt: new Date() },
+      status: {
+        $in: [ShowtimeStatus.AVAILABLE, ShowtimeStatus.SOLD_OUT, ShowtimeStatus.ONGOING],
+      },
+    });
+    if (hasActiveFutureShowtimes) {
+      throw new ApiError(
+        400,
+        'Không thể tạm ngưng hoặc đóng cửa rạp đang có lịch chiếu sắp tới. Vui lòng hủy các lịch chiếu đó trước.'
+      );
+    }
+  }
 
   cinema.name = request.name.trim();
   cinema.phoneNumber = request.phoneNumber;

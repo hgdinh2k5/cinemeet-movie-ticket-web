@@ -20,6 +20,7 @@ const participantPaymentSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'GroupBookingSession',
     },
+    booking: { type: mongoose.Schema.Types.ObjectId, ref: 'Booking' },
     seatHold: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'SeatHold',

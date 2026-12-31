@@ -184,6 +184,8 @@
   border-radius: 1rem;
   width: 500px;
   max-width: 90%;
+  max-height: 92vh;
+  overflow-y: auto;
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
 }
 
@@ -195,11 +197,11 @@
   font-weight: 600;
 }
 
-.form-group {
+.combo-management-page .form-group {
   margin-bottom: 1.25rem;
 }
 
-.form-group label {
+.combo-management-page .form-group label {
   display: block;
   margin-bottom: 0.5rem;
   font-size: 0.85rem;
@@ -207,13 +209,14 @@
   color: var(--text-muted, #9ca3af);
 }
 
-.form-group input[type="text"],
-.form-group input[type="number"],
-.form-group textarea {
+.combo-management-page .form-group input[type="text"],
+.combo-management-page .form-group input[type="number"],
+.combo-management-page .form-group select,
+.combo-management-page .form-group textarea {
   width: 100%;
   padding: 0.75rem 1rem;
-  background: rgba(0, 0, 0, 0.2);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 0.5rem;
   box-sizing: border-box;
   color: #fff;
@@ -221,11 +224,27 @@
   transition: all 0.2s;
 }
 
-.form-group input:focus,
-.form-group textarea:focus {
-  border-color: rgba(229, 9, 20, 0.4);
+.combo-management-page .form-group select {
+  padding-right: 2.25rem;
+  appearance: none;
+  cursor: pointer;
+  color-scheme: dark;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%23d1d5db' viewBox='0 0 16 16'%3E%3Cpath d='M8 11L3 6h10z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.85rem center;
+}
+
+.combo-management-page .form-group select option {
+  background-color: #1a1a1a;
+  color: #ffffff;
+}
+
+.combo-management-page .form-group input:focus,
+.combo-management-page .form-group select:focus,
+.combo-management-page .form-group textarea:focus {
+  border-color: rgba(229, 9, 20, 0.45);
   outline: none;
-  box-shadow: 0 0 0 2px rgba(229, 9, 20, 0.1);
+  box-shadow: 0 0 0 2px rgba(229, 9, 20, 0.15);
 }
 
 .form-group-checkbox {
