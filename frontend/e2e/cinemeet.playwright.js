@@ -108,6 +108,7 @@ test('two customers can match, chat, invite, choose seats and open mock payment'
   const groupId = '64b000000000000000000005';
   const showtimeId = '64b000000000000000000006';
   const movieId = '64b000000000000000000007';
+  const cinemaId = '64b000000000000000000010';
   const seatA = '64b000000000000000000008';
   const seatB = '64b000000000000000000009';
   const startTime = new Date(Date.now() + 3600000).toISOString();
@@ -149,7 +150,7 @@ test('two customers can match, chat, invite, choose seats and open mock payment'
       messages.push(message);
       return json(route, message, 201);
     }
-    if (pathname === '/api/cinemeet/showtimes') return json(route, [{ id: showtimeId, movieId,
+    if (pathname === '/api/cinemeet/showtimes') return json(route, [{ id: showtimeId, movieId, cinemaId,
       movieTitle: 'Phim thử nghiệm', cinemaName: 'Rạp A', startTime }]);
     if (pathname === `/api/cinemeet/matches/${matchId}/movie-dates`) {
       if (method === 'GET') return json(route, invitation ? [invitation] : []);
@@ -214,11 +215,19 @@ test('two customers can match, chat, invite, choose seats and open mock payment'
   await page.getByTestId(`cinemeet-chat-${matchId}`).click();
   await expect(page.getByText('Chào bạn A')).toBeVisible();
   await page.getByRole('button', { name: 'Rủ đi xem phim' }).click();
+  await page.getByTestId(`cinemeet-cinema-${cinemaId}`).click();
+  await page.getByTestId(`cinemeet-movie-${movieId}`).click();
+  await expect(page.getByTestId('cinemeet-invitation-submit')).toBeDisabled();
+  await page.getByTestId(`cinemeet-showtime-${showtimeId}`).click();
   await page.getByTestId('cinemeet-invitation-submit').click();
   await expect(page.getByText('Đang chờ phản hồi')).toBeVisible();
   await page.getByRole('button', { name: 'Hủy lời mời' }).click();
   await expect(page.getByText('Đã hủy')).toBeVisible();
   await page.getByRole('button', { name: 'Rủ đi xem phim' }).click();
+  await page.getByTestId(`cinemeet-cinema-${cinemaId}`).click();
+  await page.getByTestId(`cinemeet-movie-${movieId}`).click();
+  await expect(page.getByTestId('cinemeet-invitation-submit')).toBeDisabled();
+  await page.getByTestId(`cinemeet-showtime-${showtimeId}`).click();
   await page.getByTestId('cinemeet-invitation-submit').click();
   await expect(page.getByText('Đang chờ phản hồi')).toBeVisible();
   await page.getByRole('button', { name: 'Đóng cuộc trò chuyện' }).click();
@@ -388,3 +397,49 @@ test('confirmed individual payment fits mobile and shows the verified seat', asy
   await expect(page.getByText('A1', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
+
+for (const width of [375, 1440]) {
+  test(`cinema-first invitations filter movies and showtimes at ${width}px`, async ({ page }, testInfo) => {
+    const matchId = '64b000000000000000000003';
+    const cinemaA = '64b000000000000000000011';
+    const cinemaB = '64b000000000000000000012';
+    const movieA = '64b000000000000000000021';
+    const movieB = '64b000000000000000000022';
+    const movieC = '64b000000000000000000023';
+    const slotA = '64b000000000000000000031';
+    const slotB = '64b000000000000000000032';
+    const first = new Date(Date.now() + 86400000); first.setUTCHours(5, 0, 0, 0);
+    await page.setViewportSize({ width, height: 900 });
+    await mockCineMeet(page);
+    await page.route(url => url.pathname.startsWith('/api/cinemeet/'), route => {
+      const path = new URL(route.request().url()).pathname;
+      const json = data => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });
+      if (path === '/api/cinemeet/matches') return json([{ matchId, status: 'ACTIVE', peer: { customerId: profileId, name: 'Bạn B' } }]);
+      if (path === `/api/cinemeet/matches/${matchId}/messages` || path === `/api/cinemeet/matches/${matchId}/movie-dates`) return json([]);
+      if (path === `/api/cinemeet/group-bookings/match/${matchId}`) return json(null);
+      if (path === '/api/cinemeet/showtimes') return json([
+        { id: slotA, cinemaId: cinemaA, cinemaName: 'CINEMAX Thủ Đức', movieId: movieA, movieTitle: 'Phim A', movieDuration: 120, roomName: 'Phòng 1', startTime: first.toISOString(), basePrice: 120000 },
+        { id: slotB, cinemaId: cinemaA, cinemaName: 'CINEMAX Thủ Đức', movieId: movieA, movieTitle: 'Phim A', movieDuration: 120, roomName: 'Phòng 2', startTime: new Date(first.getTime() + 3600000).toISOString(), basePrice: 150000 },
+        { id: '64b000000000000000000033', cinemaId: cinemaA, cinemaName: 'CINEMAX Thủ Đức', movieId: movieB, movieTitle: 'Phim B', startTime: first.toISOString() },
+        { id: '64b000000000000000000034', cinemaId: cinemaB, cinemaName: 'CINEMAX Gò Vấp', movieId: movieC, movieTitle: 'Phim C', startTime: first.toISOString() },
+      ]);
+      return route.fallback();
+    });
+    await page.goto('/cinemeet');
+    await page.getByTestId(`cinemeet-chat-${matchId}`).click();
+    await page.getByRole('button', { name: 'Rủ đi xem phim' }).click();
+    await expect(page.getByRole('heading', { name: 'Chọn rạp', exact: true })).toBeVisible();
+    await page.getByTestId(`cinemeet-cinema-${cinemaA}`).click();
+    await expect(page.getByTestId(`cinemeet-movie-${movieA}`)).toHaveCount(1);
+    await expect(page.getByTestId(`cinemeet-movie-${movieC}`)).toHaveCount(0);
+    await page.getByTestId(`cinemeet-movie-${movieA}`).click();
+    await expect(page.getByTestId('cinemeet-showtime-select').getByRole('radio')).toHaveCount(2);
+    await expect(page.getByTestId('cinemeet-invitation-submit')).toBeDisabled();
+    await page.getByTestId(`cinemeet-showtime-${slotB}`).click();
+    await expect(page.getByTestId('cinemeet-invitation-submit')).toBeEnabled();
+    await page.getByTestId('cinemeet-invitation-submit').scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('cinemeet-invitation-submit')).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    await page.getByTestId('cinemeet-chat-panel').screenshot({ path: testInfo.outputPath(`cinemeet-cinema-first-${width}.png`) });
+  });
+}

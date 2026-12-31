@@ -92,6 +92,33 @@
 .cm-invite-footer { display: grid; gap: 8px; margin-top: 18px; padding-top: 16px; border-top: 1px solid #ffffff09; }
 .cm-invite-footer p { margin-bottom: 4px; color: #827c8a; font-size: 10px; line-height: 1.7; }
 .cm-invite-footer strong { color: #cfc2cc; font-weight: 500; }
+.cm-invite-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 0 0 18px; margin: 0 0 22px; list-style: none; border-bottom: 1px solid #ffffff0b; }
+.cm-invite-steps li { min-width: 0; }
+.cm-chat .cm-invite-steps button { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 45px; padding: 6px 3px; border: 0; border-radius: 8px; background: transparent; text-align: left; color: #77727e; }
+.cm-invite-steps button > span { display: grid; place-items: center; flex: 0 0 23px; height: 23px; border: 1px solid #ffffff19; border-radius: 50%; font-size: 11px; line-height: 1; }
+.cm-invite-steps strong { font-size: 11px; line-height: 1.4; font-weight: 500; }
+.cm-invite-steps .cm-icon { width: 13px; height: 13px; }
+.cm-invite-steps .is-current button { color: #f0b4c2; }
+.cm-invite-steps .is-current button > span { border-color: #b55368; background: #b553681c; }
+.cm-invite-steps .is-done button { color: #82bfa9; }
+.cm-invite-picker .cm-plan-heading h4:focus { outline: none; }
+.cm-invite-selection { display: flex; align-items: flex-start; gap: 7px; }
+.cm-invite-selection .cm-icon { width: 15px; height: 15px; margin-top: 2px; flex: 0 0 auto; }
+.cm-invite-selection strong { color: #cfc2cc; font-weight: 500; }
+.cm-cinema-symbol { display: grid; place-items: center; flex: 0 0 42px; height: 44px; border: 1px solid #ffffff0d; border-radius: 12px; background: #b3546817; color: #d497a8; }
+.cm-invite-options > button > .cm-icon { width: 15px; height: 15px; color: #8c7480; }
+.cm-chat .cm-invite-options .cm-showtime-copy strong { font-size: 13px; }
+.cm-invite-options .cm-showtime-poster { width: 48px; height: 68px; }
+.cm-invite-dates { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 18px; }
+.cm-chat .cm-invite-dates button { padding: 9px 10px; border: 1px solid #ffffff12; border-radius: 10px; background: #ffffff04; color: #b6acb9; font-size: 12px; }
+.cm-chat .cm-invite-dates button.is-selected { border-color: #b55368; color: #f2c3ce; background: #b553681c; }
+.cm-invite-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.cm-chat .cm-invite-slot { display: grid; justify-items: start; gap: 5px; min-width: 0; padding: 13px; border: 1px solid #ffffff14; border-radius: 12px; background: #ffffff04; color: #b6acb9; text-align: left; }
+.cm-chat .cm-invite-slot:not(:disabled):hover { border-color: #b5536888; background: #b5536810; }
+.cm-chat .cm-invite-slot.is-selected { border-color: #d7647e; background: #b5536826; }
+.cm-invite-slot strong { color: #f4e7ed; font-size: 18px; line-height: 1.3; }
+.cm-invite-slot span { font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.cm-invite-slot small { color: #b69aab; font-size: 11px; }
 .cm-invitation-card { max-width: 380px; padding: 19px; margin: 16px auto; border: 1px solid #c27c5429; border-radius: 18px; background: linear-gradient(135deg, #30251f, #231e20); }
 .cm-invitation-card > .cm-overline { color: #c9a486; font-size: 8px; }
 .cm-invitation-card > .cm-overline .cm-icon { width: 14px; height: 14px; }

@@ -285,6 +285,8 @@ export default function ChatPanel({ match, onClose, onReport }) {
 
   const openInvitationForm = async () => {
     setError("");
+    setSelectedShowtimeId("");
+    setShowtimes([]);
     setShowInvitationForm(true);
     setActivePane("plan");
     setLoadingShowtimes(true);
@@ -292,7 +294,6 @@ export default function ChatPanel({ match, onClose, onReport }) {
       const { data } = await getCineMeetShowtimes();
       const upcoming = (data ?? []).filter((item) => new Date(item.startTime) > new Date());
       setShowtimes(upcoming);
-      setSelectedShowtimeId(upcoming[0]?.id ?? "");
     } catch (err) {
       setError(err?.response?.data?.message ?? "Không tải được danh sách suất chiếu.");
     } finally { setLoadingShowtimes(false); }
