@@ -1,0 +1,23 @@
+.seat-rules-guide { margin: 1.25rem 0; padding: 1rem; border: 1px solid #51445c; border-radius: 12px; background: #211a2a; color: #eee5f5; }
+.seat-rules-guide h4 { margin: 0 0 .5rem; font-size: 1.15rem; font-weight: 700; }
+.seat-rules-guide p { margin: 0 0 .75rem; line-height: 1.5; }
+.seat-rules-legend, .rule-seat-row { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.seat-rules-legend { gap: .6rem 1rem; margin-bottom: .75rem; }
+.seat-rules-legend > span { display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; }
+.rule-seat { display: inline-block; width: 18px; height: 18px; border: 1px solid #ffffff35; border-radius: 4px; flex-shrink: 0; }
+.rule-seat.booked { background: #48414e; }
+.rule-seat.selected { background: #3bc88a; }
+.rule-seat.empty { background: #c5a6dc; }
+.seat-rules-table-wrap { overflow-x: auto; }
+.seat-rules-guide table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.seat-rules-guide th, .seat-rules-guide td { text-align: left; padding: .7rem .45rem; border-bottom: 1px solid #ffffff20; vertical-align: middle; }
+.seat-rules-guide th { color: #d5c3df; }
+.seat-rules-guide .rule-seat-row { flex-wrap: nowrap; }
+.seat-rules-guide .rule-valid { color: #69e6aa; }
+.seat-rules-guide .rule-invalid { color: #ff929b; }
+@media (max-width: 520px) {
+  .seat-rules-guide { padding: .65rem; }
+  .seat-rules-guide th, .seat-rules-guide td { padding: .45rem .25rem; font-size: .75rem; }
+  .seat-rules-guide .rule-seat { width: 13px; height: 13px; }
+  .seat-rules-guide .rule-seat-row { gap: 2px; }
+}
