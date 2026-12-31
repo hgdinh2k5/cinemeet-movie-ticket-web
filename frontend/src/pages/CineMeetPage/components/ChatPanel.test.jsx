@@ -51,11 +51,16 @@ afterEach(() => {
 it("sends the selected showtime ObjectId without number conversion", async () => {
   const showtimeId = "64b000000000000000000006";
   const movieId = "64b000000000000000000007";
-  service.getCineMeetShowtimes.mockResolvedValue({ data: [{ id: showtimeId, movieId,
+  const cinemaId = "64b000000000000000000010";
+  service.getCineMeetShowtimes.mockResolvedValue({ data: [{ id: showtimeId, movieId, cinemaId,
     movieTitle: "Test movie", cinemaName: "Test cinema", startTime: new Date(Date.now() + 3600000).toISOString() }] });
   render(<ChatPanel match={match} onClose={() => {}} />);
   await userEvent.click(screen.getByRole("button", { name: "Rủ đi xem phim" }));
-  await userEvent.click(await screen.findByTestId("cinemeet-invitation-submit"));
+  await userEvent.click(await screen.findByTestId(`cinemeet-cinema-${cinemaId}`));
+  await userEvent.click(screen.getByTestId(`cinemeet-movie-${movieId}`));
+  expect(screen.getByTestId("cinemeet-invitation-submit").disabled).toBe(true);
+  await userEvent.click(screen.getByTestId(`cinemeet-showtime-${showtimeId}`));
+  await userEvent.click(screen.getByTestId("cinemeet-invitation-submit"));
   await waitFor(() => expect(service.createMovieInvitation).toHaveBeenCalledWith(matchId, showtimeId, movieId));
 });
 

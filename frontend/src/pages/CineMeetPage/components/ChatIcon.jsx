@@ -1,4 +1,6 @@
 const paths = {
+  cinema: <><path d="M4 21V5h16v16M2 21h20M8 21v-5h8v5M8 9h1m6 0h1M8 12h1m6 0h1" /></>,
+  "chevron-right": <path d="m9 5 7 7-7 7" />,
   close: <path d="m6 6 12 12M6 18 18 6" />,
   send: <><path d="m21 3-7 18-4-7-7-4L21 3Z" /><path d="m10 14 5-5" /></>,
   ticket: <><path d="M3 7a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v3a2 2 0 0 0 0 4v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a2 2 0 0 0 0-4V7Z" /><path d="M15 6v3m0 2v2m0 2v3" /></>,
