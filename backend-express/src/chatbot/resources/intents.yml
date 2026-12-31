@@ -1,5 +1,11 @@
 # Từ khóa KHÔNG DẤU, lowercase. Rule khớp đầu tiên thắng -> đặt rule cụ thể lên trước.
 intents:
+  - topic: CINEMEET_INFO
+    intent: HOWTO
+    raw_regex:
+      - "(?:^|\\s)/cinemeet\\b"
+    action: OPEN_CINEMEET
+
   - topic: GLOSSARY
     intent: HOWTO
     any:
@@ -244,19 +250,6 @@ intents:
       - "gioi thieu phim"
     action: OPEN_MOVIE
 
-  - topic: CINEMEET_INFO
-    intent: HOWTO
-    any:
-      - "cinemeet la gi"
-      - "tim ban xem phim"
-      - "ket ban xem phim"
-      - "ghep doi"
-      - "dat ve nhom"
-      - "xem phim cung"
-      - "di xem chung"
-      - "cinemeet"
-    action: OPEN_MOVIES_LIST
-
   - topic: WEBSITE_FEATURES
     intent: HOWTO
     any:
@@ -483,6 +476,7 @@ registered_actions:
   - OPEN_MOVIES_LIST
   - OPEN_BOOKING
   - OPEN_BOOKING_CONFIRM_FORM
+  - OPEN_CINEMEET
   - MY_TICKETS
   - CONTACT_SUPPORT
 

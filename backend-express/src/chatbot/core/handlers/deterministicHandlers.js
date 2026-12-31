@@ -58,7 +58,7 @@ const buildNoShowtimesApologyReply = ({
       quickReplies:
         topSoon.length > 0
           ? ['Phim sắp chiếu có gì?', 'Combo bắp nước có gì?']
-          : ['Combo bắp nước có gì?', 'Có những rạp nào đang mở?', 'Tính năng CineMeet là gì?'],
+          : ['Combo bắp nước có gì?', 'Có những rạp nào đang mở?', '/cinemeet'],
       sources: [{ knowledgeId, label: 'Showtime DB' }],
       precomputedLines: [],
       allowedTimes: [],
@@ -96,7 +96,7 @@ const buildNoShowtimesApologyReply = ({
       'Xin lỗi bạn rất nhiều, hiện tại toàn bộ các phim tại CINEMAX tạm thời đều chưa có suất chiếu sắp tới nào đang mở bán. Rạp đang cập nhật lịch chiếu mới — hẹn bạn quay lại vào ngày mai hoặc dịp gần nhất để chọn phim và đặt vé nhé!',
     cards: [],
     actions: [{ type: 'OPEN_MOVIES_LIST', label: 'Xem trang phim', params: {} }],
-    quickReplies: ['Combo bắp nước có gì?', 'Có những rạp nào đang mở?', 'Tính năng CineMeet là gì?'],
+    quickReplies: ['Combo bắp nước có gì?', 'Có những rạp nào đang mở?', '/cinemeet'],
     sources: [{ knowledgeId, label: 'Danh mục Movie DB' }],
     precomputedLines: [],
     allowedTimes: [],

@@ -29,7 +29,10 @@ export default function ChatbotBookingConfirmModal({
   const navigate = useNavigate();
   const bodyRef = useRef(null);
 
-  const requestedTicketCount = Number(draft?.requestedTicketCount) || (draft?.seats?.length || 1);
+  const requestedTicketCount = Math.max(
+    1,
+    Math.min(10, Number(draft?.requestedTicketCount) || draft?.seats?.length || 1)
+  );
   const needsSeatPick = Boolean(draft?.requiresSeatSelection) || (draft?.seats?.length || 0) === 0;
   const initialStep = !needsSeatPick && (draft?.seats?.length || 0) > 0 ? 'REVIEW' : 'EDIT';
 
@@ -217,23 +220,30 @@ export default function ChatbotBookingConfirmModal({
     const seatId = getSeatId(seat);
     if (!seatId || bookedSeatIds.includes(seatId)) return;
     setIsAutoPicked(false);
-    setErrorMsg('');
     const label = seat.label || `${seat.rowLabel}${seat.columnNumber}`;
-    setSelectedSeats((prev) => {
-      const exists = prev.some((s) => getSeatId(s) === seatId);
-      if (exists) return prev.filter((s) => getSeatId(s) !== seatId);
-      if (prev.length >= 10) return prev;
-      return [
-        ...prev,
-        {
-          id: seatId,
-          rowLabel: seat.rowLabel,
-          columnNumber: seat.columnNumber,
-          label,
-          seatType: seat.seatType,
-        },
-      ];
-    });
+    const alreadySelected = selectedSeats.some((s) => getSeatId(s) === seatId);
+    if (alreadySelected) {
+      setErrorMsg('');
+      setSelectedSeats((prev) => prev.filter((s) => getSeatId(s) !== seatId));
+      return;
+    }
+    if (selectedSeats.length >= requestedTicketCount) {
+      setErrorMsg(
+        `Bạn chỉ được chọn tối đa ${requestedTicketCount} ghế theo số vé đã yêu cầu. Hãy bỏ chọn 1 ghế nếu muốn đổi vị trí khác nhé.`
+      );
+      return;
+    }
+    setErrorMsg('');
+    setSelectedSeats((prev) => [
+      ...prev,
+      {
+        id: seatId,
+        rowLabel: seat.rowLabel,
+        columnNumber: seat.columnNumber,
+        label,
+        seatType: seat.seatType,
+      },
+    ]);
   };
 
   const handleComboDelta = (comboId, delta) => {
@@ -260,8 +270,8 @@ export default function ChatbotBookingConfirmModal({
     return {
       ...draft,
       seats: selectedSeats,
-      requestedTicketCount: selectedSeats.length || requestedTicketCount,
-      requiresSeatSelection: selectedSeats.length === 0,
+      requestedTicketCount,
+      requiresSeatSelection: selectedSeats.length !== requestedTicketCount,
       isAutoSelectedSeats: isAutoPicked,
       combos: updatedCombos,
       voucherCode: voucherCode.trim() || null,
@@ -289,9 +299,13 @@ export default function ChatbotBookingConfirmModal({
   };
 
   const handleGoAuth = (path) => {
-    if (selectedSeats.length === 0) {
+    if (selectedSeats.length !== requestedTicketCount) {
       setShowSeatPicker(true);
-      setErrorMsg('Vui lòng chọn ghế ngồi trên sơ đồ trước khi tiếp tục.');
+      setErrorMsg(
+        selectedSeats.length === 0
+          ? `Vui lòng chọn đúng ${requestedTicketCount} ghế ngồi trên sơ đồ trước khi tiếp tục.`
+          : `Vui lòng chọn đúng ${requestedTicketCount} ghế theo số vé đã yêu cầu (hiện đang chọn ${selectedSeats.length} ghế).`
+      );
       return;
     }
     savePendingDraftForAuth();
@@ -300,9 +314,15 @@ export default function ChatbotBookingConfirmModal({
   };
 
   const handleProceedToReview = () => {
-    if (selectedSeats.length === 0) {
+    if (selectedSeats.length !== requestedTicketCount) {
       setShowSeatPicker(true);
-      setErrorMsg('Vui lòng chọn ít nhất 1 ghế ngồi trên sơ đồ trước khi kiểm tra đơn vé.');
+      setErrorMsg(
+        selectedSeats.length === 0
+          ? `Vui lòng chọn đúng ${requestedTicketCount} ghế ngồi trên sơ đồ trước khi kiểm tra đơn vé.`
+          : selectedSeats.length < requestedTicketCount
+            ? `Bạn đã yêu cầu ${requestedTicketCount} vé — hiện mới chọn ${selectedSeats.length} ghế. Vui lòng chọn thêm ${requestedTicketCount - selectedSeats.length} ghế nữa nhé.`
+            : `Bạn đã yêu cầu ${requestedTicketCount} vé — hiện đang chọn ${selectedSeats.length} ghế. Vui lòng bỏ bớt ${selectedSeats.length - requestedTicketCount} ghế nhé.`
+      );
       return;
     }
     setErrorMsg('');
@@ -311,10 +331,12 @@ export default function ChatbotBookingConfirmModal({
   };
 
   const handleConfirmCheckout = async () => {
-    if (selectedSeats.length === 0) {
+    if (selectedSeats.length !== requestedTicketCount) {
       setStep('EDIT');
       setShowSeatPicker(true);
-      setErrorMsg('Vui lòng chọn ghế ngồi trên sơ đồ trước khi thanh toán.');
+      setErrorMsg(
+        `Vui lòng chọn đúng ${requestedTicketCount} ghế ngồi theo số vé đã yêu cầu trước khi thanh toán (hiện đang chọn ${selectedSeats.length} ghế).`
+      );
       return;
     }
 
@@ -519,11 +541,15 @@ export default function ChatbotBookingConfirmModal({
 
                 {selectedSeats.length === 0 ? (
                   <div className="cb-seat-prompt">
-                    Vui lòng chọn {requestedTicketCount} ghế trống trên sơ đồ bên dưới để tiếp tục.
+                    Vui lòng chọn đúng {requestedTicketCount} ghế trống trên sơ đồ bên dưới để tiếp tục.
                   </div>
-                ) : selectedSeats.length !== requestedTicketCount && draft?.requiresSeatSelection ? (
+                ) : selectedSeats.length < requestedTicketCount ? (
                   <div className="cb-seat-prompt info">
-                    Bạn đã yêu cầu {requestedTicketCount} vé — hiện đang chọn {selectedSeats.length} ghế (bạn vẫn có thể thêm/bớt ghế trực tiếp trên sơ đồ).
+                    Bạn đã yêu cầu {requestedTicketCount} vé — hiện đang chọn {selectedSeats.length} ghế. Vui lòng chọn thêm {requestedTicketCount - selectedSeats.length} ghế nữa.
+                  </div>
+                ) : selectedSeats.length > requestedTicketCount ? (
+                  <div className="cb-seat-prompt info">
+                    Bạn đã yêu cầu {requestedTicketCount} vé — hiện đang chọn {selectedSeats.length} ghế. Vui lòng bỏ bớt {selectedSeats.length - requestedTicketCount} ghế.
                   </div>
                 ) : null}
 
@@ -808,7 +834,7 @@ export default function ChatbotBookingConfirmModal({
                 type="button"
                 className="cb-btn-vnpay"
                 onClick={handleProceedToReview}
-                disabled={selectedSeats.length === 0}
+                disabled={selectedSeats.length !== requestedTicketCount}
               >
                 Tiếp tục kiểm tra đơn vé →
               </button>
@@ -833,7 +859,7 @@ export default function ChatbotBookingConfirmModal({
                   type="button"
                   className="cb-btn-vnpay"
                   onClick={handleConfirmCheckout}
-                  disabled={submitting || selectedSeats.length === 0}
+                  disabled={submitting || selectedSeats.length !== requestedTicketCount}
                 >
                   {submitting ? 'Đang kết nối VNPay...' : 'Xác nhận & Thanh toán qua VNPay'}
                 </button>
@@ -843,7 +869,7 @@ export default function ChatbotBookingConfirmModal({
                     type="button"
                     className="cb-btn-primary"
                     onClick={() => handleGoAuth('/register')}
-                    disabled={selectedSeats.length === 0}
+                    disabled={selectedSeats.length !== requestedTicketCount}
                   >
                     Tự đăng ký tài khoản
                   </button>
@@ -851,7 +877,7 @@ export default function ChatbotBookingConfirmModal({
                     type="button"
                     className="cb-btn-vnpay"
                     onClick={() => handleGoAuth('/login')}
-                    disabled={selectedSeats.length === 0}
+                    disabled={selectedSeats.length !== requestedTicketCount}
                   >
                     Đăng nhập &amp; Thanh toán
                   </button>

@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { getCineMeetPaymentStatus } from '../../services/cinemeetService';
 
+export const PAYMENT_SUCCESS_EVENT = 'cinemax:payment-success';
+export const PENDING_PAYMENT_THANKS_KEY = 'cinemax_chatbot_pending_thanks_v1';
+
 export default function PaymentResultPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -36,6 +39,28 @@ export default function PaymentResultPage() {
   const isSuccess = status === 'success';
   const isPending = status === 'pending';
   const needsSupport = status === 'reconcile';
+
+  useEffect(() => {
+    if (!isSuccess) return;
+    const paymentKey = bookingId
+      ? `booking:${bookingId}`
+      : txnRef
+        ? `txn:${txnRef}`
+        : `path:${window.location.pathname}${window.location.search}`;
+    const payload = {
+      paymentKey,
+      bookingId: bookingId || null,
+      txnRef: txnRef || null,
+      isCineMeetPayment,
+      paidAt: new Date().toISOString(),
+    };
+    try {
+      sessionStorage.setItem(PENDING_PAYMENT_THANKS_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore storage errors
+    }
+    window.dispatchEvent(new CustomEvent(PAYMENT_SUCCESS_EVENT, { detail: payload }));
+  }, [isSuccess, bookingId, txnRef, isCineMeetPayment]);
 
   const handleCopyCode = () => {
     if (bookingId) {
@@ -89,17 +114,17 @@ export default function PaymentResultPage() {
             <span className="text-xs uppercase font-bold tracking-wider text-emerald-700 block">
               Mã đặt vé / Tra cứu Đồ ăn kèm
             </span>
-            <div className="flex items-center justify-center gap-2">
-              <span className="text-3xl font-black text-emerald-800 font-mono tracking-wider">
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <span className="text-sm sm:text-base font-extrabold text-emerald-800 font-mono tracking-normal break-all min-w-0">
                 #{bookingId}
               </span>
               <button
                 type="button"
                 onClick={handleCopyCode}
-                className="p-2 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 transition text-sm font-semibold flex items-center gap-1 shadow-sm"
+                className="shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 transition text-xs sm:text-sm font-semibold flex items-center gap-1 shadow-sm"
                 title="Sao chép mã"
               >
-                {copied ? 'Đã chép' : ' Chép'}
+                {copied ? 'Đã chép' : 'Chép'}
               </button>
             </div>
             <p className="text-xs text-emerald-600">

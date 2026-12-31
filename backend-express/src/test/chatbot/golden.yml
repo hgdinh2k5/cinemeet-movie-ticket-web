@@ -324,7 +324,7 @@ cases:
 
   - id: G41
     role: GUEST
-    message: "Tính năng CineMeet trên web dùng để làm gì?"
+    message: "/cinemeet"
     expect:
       responseTypes: [GROUNDED_ANSWER, AI_GROUNDED]
       mustContainAny: ["bạn đồng hành", "ghép đôi", "đặt vé nhóm"]

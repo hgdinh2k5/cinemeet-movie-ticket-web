@@ -16,7 +16,9 @@ export class Retriever {
     const effectiveRole = role === 'INTERNAL' ? 'CUSTOMER' : role;
     const queryTokens = tokenize(query);
     const allSections = this.repo.knowledgeSections.filter(
-      (sec) => sec.roles.includes(effectiveRole) || sec.roles.includes('ALL')
+      (sec) =>
+        (sec.roles.includes(effectiveRole) || sec.roles.includes('ALL')) &&
+        (sec.topic !== 'CINEMEET_INFO' || topic === 'CINEMEET_INFO')
     );
 
     const scored = allSections
@@ -49,6 +51,7 @@ export class Retriever {
 
     let best = null;
     for (const entry of this.repo.faqEntries) {
+      if (entry.topic === 'CINEMEET_INFO' && topic !== 'CINEMEET_INFO') continue;
       const roles = (entry.roles || []).map((r) => r.toUpperCase());
       if (roles.length > 0 && !roles.includes(effectiveRole) && !roles.includes('ALL')) continue;
 

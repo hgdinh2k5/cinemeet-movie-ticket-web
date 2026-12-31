@@ -1001,6 +1001,85 @@ const run = async () => {
   assert.ok(rtH3.includes('LƯU Ý BẮT BUỘC'));
   console.log('  [PASS] H4: PromptBuilder runtime block accurately annotates showtime availability & zero-showtime warning');
 
+  console.log('\n=== 10. KIỂM ĐỊNH /cinemeet COMMAND VS RẠP CINEMEET (TEST I) ===');
+  const storeI = createMockStore();
+  storeI.cinemas.push({
+    id: 'c-cm1',
+    name: 'CineMeet Quận 1',
+    area: 'TP.HCM',
+    city: 'TP.HCM',
+    address: '35 Lê Duẩn, Quận 1, TP.HCM',
+    status: CinemaStatus.ACTIVE,
+  });
+  storeI.showtimes.push({
+    id: 'st-cm1-a',
+    movieId: 'm1',
+    cinemaId: 'c-cm1',
+    roomId: 'room1',
+    startTime: '2026-12-27T17:00:00+07:00',
+    endTime: '2026-12-27T19:46:00+07:00',
+    basePrice: 95000,
+    status: ShowtimeStatus.AVAILABLE,
+  });
+  storeI.showtimes.push({
+    id: 'st-cm1-b',
+    movieId: 'm1',
+    cinemaId: 'c-cm1',
+    roomId: 'room1',
+    startTime: '2026-12-27T20:00:00+07:00',
+    endTime: '2026-12-27T22:46:00+07:00',
+    basePrice: 95000,
+    status: ShowtimeStatus.AVAILABLE,
+  });
+  const engineI = new ChatbotEngine({
+    knowledgeRepository: repo,
+    promptLoader,
+    adapter: new CinemaDataAdapter(storeI),
+    llmClient: { isEnabled: () => false },
+  });
+
+  // I1: Selecting cinema "Tại CineMeet Quận 1" during booking MUST stay in booking flow
+  const iBookCinema = await engineI.answer({
+    message: 'Tại CineMeet Quận 1',
+    history: [],
+    ctx: await createRuntimeContext({
+      clock: () => FIXED_NOW,
+      clientContext: {
+        lastSlots: {
+          lastTopic: 'BOOKING_ASSIST',
+          movie: { id: 'm1', title: 'Dune: Hành Tinh Cát - Phần Hai' },
+        },
+      },
+    }),
+  });
+  assert.strictEqual(iBookCinema.responseType, 'CLARIFY', 'I1 must continue booking flow and ask for showtime');
+  assert.ok(iBookCinema.answer.includes('CineMeet Quận 1'), 'I1 must acknowledge cinema CineMeet Quận 1');
+  assert.ok(!iBookCinema.answer.includes('bạn đồng hành'), 'I1 MUST NOT introduce CineMeet social feature');
+  assert.strictEqual(iBookCinema.activeSlots?.cinema?.id, 'c-cm1', 'I1 must resolve cinema ID c-cm1');
+
+  // I2: Queries mentioning "CineMeet" WITHOUT leading "/" MUST NOT trigger CINEMEET_INFO
+  for (const noSlashMsg of ['Tính năng CineMeet trên web dùng để làm gì?', 'rạp CineMeet']) {
+    const r = await engineI.answer({
+      message: noSlashMsg,
+      history: [],
+      ctx: await createRuntimeContext({ clock: () => FIXED_NOW }),
+    });
+    assert.ok(!r.answer.includes('bạn đồng hành'), `I2 "${noSlashMsg}" without / MUST NOT return CineMeet feature intro`);
+    assert.ok(!(r.actions || []).some((a) => a.type === 'OPEN_CINEMEET'), `I2 "${noSlashMsg}" MUST NOT emit OPEN_CINEMEET`);
+  }
+
+  // I3: Queries WITH "/cinemeet" MUST trigger CINEMEET_INFO deterministically
+  for (const slashMsg of ['/cinemeet', 'cho mình xem /cinemeet nhé']) {
+    const r = await engineI.answer({
+      message: slashMsg,
+      history: [],
+      ctx: await createRuntimeContext({ clock: () => FIXED_NOW }),
+    });
+    assert.ok(r.answer.includes('bạn đồng hành') && r.answer.includes('đặt vé nhóm'), `I3 "${slashMsg}" must return CineMeet feature intro`);
+    assert.ok((r.actions || []).some((a) => a.type === 'OPEN_CINEMEET'), `I3 "${slashMsg}" must include OPEN_CINEMEET action`);
+  }
+  console.log('  [PASS] Test I: /cinemeet command triggers feature intro; "CineMeet Quận 1" resolves as cinema');
+
   console.log(`\n=== KẾT QUẢ: ${passed}/${cases.length} PASS, ${failed} FAIL ===`);
   if (failed > 0) process.exit(1);
 };

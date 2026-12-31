@@ -336,9 +336,9 @@
       "topic": "CINEMEET_INFO",
       "title": "Tính năng tìm bạn xem phim CineMeet",
       "answer": "CineMeet là tính năng tìm bạn đồng hành xem phim trên website dành cho khách hàng đã đăng nhập. Bạn có thể tạo hồ sơ sở thích thể loại & rạp quen thuộc, khám phá gợi ý bạn hợp gu, ghép đôi (Match), trò chuyện trực tuyến, hẹn đi xem phim và đặt vé nhóm chia tiền qua VNPay.",
-      "action": { "type": "OPEN_MOVIES_LIST", "params": {} },
+      "action": { "type": "OPEN_CINEMEET", "params": {} },
       "roles": ["GUEST", "CUSTOMER"],
-      "aliases": ["cinemeet la gi", "tim ban xem phim", "ghep doi xem phim", "dat ve nhom"],
+      "aliases": [],
       "source": "CineMeetPage.jsx",
       "status": "approved"
     },
