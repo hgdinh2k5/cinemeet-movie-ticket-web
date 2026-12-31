@@ -1,3 +1,5 @@
+import { findOrphanSeats } from "../../utils/seatSelectionRules.js";
+import SeatRulesGuide from "../../components/booking/SeatRulesGuide";
 import { notify } from "../../utils/feedback.js";
 import authStorage from "../../utils/authStorage.js";
 import { useState, useEffect } from 'react';
@@ -202,6 +204,15 @@ export default function BookingPage() {
         return [...prev, seat];
       }
     });
+  };
+
+  const continueWithSeats = () => {
+    const orphans = findOrphanSeats(seats, selectedSeats.map(s => s.id), bookedSeatIds);
+    if (orphans.length) {
+      notify('Vui lòng chọn thêm hoặc đổi ghế để không chừa ghế lẻ: ' + orphans.join(', '), { tone: 'info' });
+      return;
+    }
+    setStep(3);
   };
 
   const calculateTotal = () => {
@@ -491,6 +502,7 @@ export default function BookingPage() {
                 </div>
                 
                 {renderSeatMap()}
+                  <SeatRulesGuide />
 
                 <div className="booking-summary-bar">
                   <div className="summary-info">
@@ -504,7 +516,7 @@ export default function BookingPage() {
                     data-testid="booking-next"
                     className="btn btn-primary next-btn" 
                     disabled={selectedSeats.length === 0}
-                    onClick={() => setStep(3)}
+                    onClick={continueWithSeats}
                   >
                     Tiếp tục chọn bắp & nước →
                   </button>
